@@ -1,0 +1,320 @@
+"""Events API ("Events" in the UI; Tournament* in the tables): staff set up and run round-robin and
+playoff events. The engine is API/handlers/tournaments.py. Every write needs the Admin role. Each
+one ends by pushing the store's changed events to Central, when Central-Sync is on.
+"""
+from datetime import date
+from typing import List, Optional
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from pydantic import BaseModel, Field
+
+import API.handlers.sql_handler as sql
+import API.handlers.tournaments as tournaments
+from API.classes.c_auth import UserDB, get_current_active_user, get_current_admin_user, updator_id
+from API.classes.c_player import compose_display_name
+from API.handlers.logs import Logging
+
+
+logger = Logging()
+router = APIRouter(prefix="/api/events", tags=['Events'])
+
+
+def _fail(exc: Exception):
+    """The engine raises ValueError for anything staff can fix and SystemError when a save fails."""
+    if isinstance(exc, ValueError):
+        raise HTTPException(404 if str(exc).endswith("Not Found") else 400, str(exc))
+    logger.error(f"Events API | {exc}")
+    raise HTTPException(500, "The event couldn't be saved. Try again.")
+
+
+def _actor(user: UserDB) -> str:
+    return updator_id(user)
+
+
+def _pushed(background_tasks: BackgroundTasks) -> None:
+    from API.handlers.background_tasks import push_events_to_central
+    background_tasks.add_task(push_events_to_central)
+
+
+def _summary(state: dict | None) -> dict:
+    """What a write answers with: the event's status and anything staff should look at."""
+    if not state:
+        return {"ok": True}
+    return {"ok": True, "status": state.get('status'), "warnings": state.get('warnings', []),
+            "ties": state.get('ties', [])}
+
+
+class EventCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    gameFormatId: int
+    startDate: date
+    bestOf: int = 1
+    groupCount: int = 1
+    playoffSize: int = 4
+
+
+class EventPatch(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    gameFormatId: Optional[int] = None
+    startDate: Optional[date] = None
+    bestOf: Optional[int] = None
+    groupCount: Optional[int] = None
+    playoffSize: Optional[int] = None
+
+
+class EntrantPlayer(BaseModel):
+    playerId: int
+    deckId: Optional[int] = None
+
+
+class EntrantCreate(BaseModel):
+    name: Optional[str] = Field(default=None, max_length=100)
+    players: List[EntrantPlayer]
+
+
+class EntrantRename(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+
+
+class EntrantMove(BaseModel):
+    offset: int
+
+
+class CallTime(BaseModel):
+    called: bool = True
+
+
+class TieOrder(BaseModel):
+    entrantIds: List[int]
+
+
+class AttachGame(BaseModel):
+    gameId: int
+
+
+# ── Reads ────────────────────────────────────────────────────────────
+
+@router.get("", dependencies=[Depends(get_current_active_user)])
+async def list_events():
+    return await tournaments.list_tournaments()
+
+
+@router.get("/{tournament_id}", dependencies=[Depends(get_current_active_user)])
+async def get_event(tournament_id: int):
+    state = await tournaments.tournament_state(tournament_id)
+    if not state or state['tournament']['status'] == tournaments.DELETED:
+        raise HTTPException(404, f"TournamentID={tournament_id} Not Found")
+    return state
+
+
+# ── Setup ────────────────────────────────────────────────────────────
+
+@router.post("", status_code=201)
+async def create_event(body: EventCreate, background_tasks: BackgroundTasks,
+                       user: UserDB = Depends(get_current_admin_user)):
+    try:
+        tournament_id = await tournaments.create_tournament(body.name.strip(), body.gameFormatId, body.startDate, body.bestOf,
+                                                            body.groupCount, body.playoffSize, actor=_actor(user))
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
+    logger.info(f"Events API | TournamentID={tournament_id} created by {user.username}")
+    _pushed(background_tasks)
+    return {"tournamentId": tournament_id}
+
+
+@router.patch("/{tournament_id}")
+async def update_event(tournament_id: int, body: EventPatch, background_tasks: BackgroundTasks,
+                       user: UserDB = Depends(get_current_admin_user)):
+    changes = body.model_dump(exclude_none=True)
+    if 'name' in changes:
+        changes['name'] = changes['name'].strip()
+    try:
+        await tournaments.update_tournament(tournament_id, changes, actor=_actor(user))
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
+    _pushed(background_tasks)
+    return {"ok": True}
+
+
+@router.delete("/{tournament_id}")
+async def delete_event(tournament_id: int, background_tasks: BackgroundTasks,
+                       user: UserDB = Depends(get_current_admin_user)):
+    try:
+        await tournaments.delete_tournament(tournament_id, actor=_actor(user))
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
+    _pushed(background_tasks)
+    return {"ok": True}
+
+
+async def _check_players(player_ids: list[int]) -> dict:
+    """The players, active ones only, by ID. 400 for any that aren't."""
+    if not player_ids:
+        raise HTTPException(400, "Pick at least one player")
+    marks = ','.join('?' for _ in player_ids)
+    rows = await sql.select(f"""
+        SELECT p.PlayerID, p.PlayerName, p.RealName,
+               (SELECT u.Username FROM APIUsers u WHERE u.PlayerID = p.PlayerID ORDER BY u.UserID
+                OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY)
+        FROM Players p WHERE p.Active = ? AND p.PlayerID IN ({marks})
+        ORDER BY p.PlayerID""",
+        headers=['playerId', 'playerName', 'realName', 'username'], params=(True, *player_ids))
+    found = {r['playerId']: r for r in rows}
+    missing = [p for p in player_ids if p not in found]
+    if missing:
+        raise HTTPException(400, f"PlayerID(s) {missing} aren't active players")
+    return found
+
+
+@router.post("/{tournament_id}/entrants", status_code=201)
+async def add_entrant(tournament_id: int, body: EntrantCreate, background_tasks: BackgroundTasks,
+                      user: UserDB = Depends(get_current_admin_user)):
+    """A team for a team format (its name and players), or one player for a duel. A duel entrant
+    goes by its player's name, so its name is optional."""
+    found = await _check_players([p.playerId for p in body.players])
+    name = (body.name or '').strip()
+    if not name:
+        if len(body.players) != 1:
+            event = await tournaments.load_tournament(tournament_id)
+            if not event:
+                raise HTTPException(404, f"TournamentID={tournament_id} Not Found")
+            try:
+                size = await tournaments.entrant_size(event['tournament']['gameFormatId'])
+            except ValueError as exc:
+                _fail(exc)
+            raise HTTPException(400, "Give the team a name" if size > 1 else "Each entrant needs 1 player")
+        p = found[body.players[0].playerId]
+        name = compose_display_name(p['realName'], p['username'], p['playerName'])[:100]
+    try:
+        entrant_id = await tournaments.add_entrant(tournament_id, name, [(p.playerId, p.deckId) for p in body.players],
+                                                   actor=_actor(user))
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
+    _pushed(background_tasks)
+    return {"entrantId": entrant_id}
+
+
+@router.patch("/entrants/{entrant_id}")
+async def rename_entrant(entrant_id: int, body: EntrantRename, background_tasks: BackgroundTasks,
+                         user: UserDB = Depends(get_current_admin_user)):
+    try:
+        await tournaments.rename_entrant(entrant_id, body.name.strip(), actor=_actor(user))
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
+    _pushed(background_tasks)
+    return {"ok": True}
+
+
+@router.delete("/entrants/{entrant_id}")
+async def remove_entrant(entrant_id: int, background_tasks: BackgroundTasks,
+                         user: UserDB = Depends(get_current_admin_user)):
+    try:
+        await tournaments.remove_entrant(entrant_id, actor=_actor(user))
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
+    _pushed(background_tasks)
+    return {"ok": True}
+
+
+@router.post("/entrants/{entrant_id}/move")
+async def move_entrant(entrant_id: int, body: EntrantMove, background_tasks: BackgroundTasks,
+                       user: UserDB = Depends(get_current_admin_user)):
+    try:
+        await tournaments.move_entrant(entrant_id, -1 if body.offset < 0 else 1, actor=_actor(user))
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
+    _pushed(background_tasks)
+    return {"ok": True}
+
+
+# ── Running it ───────────────────────────────────────────────────────
+
+@router.post("/{tournament_id}/start")
+async def start_event(tournament_id: int, background_tasks: BackgroundTasks,
+                      user: UserDB = Depends(get_current_admin_user)):
+    try:
+        await tournaments.start_tournament(tournament_id, actor=_actor(user))
+        state = await tournaments.recompute_tournament(tournament_id, actor=_actor(user))
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
+    logger.info(f"Events API | TournamentID={tournament_id} started by {user.username}")
+    _pushed(background_tasks)
+    return _summary(state)
+
+
+@router.post("/{tournament_id}/end")
+async def end_event(tournament_id: int, background_tasks: BackgroundTasks,
+                    user: UserDB = Depends(get_current_admin_user)):
+    try:
+        state = await tournaments.end_tournament(tournament_id, actor=_actor(user))
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
+    _pushed(background_tasks)
+    return _summary(state)
+
+
+@router.post("/{tournament_id}/reopen")
+async def reopen_event(tournament_id: int, background_tasks: BackgroundTasks,
+                       user: UserDB = Depends(get_current_admin_user)):
+    try:
+        state = await tournaments.reopen_tournament(tournament_id, actor=_actor(user))
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
+    _pushed(background_tasks)
+    return _summary(state)
+
+
+@router.post("/matches/{match_id}/call-time")
+async def call_time(match_id: int, body: CallTime, background_tasks: BackgroundTasks,
+                    user: UserDB = Depends(get_current_admin_user)):
+    try:
+        state = await tournaments.call_time(match_id, body.called, actor=_actor(user))
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
+    _pushed(background_tasks)
+    return _summary(state)
+
+
+@router.post("/{tournament_id}/ties")
+async def order_tie(tournament_id: int, body: TieOrder, background_tasks: BackgroundTasks,
+                    user: UserDB = Depends(get_current_admin_user)):
+    """Staff put a tie the rules left open in order, best first."""
+    try:
+        state = await tournaments.order_tie(tournament_id, body.entrantIds, actor=_actor(user))
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
+    _pushed(background_tasks)
+    return _summary(state)
+
+
+@router.delete("/{tournament_id}/ties")
+async def clear_ties(tournament_id: int, background_tasks: BackgroundTasks,
+                     user: UserDB = Depends(get_current_admin_user)):
+    try:
+        state = await tournaments.clear_tiebreaks(tournament_id, actor=_actor(user))
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
+    _pushed(background_tasks)
+    return _summary(state)
+
+
+@router.post("/matches/{match_id}/games")
+async def attach_game(match_id: int, body: AttachGame, background_tasks: BackgroundTasks,
+                      user: UserDB = Depends(get_current_admin_user)):
+    try:
+        state = await tournaments.attach_game(body.gameId, match_id, actor=_actor(user))
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
+    _pushed(background_tasks)
+    return _summary(state)
+
+
+@router.delete("/games/{game_id}")
+async def detach_game(game_id: int, background_tasks: BackgroundTasks,
+                      user: UserDB = Depends(get_current_admin_user)):
+    try:
+        state = await tournaments.detach_game(game_id, actor=_actor(user))
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
+    _pushed(background_tasks)
+    return _summary(state)

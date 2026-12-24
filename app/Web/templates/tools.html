@@ -1,0 +1,1507 @@
+{% extends "layout.html" %}
+
+{% block styles %}
+<style>
+    .tl-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-bottom: 24px;
+    }
+    /* Pill tabs: rest = hairline outline, active = gold glow + gold edge (same as .tab-btn) */
+    .tl-tab-btn {
+        background: transparent;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-btn);
+        color: var(--text-2);
+        font-family: var(--font-ui);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: var(--track-label);
+        text-transform: uppercase;
+        padding: 8px 14px;
+        cursor: pointer;
+        transition: background 0.16s, border-color 0.16s, color 0.16s;
+    }
+    .tl-tab-btn:hover { color: var(--gold); }
+    .tl-tab-btn.active { background: var(--gold-glow); border: 1.5px solid var(--gold-edge); color: var(--gold); font-weight: 700; }
+
+    .tl-card {
+        background: var(--surface-lit);
+        border: 1px solid var(--border);
+        box-shadow: var(--elev);
+        border-radius: var(--radius-lg);
+        padding: 28px;
+        margin-bottom: 20px;
+    }
+    .tl-card-title {
+        font-family: var(--font-ui);
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: var(--track-head);
+        text-transform: uppercase;
+        color: var(--gold);
+        margin-bottom: 20px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    .tl-card-desc {
+        color: var(--text-muted);
+        font-size: 13px;
+        line-height: 1.6;
+        margin: -8px 0 20px;
+    }
+
+    .tl-toggle-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 24px; margin: 4px 0 20px; }
+    .tl-inline-field { display: flex; flex-direction: column; gap: 6px; max-width: 170px; }
+
+    .tl-picker { border: 1px solid var(--border-muted); border-radius: 10px; overflow: hidden; margin-bottom: 16px; }
+    .tl-picker-list { max-height: 220px; overflow-y: auto; background: var(--surface-2); }
+    .tl-picker-option {
+        display: flex; align-items: center; gap: 10px; padding: 9px 12px; cursor: pointer;
+        border-bottom: 1px solid var(--border-muted); transition: background 0.1s; user-select: none;
+    }
+    .tl-picker-option:last-child { border-bottom: none; }
+    .tl-picker-option:hover { background: var(--surface-3); }
+    .tl-picker-option.selected { background: var(--gold-glow); }
+    .tl-picker-check {
+        width: 16px; height: 16px; border-radius: 4px; border: 2px solid var(--border);
+        flex-shrink: 0; transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+    }
+    .tl-picker-option.selected .tl-picker-check {
+        background: var(--gold); border-color: var(--gold); box-shadow: 0 0 8px var(--border-strong);
+    }
+    .tl-picker-name {
+        font-size: 13px; color: var(--text-secondary); flex: 1; min-width: 0;
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .tl-picker-option.selected .tl-picker-name { color: var(--text); font-weight: 600; }
+    .tl-picker-empty { padding: 14px; text-align: center; color: var(--text-muted); font-size: 13px; }
+
+    .tl-construction {
+        border: 1px dashed var(--border-strong);
+        border-radius: 10px;
+        padding: 28px;
+        text-align: center;
+        color: var(--text-muted);
+    }
+    .tl-construction-icon { font-size: 28px; margin-bottom: 10px; }
+    .tl-construction-text { font-size: 13px; max-width: 480px; margin: 0 auto; line-height: 1.6; }
+
+    /* ── Print Cards sub-tab (merged from the former standalone /print-cards page) ── */
+    .pc-layout {
+        display: flex;
+        gap: 20px;
+        align-items: stretch;
+    }
+    .pc-main-col { flex: 5 1 0; min-width: 0; }
+    .pc-main-col .pc-decklist-card { margin-bottom: 20px; }
+    .pc-options-col { flex: 1 1 0; }
+    .pc-options-card {
+        position: sticky;
+        top: 76px;
+    }
+    @media (max-width: 900px) {
+        .pc-layout { flex-direction: column; }
+        .pc-options-card { position: static; }
+    }
+
+    .pc-toolbar {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 20px;
+    }
+    .pc-option {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+    }
+    .pc-toolbar #pcPrintBtn { width: 100%; }
+    .pc-option-label {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-muted);
+        text-align: center;
+        line-height: 1.3;
+        cursor: pointer;
+        font-family: var(--font-ui);
+    }
+
+    .pc-stepper { display: flex; align-items: center; gap: 8px; }
+    .pc-stepper-input {
+        width: 56px;
+        text-align: center;
+        padding: 6px 4px;
+        -moz-appearance: textfield;
+    }
+    .pc-stepper-input::-webkit-outer-spin-button,
+    .pc-stepper-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    .pc-stepper-unit {
+        font-size: 12px;
+        color: var(--text-muted);
+        font-family: var(--font-ui);
+    }
+
+    /* Toggle — mirrors the design-system .toggle-track, driven by a real checkbox */
+    .pc-toggle {
+        position: relative;
+        display: inline-block;
+        width: 38px;
+        height: 22px;
+        flex-shrink: 0;
+        cursor: pointer;
+    }
+    .pc-toggle input {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        opacity: 0;
+        cursor: pointer;
+        z-index: 1;
+    }
+    .pc-toggle .pc-track {
+        position: absolute;
+        inset: 0;
+        border-radius: 11px;
+        background: var(--surface-3);
+        border: 1px solid var(--border-muted);
+        transition: background 0.2s, border-color 0.2s;
+    }
+    .pc-toggle .pc-track::after {
+        content: '';
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: var(--text-muted);
+        transition: transform 0.2s, background 0.2s;
+    }
+    .pc-toggle input:checked + .pc-track { background: rgba(255,215,0,0.3); border-color: var(--border); }
+    .pc-toggle input:checked + .pc-track::after { transform: translateX(16px); background: var(--gold); }
+
+    .pc-hint {
+        font-size: 12px;
+        color: var(--text-subtle);
+        margin: 8px 0 16px;
+        line-height: 1.55;
+        font-family: var(--font-ui);
+    }
+    .pc-hint code {
+        font-family: var(--font-ui); font-variant-numeric: tabular-nums;
+        background: rgba(255,215,0,0.1);
+        border: 1px solid var(--gold-glow-md);
+        border-radius: 4px;
+        padding: 1px 5px;
+        color: var(--text-2);
+    }
+
+    #pcEmptyState { display: block; }
+    #pcLoadProgress, #pcNotFoundList {
+        display: none;
+        font-size: 13px;
+        margin-bottom: 16px;
+        font-family: var(--font-ui); font-variant-numeric: tabular-nums;
+    }
+    #pcLoadProgress { color: var(--text-muted); }
+    #pcNotFoundList { color: var(--danger); }
+
+    .pc-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 225px);
+        justify-content: space-between;
+        row-gap: 44px;
+        column-gap: 20px;
+    }
+    .pc-cell { display: flex; flex-direction: column; gap: 7px; }
+    .pc-cell.pc-hidden { display: none; }
+
+    .pc-img-wrap {
+        position: relative;
+        aspect-ratio: 2.5 / 3.5;
+        border-radius: 5%;
+        overflow: hidden;
+        background: transparent;
+        border: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+    }
+    .pc-cell:hover .pc-img-wrap {
+        border-color: var(--border-strong);
+        box-shadow: var(--shadow-gold);
+        transform: translateY(-2px);
+    }
+    .pc-img-wrap.pc-black-corners { background: #000; }
+    .pc-img-wrap img { width: 100%; height: 100%; object-fit: contain; display: block; }
+
+    .pc-spinner {
+        width: 24px; height: 24px;
+        border: 3px solid rgba(255,215,0,0.18);
+        border-top-color: var(--gold);
+        border-radius: 50%;
+        animation: pc-spin 0.8s linear infinite;
+    }
+    @keyframes pc-spin { to { transform: rotate(360deg); } }
+
+    .pc-notfound-text {
+        color: var(--danger);
+        font-size: 11px;
+        text-align: center;
+        padding: 8px;
+        font-family: var(--font-ui);
+    }
+    .pc-cell.pc-notfound .pc-img-wrap { border-color: rgba(255,87,34,0.5); }
+
+    .pc-flip-btn {
+        position: absolute;
+        bottom: 5px; right: 5px;
+        width: 22px; height: 22px;
+        border-radius: 50%;
+        border: 1px solid var(--border-strong);
+        background: rgba(10,8,16,0.85);
+        color: var(--gold);
+        font-size: 12px;
+        cursor: pointer;
+        display: flex; align-items: center; justify-content: center;
+        padding: 0;
+        transition: background 0.15s;
+    }
+    .pc-flip-btn:hover { background: rgba(255,215,0,0.18); }
+
+    .pc-name-row { display: flex; align-items: center; gap: 6px; }
+    .pc-name {
+        flex: 1;
+        min-width: 0;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text);
+        text-align: left;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-family: var(--font-ui);
+    }
+    .pc-qty {
+        flex-shrink: 0;
+        font-family: var(--font-ui); font-variant-numeric: tabular-nums;
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--gold);
+        cursor: pointer;
+        background: var(--gold-glow);
+        border: 1px solid rgba(255,215,0,0.3);
+        border-radius: 6px;
+        padding: 2px 10px;
+        transition: background 0.15s;
+    }
+    .pc-qty:hover { background: var(--gold-glow-md); }
+    .pc-version {
+        font-size: 11px;
+        width: 100%;
+        padding: 6px 22px 6px 8px;
+        border: 1px solid rgba(255,215,0,0.3);
+        background-color: var(--surface-2);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        appearance: none;
+        -webkit-appearance: none;
+        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path d='M0 0L5 6L10 0Z' fill='%23d4af37'/></svg>");
+        background-repeat: no-repeat;
+        background-position: right 8px center;
+    }
+    .pc-version:hover, .pc-version:focus { border-color: rgba(255,215,0,0.6); }
+
+    .pc-arch-card { margin-bottom: 20px; }
+    .pc-arch-loading {
+        font-size: 13px;
+        color: var(--text-muted);
+        font-family: var(--font-ui); font-variant-numeric: tabular-nums;
+    }
+    .pc-arch-section { margin-top: 16px; }
+    .pc-arch-section-label {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-muted);
+        margin-bottom: 8px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    .pc-arch-select-links { display: flex; gap: 6px; }
+    .pc-arch-mini-btn {
+        width: auto;
+        margin-top: 0;
+        padding: 3px 12px;
+        font-size: 11px;
+        border-radius: 6px;
+    }
+    .pc-arch-toggle-row { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; }
+    .pc-arch-inline-toggle { display: flex; align-items: center; gap: 8px; }
+    .pc-arch-inline-toggle .pc-option-label { margin: 0; text-align: left; }
+
+    .pc-arch-selected-chips { display: none; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .pc-arch-chip {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        background: var(--surface-2);
+        border: 1px solid var(--border-muted);
+        border-radius: 999px;
+        padding: 4px 10px 4px 4px;
+    }
+    .pc-arch-chip-img {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        object-fit: cover;
+        flex-shrink: 0;
+        background: var(--surface-3);
+    }
+    .pc-arch-chip-name {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-2);
+        max-width: 160px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .pc-arch-chip-remove {
+        background: none;
+        border: none;
+        color: var(--text-muted);
+        font-size: 15px;
+        line-height: 1;
+        cursor: pointer;
+        padding: 0 0 0 2px;
+        flex-shrink: 0;
+    }
+    .pc-arch-chip-remove:hover { color: var(--danger); }
+
+    .pc-arch-picker {
+        border: 1px solid var(--border-muted);
+        border-radius: 10px;
+        overflow: hidden;
+    }
+    .pc-arch-picker-list {
+        max-height: 180px;
+        overflow-y: auto;
+        background: var(--surface-2);
+    }
+    .pc-arch-picker-option {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 12px;
+        cursor: pointer;
+        border-bottom: 1px solid var(--border-muted);
+        transition: background 0.1s;
+        user-select: none;
+    }
+    .pc-arch-picker-option:last-child { border-bottom: none; }
+    .pc-arch-picker-option:hover { background: var(--surface-3); }
+    .pc-arch-picker-option.selected { background: var(--gold-glow); }
+    .pc-arch-picker-check {
+        width: 16px; height: 16px;
+        border-radius: 4px;
+        border: 2px solid var(--border);
+        flex-shrink: 0;
+        transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+    }
+    .pc-arch-picker-option.selected .pc-arch-picker-check {
+        background: var(--gold);
+        border-color: var(--gold);
+        box-shadow: 0 0 8px var(--border-strong);
+    }
+    .pc-arch-picker-swatch {
+        width: 10px; height: 10px;
+        border-radius: 50%;
+        flex-shrink: 0;
+        border: 1px solid rgba(255,255,255,0.25);
+    }
+    .pc-arch-picker-name {
+        font-size: 13px;
+        color: var(--text-secondary);
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .pc-arch-picker-option.selected .pc-arch-picker-name { color: var(--text); font-weight: 600; }
+    .pc-arch-picker-empty { padding: 14px; text-align: center; color: var(--text-muted); font-size: 13px; }
+
+    .pc-arch-actions { display: flex; align-items: center; gap: 16px; margin-top: 18px; }
+    .pc-arch-cancel { font-size: 12px; color: var(--text-muted); cursor: pointer; }
+    .pc-arch-cancel:hover { color: var(--text-2); }
+    .pc-arch-collapsed-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 13px;
+        color: var(--text-muted);
+    }
+    .pc-arch-collapsed-bar a { color: var(--gold); cursor: pointer; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <div class="page-header">
+        <div>
+            <div class="page-title">Tools &amp; Utilities</div>
+            <div class="page-subtitle">Print proxies, export Archidekt decklists, and keep linked decks in sync</div>
+        </div>
+    </div>
+
+    <div class="tl-tabs">
+        <button class="tl-tab-btn active" onclick="showToolsTab('print', this)">Print Cards</button>
+        <button class="tl-tab-btn" onclick="showToolsTab('export', this)">Archidekt Export</button>
+        <button class="tl-tab-btn" onclick="showToolsTab('sync', this)">Bulk Deck Sync</button>
+    </div>
+
+    <!-- ── Print Cards ── -->
+    <div id="toolsTab-print">
+        <div class="pc-layout">
+            <div class="pc-main-col">
+                <div class="card pc-arch-card" id="pcArchPanel" style="padding:28px;">
+                    <div id="pcArchExpanded">
+                        <div class="form-label" style="margin-bottom:8px;">Import from Archidekt</div>
+
+                        {% if archidekt_decks %}
+                        <div class="pc-arch-selected-chips" id="pcArchSelectedChips"></div>
+                        <div class="form-group" style="margin-bottom:10px;">
+                            <input class="form-input" type="text" id="pcArchDeckSearch" placeholder="Search by player or deck name…" oninput="filterArchDeckPicker()">
+                        </div>
+                        <div class="pc-arch-picker" style="margin-bottom:16px;">
+                            <div class="pc-arch-picker-list" id="pcArchDeckList">
+                                {% for d in archidekt_decks %}
+                                <div class="pc-arch-picker-option" data-archidekt-id="{{ d.archidektId }}" data-deck-id="{{ d.deckId }}" data-art-url="{{ d.commanderArtUrl or '' }}"
+                                     data-deck-search="{{ (d.name ~ ' ' ~ (d.ownerDisplayName or d.ownerName))|lower }}" onclick="toggleArchDeckOption(this)">
+                                    <div class="pc-arch-picker-check"></div>
+                                    <span class="pc-arch-picker-name">{{ d.name }} — {{ d.ownerDisplayName or d.ownerName }}</span>
+                                </div>
+                                {% endfor %}
+                                <div class="pc-arch-picker-empty" id="pcArchDeckNoMatch" style="display:none;">No decks match your search</div>
+                            </div>
+                        </div>
+                        <button type="button" class="submit-btn" style="width:auto;padding:10px 24px;margin-bottom:16px;"
+                                id="pcArchLoadDecksBtn" onclick="loadSelectedArchidektDecks()">Load Selected Decks</button>
+                        {% else %}
+                        <div class="pc-hint">No decks are linked to Archidekt yet — link one from a deck's Edit page, or paste a decklist manually below.</div>
+                        {% endif %}
+
+                        <div class="pc-arch-loading" id="pcArchLoading" style="display:none;">Loading decks…</div>
+                        <div id="pcArchFilters" style="display:none;">
+                            <div class="pc-arch-section">
+                                <div class="pc-arch-section-label">
+                                    <span>Color Tags</span>
+                                    <span class="pc-arch-select-links">
+                                        <button type="button" class="submit-btn pc-arch-mini-btn" onclick="setArchPicker('tag', true)">All</button>
+                                        <button type="button" class="submit-btn pc-arch-mini-btn" onclick="setArchPicker('tag', false)">None</button>
+                                    </span>
+                                </div>
+                                <div class="pc-arch-picker">
+                                    <div class="pc-arch-picker-list" id="pcArchTagList"></div>
+                                </div>
+                            </div>
+                            <div class="pc-arch-section">
+                                <div class="pc-arch-section-label">
+                                    <span>Categories</span>
+                                    <span class="pc-arch-select-links">
+                                        <button type="button" class="submit-btn pc-arch-mini-btn" onclick="setArchPicker('category', true)">All</button>
+                                        <button type="button" class="submit-btn pc-arch-mini-btn" onclick="setArchPicker('category', false)">None</button>
+                                    </span>
+                                </div>
+                                <div class="pc-arch-picker">
+                                    <div class="pc-arch-picker-list" id="pcArchCategoryList"></div>
+                                </div>
+                            </div>
+                            <div class="pc-arch-section pc-arch-toggle-row">
+                                <div class="pc-arch-inline-toggle" id="pcArchSideboardToggle" style="display:none;">
+                                    <label class="pc-toggle">
+                                        <input type="checkbox" id="pcArchIncludeSideboard">
+                                        <span class="pc-track"></span>
+                                    </label>
+                                    <label class="pc-option-label" for="pcArchIncludeSideboard">Sideboard</label>
+                                </div>
+                                <div class="pc-arch-inline-toggle" id="pcArchMaybeboardToggle" style="display:none;">
+                                    <label class="pc-toggle">
+                                        <input type="checkbox" id="pcArchIncludeMaybeboard">
+                                        <span class="pc-track"></span>
+                                    </label>
+                                    <label class="pc-option-label" for="pcArchIncludeMaybeboard">Maybeboard</label>
+                                </div>
+                                <div class="pc-arch-inline-toggle">
+                                    <label class="pc-toggle">
+                                        <input type="checkbox" id="pcArchIncludeSetCode">
+                                        <span class="pc-track"></span>
+                                    </label>
+                                    <label class="pc-option-label" for="pcArchIncludeSetCode">Include set code in pasted list</label>
+                                </div>
+                            </div>
+                            <div class="pc-arch-actions">
+                                <button type="button" class="submit-btn" style="width:auto;padding:12px 24px;" onclick="printFromArchidekt()">Add to List</button>
+                                <span class="pc-arch-cancel" onclick="collapseArchidektImport()">Paste a decklist manually instead</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="pcArchCollapsed" class="pc-arch-collapsed-bar" style="display:none;">
+                        <span id="pcArchCollapsedSummary"></span>
+                        <a onclick="expandArchidektImport()">Edit Archidekt import</a>
+                    </div>
+                </div>
+
+                <div class="card pc-decklist-card" style="padding:28px;">
+                    <div class="form-label" style="margin-bottom:8px;">Decklist</div>
+                    <form id="pcLoadForm">
+                        <textarea class="form-input" id="pcDecklistInput" rows="8" placeholder="2x Lightning Bolt
+1 Sol Ring
+Demonic Tutor x1
+Counterspell 2"></textarea>
+                        <div class="pc-hint">
+                            Supports "2x Name", "2 Name", "Name x2", or "Name 2" per line. Add a set code and collector
+                            number in curly brackets to pick that exact printing — e.g. <code>Sol Ring {LTC 284}</code> —
+                            otherwise the most recent printing is used. Foil markers, plain export set codes, and section
+                            headers (Commander / Sideboard / Maybeboard) from exported lists are stripped automatically.
+                        </div>
+                        <button type="submit" class="submit-btn" id="pcLoadBtn" style="width:auto;padding:12px 24px;">Load Cards</button>
+                    </form>
+                </div>
+
+                <div id="pcLoadProgress"></div>
+                <div id="pcNotFoundList"></div>
+
+                <div id="pcEmptyState" class="empty-state">
+                    <div class="empty-state-icon">🖨️</div>
+                    <div class="empty-state-text">Paste a decklist above and click "Load Cards" to get started</div>
+                </div>
+
+                <div class="pc-grid" id="pcGrid"></div>
+            </div>
+
+            <div class="pc-options-col">
+                <div class="card pc-options-card" style="padding:24px;">
+                    <div class="pc-toolbar">
+                        <button type="button" class="submit-btn" id="pcPrintBtn" disabled onclick="buildPdf()">Print</button>
+
+                        <div class="pc-option">
+                            <div class="pc-stepper">
+                                <button type="button" class="btn-icon" onclick="adjustSpacing(-0.5)" title="Decrease spacing">−</button>
+                                <input type="number" class="form-input pc-stepper-input" id="pcSpacing" value="0" min="0" max="15" step="0.5" onchange="onSpacingChange()">
+                                <span class="pc-stepper-unit">mm</span>
+                                <button type="button" class="btn-icon" onclick="adjustSpacing(0.5)" title="Increase spacing">+</button>
+                            </div>
+                            <div class="pc-option-label">Card Spacing</div>
+                        </div>
+
+                        <div class="pc-option">
+                            <label class="pc-toggle">
+                                <input type="checkbox" id="pcBlackCorners" onchange="onBlackCornersChange()">
+                                <span class="pc-track"></span>
+                            </label>
+                            <label class="pc-option-label" for="pcBlackCorners">Black corners</label>
+                        </div>
+
+                        <div class="pc-option">
+                            <label class="pc-toggle">
+                                <input type="checkbox" id="pcExcludeBasics" onchange="onExcludeBasicsChange()">
+                                <span class="pc-track"></span>
+                            </label>
+                            <label class="pc-option-label" for="pcExcludeBasics">Exclude basic lands</label>
+                        </div>
+
+                        <div class="pc-option">
+                            <label class="pc-toggle">
+                                <input type="checkbox" id="pcDuplex" onchange="onDuplexChange()">
+                                <span class="pc-track"></span>
+                            </label>
+                            <label class="pc-option-label" for="pcDuplex">Duplex printing (double-sided cards)</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── Archidekt Export ── -->
+    <div id="toolsTab-export" style="display:none;">
+        <div class="tl-card">
+            <div class="tl-card-title">⬇️ Export a Single Deck</div>
+            <div class="form-group">
+                <label class="form-label">Archidekt Deck ID or URL</label>
+                <input class="form-input" type="text" id="tlExportId"
+                       placeholder="https://archidekt.com/decks/1234567/my-deck or just 1234567">
+            </div>
+            <div class="tl-toggle-row">
+                <button type="button" class="toggle-wrap" id="tlExportSideboardToggle" style="background:none;border:none;padding:0;cursor:pointer;margin-top:0;" onclick="tlToggle(this)">
+                    <span class="toggle-label">Include sideboard</span>
+                    <span class="toggle-track"></span>
+                </button>
+                <button type="button" class="toggle-wrap" id="tlExportMaybeboardToggle" style="background:none;border:none;padding:0;cursor:pointer;margin-top:0;" onclick="tlToggle(this)">
+                    <span class="toggle-label">Include maybeboard</span>
+                    <span class="toggle-track"></span>
+                </button>
+            </div>
+            <button type="button" class="btn btn-primary" onclick="downloadSingleExport()">Download CSV</button>
+        </div>
+
+        <div class="tl-card">
+            <div class="tl-card-title">📦 Bulk Export by Player</div>
+            <div class="tl-card-desc">
+                Exports every deck already linked to Archidekt (has an Archidekt ID set) for the selected players
+                into a single CSV.
+            </div>
+            {% if players %}
+            <div class="form-group" style="margin-bottom:10px;">
+                <input class="form-input" type="text" id="tlPlayerSearch" placeholder="Search players…" oninput="filterPlayerPicker()">
+            </div>
+            <div class="tl-picker">
+                <div class="tl-picker-list" id="tlPlayerList">
+                    {% for p in players %}
+                    <div class="tl-picker-option" data-player-id="{{ p.playerId }}" data-player-name="{{ (p.displayName or p.playerName)|lower }}" onclick="togglePlayerOption(this)">
+                        <div class="tl-picker-check"></div>
+                        <span class="tl-picker-name">{{ p.displayName or p.playerName }}</span>
+                    </div>
+                    {% endfor %}
+                    <div class="tl-picker-empty" id="tlPlayerNoMatch" style="display:none;">No players match your search</div>
+                </div>
+            </div>
+            {% else %}
+            <div class="tl-picker-empty">No players found.</div>
+            {% endif %}
+            <div class="tl-toggle-row">
+                <button type="button" class="toggle-wrap" id="tlBulkSideboardToggle" style="background:none;border:none;padding:0;cursor:pointer;margin-top:0;" onclick="tlToggle(this)">
+                    <span class="toggle-label">Include sideboard</span>
+                    <span class="toggle-track"></span>
+                </button>
+                <button type="button" class="toggle-wrap" id="tlBulkMaybeboardToggle" style="background:none;border:none;padding:0;cursor:pointer;margin-top:0;" onclick="tlToggle(this)">
+                    <span class="toggle-label">Include maybeboard</span>
+                    <span class="toggle-track"></span>
+                </button>
+                <div class="tl-inline-field">
+                    <label class="form-label" for="tlBulkDelay">Extra delay per deck (sec)</label>
+                    <input class="form-input" type="number" id="tlBulkDelay" value="0" min="0" max="10" step="1">
+                </div>
+            </div>
+            <button type="button" class="btn btn-primary" id="tlBulkExportBtn" onclick="downloadBulkExport()">Export Selected</button>
+        </div>
+    </div>
+
+    <!-- ── Bulk Deck Sync ── -->
+    <div id="toolsTab-sync" style="display:none;">
+        <div class="tl-card" data-auth-only style="display:none;">
+            <div class="tl-card-title">🔄 Sync My Decks</div>
+            <div class="tl-card-desc">
+                Reads your own linked decks' card lists from Archidekt again, through UntappedMTG Central
+                when this store syncs with it. Runs in the background and only touches your decks; give it
+                a minute. A deck's page has its own Sync now.
+            </div>
+            <button type="button" class="btn btn-primary" id="tlSyncMineBtn" onclick="refreshMyDecks()">Sync My Decks</button>
+        </div>
+
+        <div class="tl-card">
+            <div class="tl-card-title">📥 Import From Your Archidekt Account</div>
+            <div class="tl-construction">
+                <div class="tl-construction-icon">🚧</div>
+                <div style="font-weight:600; color:var(--text-secondary); margin-bottom:6px;">Under Construction</div>
+                <div class="tl-construction-text">
+                    Soon you'll be able to pull every deck from your Archidekt account and map each one to an
+                    existing deck here, or auto-create new deck records for the ones that don't exist yet.
+                </div>
+                <button type="button" class="btn btn-secondary" style="margin-top:16px;" disabled>Coming Soon</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# Self-hosted (was the jsdelivr CDN) — a blocked CDN request leaves jsPDF undefined and every
+   export button on this page silently failing. Same failure mode fixed for Swagger UI (3a5be55)
+   and the Life Total by Turn chart on the Game Detail page. #}
+<script src="/static/jspdf.umd.min.js?version=2.5.2"></script>
+<script>
+/* ---- Tabs ---- */
+function showToolsTab(name, btn) {
+    document.querySelectorAll('[id^="toolsTab-"]').forEach(el => el.style.display = "none");
+    document.querySelectorAll(".tl-tab-btn").forEach(b => b.classList.remove("active"));
+    document.getElementById("toolsTab-" + name).style.display = "";
+    btn.classList.add("active");
+}
+
+/* ---- Simple boolean toggles (.toggle-track buttons) ---- */
+function tlToggle(el) {
+    el.classList.toggle("on");
+}
+function tlToggleOn(id) {
+    return document.getElementById(id).classList.contains("on");
+}
+
+/* ---- Single deck export ---- */
+function extractArchidektId(input) {
+    const match = String(input || '').match(/(\d+)(?!.*\d)/);
+    return match ? parseInt(match[1], 10) : null;
+}
+function downloadSingleExport() {
+    const raw = document.getElementById('tlExportId').value.trim();
+    const id = extractArchidektId(raw);
+    if (!id) { toast('Enter a valid Archidekt deck ID or URL', 'error'); return; }
+    const params = new URLSearchParams({
+        include_sideboard: tlToggleOn('tlExportSideboardToggle'),
+        include_maybeboard: tlToggleOn('tlExportMaybeboardToggle'),
+        csv_file_export: true,
+    });
+    window.location.href = `/api/archidekt/${id}/export?${params.toString()}`;
+}
+
+/* ---- Bulk export ---- */
+function togglePlayerOption(el) {
+    el.classList.toggle('selected');
+}
+function filterPlayerPicker() {
+    const term = document.getElementById('tlPlayerSearch').value.trim().toLowerCase();
+    const rows = document.querySelectorAll('#tlPlayerList .tl-picker-option');
+    let visibleCount = 0;
+    rows.forEach(el => {
+        const match = !term || el.dataset.playerName.includes(term);
+        el.style.display = match ? '' : 'none';
+        if (match) visibleCount++;
+    });
+    document.getElementById('tlPlayerNoMatch').style.display = visibleCount ? 'none' : 'block';
+}
+async function downloadBulkExport() {
+    const ids = Array.from(document.querySelectorAll('#tlPlayerList .tl-picker-option.selected'))
+        .map(el => parseInt(el.dataset.playerId, 10));
+    if (!ids.length) { toast('Select at least one player', 'error'); return; }
+    const delay = parseInt(document.getElementById('tlBulkDelay').value, 10) || 0;
+    const params = new URLSearchParams({
+        include_sideboard: tlToggleOn('tlBulkSideboardToggle'),
+        include_maybeboard: tlToggleOn('tlBulkMaybeboardToggle'),
+        archidekt_query_delay: delay,
+    });
+    const btn = document.getElementById('tlBulkExportBtn');
+    const original = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Exporting…';
+    try {
+        const res = await fetch(`/api/archidekt/export-all?${params.toString()}`, {
+            method: 'POST',
+            headers: authHeaders(),
+            body: JSON.stringify(ids),
+        });
+        if (!res.ok) throw new Error('Export failed');
+        const blob = await res.blob();
+        const disposition = res.headers.get('content-disposition') || '';
+        const nameMatch = disposition.match(/filename="?([^"]+)"?/);
+        const filename = nameMatch ? nameMatch[1] : 'archidekt-export.csv';
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+    } catch (err) {
+        toast(err.message || 'Failed to export', 'error');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = original;
+    }
+}
+
+/* ---- Refresh my linked decks ---- */
+async function refreshMyDecks() {
+    const btn = document.getElementById('tlSyncMineBtn');
+    const playerId = localStorage.getItem('authPlayerId');
+    if (!playerId) { toast('No player linked to your account', 'error'); return; }
+    const original = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Starting…';
+    try {
+        const res = await fetch(`/api/archidekt/sync?player_id=${playerId}`, { method: 'POST', headers: authHeaders() });
+        if (!res.ok) throw new Error('Failed to start refresh');
+        toast('Started Archidekt refresh in background', 'success');
+    } catch (err) {
+        toast(err.message || 'Failed to start refresh', 'error');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = original;
+    }
+}
+
+/* ==================================================================
+   Print Cards sub-tab (merged from the former standalone /print-cards page)
+   ================================================================== */
+const BASIC_LANDS = new Set([
+    'plains', 'island', 'swamp', 'mountain', 'forest', 'wastes',
+    'snow-covered plains', 'snow-covered island', 'snow-covered swamp',
+    'snow-covered mountain', 'snow-covered forest',
+]);
+const SECTION_HEADER_RE = /^(commander|deck|main\s*deck|mainboard|sideboard|maybeboard|companion|tokens?)s?:?$/i;
+
+const MM_PER_IN = 25.4;
+const MM_TO_PX = 96 / MM_PER_IN;
+const PREVIEW_ROW_GAP_PX = 44; // extra vertical breathing room between preview rows, on top of the print spacing
+
+const CARD_W_IN = 2.5, CARD_H_IN = 3.5;
+const PAGE_W_IN = 8.5, PAGE_H_IN = 11;
+const MIN_MARGIN_IN = 0.25;
+const CONCURRENCY = 5;
+
+let entries = [];
+let pcOptions = { spacingMm: 0, blackCorners: false, excludeBasics: false, duplex: false };
+
+/* ---- Options persistence ---- */
+function loadOptions() {
+    try {
+        Object.assign(pcOptions, JSON.parse(localStorage.getItem('printCardsOptions') || '{}'));
+    } catch { /* ignore malformed storage */ }
+    document.getElementById('pcSpacing').value = pcOptions.spacingMm;
+    document.getElementById('pcBlackCorners').checked = pcOptions.blackCorners;
+    document.getElementById('pcExcludeBasics').checked = pcOptions.excludeBasics;
+    document.getElementById('pcDuplex').checked = pcOptions.duplex;
+    applyGutter();
+}
+function saveOptions() {
+    localStorage.setItem('printCardsOptions', JSON.stringify(pcOptions));
+}
+function adjustSpacing(delta) {
+    const input = document.getElementById('pcSpacing');
+    input.value = Math.max(0, (parseFloat(input.value) || 0) + delta);
+    onSpacingChange();
+}
+function onSpacingChange() {
+    const input = document.getElementById('pcSpacing');
+    let mm = Math.round((parseFloat(input.value) || 0) * 2) / 2;
+    if (mm < 0) mm = 0;
+    input.value = mm;
+    pcOptions.spacingMm = mm;
+    saveOptions();
+    applyGutter();
+}
+function applyGutter() {
+    const px = pcOptions.spacingMm * MM_TO_PX;
+    const grid = document.getElementById('pcGrid');
+    grid.style.columnGap = px + 'px';
+    grid.style.rowGap = (px + PREVIEW_ROW_GAP_PX) + 'px';
+}
+function onBlackCornersChange() {
+    pcOptions.blackCorners = document.getElementById('pcBlackCorners').checked;
+    saveOptions();
+    entries.forEach((entry, idx) => { if (entry.prints) updateCellImage(idx); });
+}
+function onExcludeBasicsChange() {
+    pcOptions.excludeBasics = document.getElementById('pcExcludeBasics').checked;
+    saveOptions();
+    applyBasicLandFilter();
+}
+function onDuplexChange() {
+    pcOptions.duplex = document.getElementById('pcDuplex').checked;
+    saveOptions();
+}
+
+/* ---- Parsing ---- */
+function parseDecklist(text) {
+    const counts = new Map();
+    for (const raw of text.split(/\r?\n/)) {
+        let line = raw.trim();
+        if (!line || line.startsWith('#') || line.startsWith('//')) continue;
+        line = line.replace(/^[-*]\s+/, '').trim();
+        if (SECTION_HEADER_RE.test(line)) continue;
+
+        // Strip common export noise: foil flags, then a trailing {SET NUM} hint — e.g.
+        // "Sol Ring {LTC 284}" — captured (not just discarded) so it can be used to pick
+        // that exact printing below.
+        line = line.replace(/\s*\*F\*\s*$/i, '').trim();
+        let setCode = null, collectorNumber = null;
+        const setMatch = line.match(/\s*\{\s*([A-Za-z0-9]{2,6})(?:\s+#?([A-Za-z0-9]+(?:-[A-Za-z0-9]+)?★?))?\s*\}\s*$/i);
+        if (setMatch) {
+            setCode = setMatch[1].toLowerCase();
+            collectorNumber = setMatch[2] || null;
+            line = line.slice(0, setMatch.index).trim();
+        }
+        // Tolerate (but don't use for selection) plain export noise like "(M11) 146" or "[LTC] 35"
+        // from pasted Moxfield/Archidekt-style decklists, so the card name still resolves cleanly.
+        line = line.replace(/\s*[([][A-Za-z0-9]{2,6}[)\]](\s*#?\d+[a-z]?★?)?\s*$/i, '').trim();
+        if (!line) continue;
+
+        let qty = 1, name = null, m;
+        if ((m = line.match(/^(\d+)\s*[xX]?\s+(.+)$/))) {
+            qty = parseInt(m[1], 10); name = m[2].trim();
+        } else if ((m = line.match(/^(.+?)\s+[xX](\d+)$/))) {
+            name = m[1].trim(); qty = parseInt(m[2], 10);
+        } else if ((m = line.match(/^(.+?)\s+(\d+)$/))) {
+            name = m[1].trim(); qty = parseInt(m[2], 10);
+        } else {
+            name = line;
+        }
+        if (!name || !qty) continue;
+
+        const key = name.toLowerCase();
+        if (counts.has(key)) counts.get(key).qty += qty;
+        else counts.set(key, { name, qty, setCode, collectorNumber });
+    }
+    return Array.from(counts.values());
+}
+
+/* ---- Loading / fetching ---- */
+document.getElementById('pcLoadForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const parsed = parseDecklist(document.getElementById('pcDecklistInput').value);
+    if (!parsed.length) { toast('No cards found in that list', 'error'); return; }
+    document.getElementById('pcLoadBtn').disabled = true;
+    document.getElementById('pcPrintBtn').disabled = true;
+    document.getElementById('pcNotFoundList').style.display = 'none';
+    document.getElementById('pcEmptyState').style.display = 'none';
+    await loadCards(parsed);
+    document.getElementById('pcLoadBtn').disabled = false;
+});
+
+async function loadCards(parsedList) {
+    entries = parsedList.map(p => ({
+        name: p.name, qty: p.qty, setCode: p.setCode || null, collectorNumber: p.collectorNumber || null,
+        prints: null, selectedIndex: 0, notFound: false, rateLimited: false, previewBack: false,
+    }));
+    renderGrid();
+    updateProgress(0, entries.length);
+
+    let next = 0, done = 0;
+    async function worker() {
+        while (next < entries.length) {
+            const idx = next++;
+            const entry = entries[idx];
+            try {
+                const res = await fetch(`/api/scryfall-cache/prints?card_name=${encodeURIComponent(entry.name)}`);
+                if (res.status === 503) { entry.rateLimited = true; }
+                else if (!res.ok) { entry.notFound = true; }
+                else {
+                    entry.prints = await res.json();
+                    if (entry.setCode) entry.selectedIndex = findPrintIndex(entry.prints, entry.setCode, entry.collectorNumber);
+                }
+            } catch {
+                entry.notFound = true;
+            }
+            done++;
+            updateProgress(done, entries.length);
+            renderCell(idx);
+        }
+    }
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, entries.length) }, worker));
+    finalizeLoad();
+}
+
+// Picks the print matching a decklist's trailing set code, preferring an exact
+// set+collector-number match and falling back to set-only; -1 keeps the default (most recent).
+function findPrintIndex(prints, setCode, collectorNumber) {
+    if (collectorNumber) {
+        const exact = prints.findIndex(p => (p.set || '').toLowerCase() === setCode
+            && (p.collectorNumber || '').toLowerCase() === collectorNumber.toLowerCase());
+        if (exact >= 0) return exact;
+    }
+    const bySet = prints.findIndex(p => (p.set || '').toLowerCase() === setCode);
+    return bySet >= 0 ? bySet : 0;
+}
+
+function updateProgress(done, total) {
+    const el = document.getElementById('pcLoadProgress');
+    el.style.display = 'block';
+    el.textContent = `Loading ${done}/${total}…`;
+}
+
+function finalizeLoad() {
+    document.getElementById('pcLoadProgress').style.display = 'none';
+    const notFound = entries.filter(e => e.notFound);
+    const rateLimited = entries.filter(e => e.rateLimited);
+    const notFoundEl = document.getElementById('pcNotFoundList');
+    const messages = [];
+    if (notFound.length) messages.push('Not found on Scryfall: ' + notFound.map(e => e.name).join(', '));
+    if (rateLimited.length) messages.push('Rate-limited by Scryfall, reload to retry: ' + rateLimited.map(e => e.name).join(', '));
+    if (messages.length) {
+        notFoundEl.innerHTML = messages.map(escapeHtml).join('<br>');
+        notFoundEl.style.display = 'block';
+    }
+    document.getElementById('pcPrintBtn').disabled = !entries.some(e => !e.notFound && !e.rateLimited);
+}
+
+/* ---- Grid rendering ---- */
+function renderGrid() {
+    const grid = document.getElementById('pcGrid');
+    grid.innerHTML = '';
+    entries.forEach((entry, idx) => {
+        const cell = document.createElement('div');
+        cell.className = 'pc-cell';
+        cell.id = `pc-cell-${idx}`;
+        cell.innerHTML = `
+            <div class="pc-img-wrap"><div class="pc-spinner"></div></div>
+            <div class="pc-name-row">
+                <span class="pc-qty" title="Click to edit quantity" onclick="editQty(${idx})">×${entry.qty}</span>
+                <span class="pc-name" title="${escapeHtml(entry.name)}">${escapeHtml(entry.name)}</span>
+            </div>
+            <select class="form-select pc-version" id="pc-version-${idx}" disabled onchange="onVersionChange(${idx})"></select>
+        `;
+        grid.appendChild(cell);
+    });
+    applyBasicLandFilter();
+}
+
+function applyBasicLandFilter() {
+    entries.forEach((entry, idx) => {
+        const cell = document.getElementById(`pc-cell-${idx}`);
+        if (!cell) return;
+        const isBasic = BASIC_LANDS.has(entry.name.toLowerCase());
+        cell.classList.toggle('pc-hidden', isBasic && pcOptions.excludeBasics);
+    });
+}
+
+function renderCell(idx) {
+    const entry = entries[idx];
+    const cell = document.getElementById(`pc-cell-${idx}`);
+    if (entry.rateLimited) {
+        cell.classList.add('pc-notfound');
+        cell.querySelector('.pc-img-wrap').innerHTML = '<div class="pc-notfound-text">Rate-limited, try reloading</div>';
+        return;
+    }
+    if (entry.notFound) {
+        cell.classList.add('pc-notfound');
+        cell.querySelector('.pc-img-wrap').innerHTML = '<div class="pc-notfound-text">Not found</div>';
+        return;
+    }
+    updateCellImage(idx);
+    buildVersionOptions(idx);
+}
+
+// Scryfall's "png" rendition has transparent corners (needed so the black-corners
+// canvas trick / CSS background can show through); its "large" JPEG doesn't, but is
+// ~10x smaller — prefer it whenever we don't need that transparency. Routed through the
+// local disk cache (/api/scryfall-cache/image) instead of Scryfall's CDN directly, so a
+// given print+face+size is only ever fetched from Scryfall once, server-side, ever. The card
+// name lets a cache miss read the CDN URL from the print cache instead of waiting its turn in
+// the server's 2/second Scryfall API queue.
+function pickImageUrl(printId, face, blackCorners, name) {
+    const size = blackCorners ? 'png' : 'large';
+    return `/api/scryfall-cache/image/${encodeURIComponent(printId)}?face=${face}&size=${size}&name=${encodeURIComponent(name)}`;
+}
+
+function updateCellImage(idx) {
+    const entry = entries[idx];
+    const print = entry.prints[entry.selectedIndex];
+    const isDFC = !!print.cardFaces;
+    const showBack = entry.previewBack && isDFC;
+    const src = pickImageUrl(print.id, showBack ? 'back' : 'front', pcOptions.blackCorners, entry.name);
+
+    const wrap = document.querySelector(`#pc-cell-${idx} .pc-img-wrap`);
+    wrap.classList.toggle('pc-black-corners', pcOptions.blackCorners);
+    wrap.innerHTML = `<img src="${src}" alt="${escapeHtml(entry.name)}">` +
+        (isDFC ? `<button type="button" class="pc-flip-btn" onclick="flipPreview(${idx})" title="Preview other face">⇄</button>` : '');
+}
+
+function buildVersionOptions(idx) {
+    const entry = entries[idx];
+    const select = document.getElementById(`pc-version-${idx}`);
+    select.innerHTML = entry.prints.map((p, i) => {
+        const year = p.releasedAt ? ` · ${p.releasedAt.slice(0, 4)}` : '';
+        return `<option value="${i}">${escapeHtml(p.setName || '')} (${(p.set || '').toUpperCase()}) #${escapeHtml(p.collectorNumber || '')}${year}</option>`;
+    }).join('');
+    select.value = entry.selectedIndex;
+    select.disabled = false;
+}
+
+function onVersionChange(idx) {
+    const entry = entries[idx];
+    entry.selectedIndex = parseInt(document.getElementById(`pc-version-${idx}`).value, 10);
+    entry.previewBack = false;
+    updateCellImage(idx);
+}
+
+function flipPreview(idx) {
+    entries[idx].previewBack = !entries[idx].previewBack;
+    updateCellImage(idx);
+}
+
+function editQty(idx) {
+    const entry = entries[idx];
+    const val = prompt(`Quantity for ${entry.name}:`, entry.qty);
+    if (val === null) return;
+    const n = parseInt(val, 10);
+    if (!Number.isNaN(n) && n > 0) {
+        entry.qty = n;
+        document.querySelector(`#pc-cell-${idx} .pc-qty`).textContent = '×' + n;
+    }
+}
+
+function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str ?? '';
+    return div.innerHTML;
+}
+
+/* ---- PDF generation ---- */
+function computeGrid(gutterIn) {
+    const cols = Math.max(1, Math.floor((PAGE_W_IN - 2 * MIN_MARGIN_IN + gutterIn) / (CARD_W_IN + gutterIn)));
+    const rows = Math.max(1, Math.floor((PAGE_H_IN - 2 * MIN_MARGIN_IN + gutterIn) / (CARD_H_IN + gutterIn)));
+    const usedW = cols * CARD_W_IN + (cols - 1) * gutterIn;
+    const usedH = rows * CARD_H_IN + (rows - 1) * gutterIn;
+    return { cols, rows, gutterIn, marginX: (PAGE_W_IN - usedW) / 2, marginY: (PAGE_H_IN - usedH) / 2 };
+}
+
+function buildPrintQueue() {
+    const queue = [];
+    entries.forEach(entry => {
+        if (!entry.prints) return;
+        if (pcOptions.excludeBasics && BASIC_LANDS.has(entry.name.toLowerCase())) return;
+        const print = entry.prints[entry.selectedIndex];
+        const isDFC = !!print.cardFaces;
+        const front = pickImageUrl(print.id, 'front', pcOptions.blackCorners, entry.name);
+        const back = isDFC ? pickImageUrl(print.id, 'back', pcOptions.blackCorners, entry.name) : null;
+        for (let i = 0; i < entry.qty; i++) {
+            if (isDFC && !pcOptions.duplex) {
+                queue.push({ front, back: null });
+                queue.push({ front: back, back: null });
+            } else {
+                queue.push({ front, back });
+            }
+        }
+    });
+    return queue;
+}
+
+const _imagePromiseCache = new Map();
+function loadImage(url) {
+    if (!_imagePromiseCache.has(url)) {
+        _imagePromiseCache.set(url, new Promise((resolve, reject) => {
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = () => resolve(img);
+            img.onerror = reject;
+            img.src = url;
+        }));
+    }
+    return _imagePromiseCache.get(url);
+}
+
+const _renderedImageCache = new Map();
+async function renderCardImage(url, blackCorners) {
+    const key = url + '|' + blackCorners;
+    if (_renderedImageCache.has(key)) return _renderedImageCache.get(key);
+    const img = await loadImage(url);
+    let result = img;
+    if (blackCorners) {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0);
+        // Corners are now solid black (opaque), so the transparency that required
+        // PNG is gone — re-encode as JPEG for the same size win as the non-black-corners path.
+        result = canvas.toDataURL('image/jpeg', 0.92);
+    }
+    _renderedImageCache.set(key, result);
+    return result;
+}
+
+async function buildPdf() {
+    const queue = buildPrintQueue();
+    if (!queue.length) { toast('No cards to print', 'error'); return; }
+
+    const btn = document.getElementById('pcPrintBtn');
+    const originalLabel = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Building PDF…';
+
+    try {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ unit: 'in', format: 'letter' });
+        const grid = computeGrid(pcOptions.spacingMm / MM_PER_IN);
+        const perPage = grid.cols * grid.rows;
+        let firstPage = true;
+
+        for (let pageStart = 0; pageStart < queue.length; pageStart += perPage) {
+            const pageItems = queue.slice(pageStart, pageStart + perPage);
+            if (!firstPage) doc.addPage(); else firstPage = false;
+
+            for (let i = 0; i < pageItems.length; i++) {
+                const item = pageItems[i];
+                if (!item.front) continue;
+                const col = i % grid.cols, row = Math.floor(i / grid.cols);
+                const x = grid.marginX + col * (CARD_W_IN + grid.gutterIn);
+                const y = grid.marginY + row * (CARD_H_IN + grid.gutterIn);
+                const rendered = await renderCardImage(item.front, pcOptions.blackCorners);
+                doc.addImage(rendered, 'JPEG', x, y, CARD_W_IN, CARD_H_IN);
+            }
+
+            if (pcOptions.duplex && pageItems.some(it => it.back)) {
+                doc.addPage();
+                for (let i = 0; i < pageItems.length; i++) {
+                    const item = pageItems[i];
+                    if (!item.back) continue;
+                    const col = i % grid.cols, row = Math.floor(i / grid.cols);
+                    const mirroredCol = grid.cols - 1 - col;
+                    const x = grid.marginX + mirroredCol * (CARD_W_IN + grid.gutterIn);
+                    const y = grid.marginY + row * (CARD_H_IN + grid.gutterIn);
+                    const rendered = await renderCardImage(item.back, pcOptions.blackCorners);
+                    doc.addImage(rendered, 'JPEG', x, y, CARD_W_IN, CARD_H_IN);
+                }
+            }
+        }
+        doc.save('proxy-cards.pdf');
+    } catch (err) {
+        console.error(err);
+        toast('Failed to build PDF: ' + err.message, 'error');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = originalLabel;
+    }
+}
+
+/* ---- Archidekt import ---- */
+let archCards = [];        // merged Card[] across all successfully loaded decks
+let archLoadedDecks = [];  // [{ archidektId, name }] successfully loaded, for the summary text
+let archSelected = { tags: new Set(), categories: new Set() };
+const ARCH_CONCURRENCY = 3;
+
+function toggleArchDeckOption(el) {
+    el.classList.toggle('selected');
+    renderArchSelectedChips();
+}
+
+// "Filtering by Player and/or deck" — each whitespace-separated term must appear
+// somewhere in the combined "deck name + owner name" string, in any order, so a
+// search for either field alone (or both together) narrows the list correctly.
+function filterArchDeckPicker() {
+    const terms = document.getElementById('pcArchDeckSearch').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const rows = document.querySelectorAll('#pcArchDeckList .pc-arch-picker-option');
+    let visibleCount = 0;
+    rows.forEach(el => {
+        const match = !terms.length || terms.every(t => el.dataset.deckSearch.includes(t));
+        el.style.display = match ? '' : 'none';
+        if (match) visibleCount++;
+    });
+    document.getElementById('pcArchDeckNoMatch').style.display = visibleCount ? 'none' : 'block';
+}
+
+function renderArchSelectedChips() {
+    const container = document.getElementById('pcArchSelectedChips');
+    if (!container) return;
+    const selected = Array.from(document.querySelectorAll('#pcArchDeckList .pc-arch-picker-option.selected'));
+    if (!selected.length) {
+        container.style.display = 'none';
+        container.innerHTML = '';
+        return;
+    }
+    container.style.display = 'flex';
+    container.innerHTML = selected.map(el => {
+        const archidektId = el.dataset.archidektId;
+        const artUrl = el.dataset.artUrl;
+        const name = el.querySelector('.pc-arch-picker-name').textContent;
+        return `
+            <div class="pc-arch-chip" data-archidekt-id="${archidektId}">
+                ${artUrl ? `<img class="pc-arch-chip-img" src="${escapeHtml(artUrl)}" alt="" onerror="this.remove()">` : ''}
+                <span class="pc-arch-chip-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
+                <button type="button" class="pc-arch-chip-remove" onclick="removeArchDeckChip(this)" title="Remove">×</button>
+            </div>`;
+    }).join('');
+}
+
+function removeArchDeckChip(btn) {
+    const archidektId = btn.closest('.pc-arch-chip').dataset.archidektId;
+    const option = document.querySelector(`#pcArchDeckList .pc-arch-picker-option[data-archidekt-id="${archidektId}"]`);
+    if (option) option.classList.remove('selected');
+    renderArchSelectedChips();
+}
+
+async function loadSelectedArchidektDecks() {
+    const options = Array.from(document.querySelectorAll('#pcArchDeckList .pc-arch-picker-option.selected'));
+    if (!options.length) { toast('Select at least one deck to import', 'error'); return; }
+
+    const targets = options.map(el => ({
+        archidektId: parseInt(el.dataset.archidektId, 10),
+        name: el.querySelector('.pc-arch-picker-name').textContent,
+    }));
+    await loadArchidektTargets(targets);
+}
+
+async function loadArchidektTargets(targets) {
+    const loadBtn = document.getElementById('pcArchLoadDecksBtn');
+    const loadingEl = document.getElementById('pcArchLoading');
+    document.getElementById('pcArchFilters').style.display = 'none';
+    if (loadBtn) { loadBtn.disabled = true; loadBtn.textContent = 'Loading…'; }
+    loadingEl.style.display = 'block';
+    loadingEl.textContent = `Loading ${targets.length} deck${targets.length > 1 ? 's' : ''}…`;
+
+    const merged = [];
+    const loaded = [];
+    const failed = [];
+    let next = 0;
+    async function worker() {
+        while (next < targets.length) {
+            const target = targets[next++];
+            try {
+                const res = await fetch(`/api/archidekt/${target.archidektId}`, { headers: authHeaders() });
+                if (!res.ok) throw new Error('request failed');
+                const data = await res.json();
+                if (!data || !Array.isArray(data.cards)) throw new Error('malformed response');
+                merged.push(...data.cards);
+                loaded.push(target);
+            } catch {
+                failed.push(target.name);
+            }
+        }
+    }
+    await Promise.all(Array.from({ length: Math.min(ARCH_CONCURRENCY, targets.length) }, worker));
+
+    loadingEl.style.display = 'none';
+    if (loadBtn) { loadBtn.disabled = false; loadBtn.textContent = 'Load Selected Decks'; }
+
+    if (failed.length) toast('Could not load: ' + failed.join(', '), 'error');
+    if (!merged.length) return;
+
+    archCards = merged;
+    archLoadedDecks = loaded;
+    renderArchidektFilters();
+}
+
+function splitColorTag(colorTag) {
+    if (!colorTag) return { name: 'No tag', hex: '#666' };
+    const idx = colorTag.indexOf(',');
+    const name = idx === -1 ? colorTag : colorTag.slice(0, idx);
+    const hex = idx === -1 ? '#666' : colorTag.slice(idx + 1);
+    return { name: name || 'No tag', hex: hex || '#666' };
+}
+
+const ARCH_TOGGLE_CATEGORIES = ['Sideboard', 'Maybeboard'];
+
+function renderArchidektFilters() {
+    const tagMap = new Map(); // name -> { hex, count }
+    const categoryCounts = new Map();
+    for (const card of archCards) {
+        const { name, hex } = splitColorTag(card.colorTag);
+        const t = tagMap.get(name) || { hex, count: 0 };
+        t.count++;
+        tagMap.set(name, t);
+        for (const cat of (card.category || [])) {
+            categoryCounts.set(cat, (categoryCounts.get(cat) || 0) + 1);
+        }
+    }
+
+    const tagItems = Array.from(tagMap.entries())
+        .map(([name, t]) => ({ value: name, label: `${name} (${t.count})`, hex: t.hex }))
+        .sort((a, b) => (a.value === 'No tag') ? -1 : (b.value === 'No tag') ? 1 : a.value.localeCompare(b.value));
+
+    const categoryItems = Array.from(categoryCounts.entries())
+        .filter(([name]) => !ARCH_TOGGLE_CATEGORIES.includes(name))
+        .map(([name, count]) => ({ value: name, label: `${name} (${count})` }))
+        .sort((a, b) => (a.value === 'Commander') ? -1 : (b.value === 'Commander') ? 1 : a.value.localeCompare(b.value));
+
+    archSelected.tags = new Set(tagItems.map(t => t.value));
+    archSelected.categories = new Set(categoryItems.map(c => c.value));
+
+    renderArchPickerList('pcArchTagList', 'tag', tagItems);
+    renderArchPickerList('pcArchCategoryList', 'category', categoryItems);
+
+    document.getElementById('pcArchSideboardToggle').style.display = categoryCounts.has('Sideboard') ? 'flex' : 'none';
+    document.getElementById('pcArchMaybeboardToggle').style.display = categoryCounts.has('Maybeboard') ? 'flex' : 'none';
+
+    document.getElementById('pcArchFilters').style.display = 'block';
+}
+
+// Click-to-toggle multiselect list — same interaction pattern as join.html's player-picker.
+function renderArchPickerList(containerId, group, items) {
+    const list = document.getElementById(containerId);
+    const selected = group === 'tag' ? archSelected.tags : archSelected.categories;
+    if (!items.length) {
+        list.innerHTML = '<div class="pc-arch-picker-empty">None found</div>';
+        return;
+    }
+    list.innerHTML = '';
+    items.forEach(item => {
+        const el = document.createElement('div');
+        el.className = 'pc-arch-picker-option' + (selected.has(item.value) ? ' selected' : '');
+        el.dataset.archValue = item.value;
+        el.innerHTML = `
+            <div class="pc-arch-picker-check"></div>
+            ${item.hex ? `<span class="pc-arch-picker-swatch" style="background:${escapeHtml(item.hex)};"></span>` : ''}
+            <span class="pc-arch-picker-name">${escapeHtml(item.label)}</span>`;
+        el.addEventListener('click', () => {
+            if (selected.has(item.value)) { selected.delete(item.value); el.classList.remove('selected'); }
+            else { selected.add(item.value); el.classList.add('selected'); }
+        });
+        list.appendChild(el);
+    });
+}
+
+function setArchPicker(group, checked) {
+    const selected = group === 'tag' ? archSelected.tags : archSelected.categories;
+    const containerId = group === 'tag' ? 'pcArchTagList' : 'pcArchCategoryList';
+    document.querySelectorAll(`#${containerId} .pc-arch-picker-option`).forEach(el => {
+        if (checked) selected.add(el.dataset.archValue);
+        else selected.delete(el.dataset.archValue);
+        el.classList.toggle('selected', checked);
+    });
+}
+
+function printFromArchidekt() {
+    const includeSetCode = document.getElementById('pcArchIncludeSetCode').checked;
+    const includeSideboard = document.getElementById('pcArchIncludeSideboard').checked;
+    const includeMaybeboard = document.getElementById('pcArchIncludeMaybeboard').checked;
+    const lines = [];
+    for (const card of archCards) {
+        const { name: tagName } = splitColorTag(card.colorTag);
+        if (!archSelected.tags.has(tagName)) continue;
+        const categories = card.category || [];
+        const pickableCats = categories.filter(cat => !ARCH_TOGGLE_CATEGORIES.includes(cat));
+        if (pickableCats.length && !pickableCats.some(cat => archSelected.categories.has(cat))) continue;
+        if (!includeSideboard && categories.includes('Sideboard')) continue;
+        if (!includeMaybeboard && categories.includes('Maybeboard')) continue;
+        let line = `${card.quantity}x ${card.name}`;
+        if (includeSetCode) {
+            const setCode = (card.set && card.set.editioncode || '').toUpperCase();
+            if (setCode && card.collectorId) line += ` {${setCode} ${card.collectorId}}`;
+        }
+        lines.push(line);
+    }
+    if (!lines.length) { toast('No cards match the selected tags/categories', 'error'); return; }
+
+    document.getElementById('pcDecklistInput').value = lines.join('\n');
+    collapseArchidektImport();
+    document.getElementById('pcLoadForm').requestSubmit();
+}
+
+function archidektSummaryText() {
+    if (!archLoadedDecks.length) return 'Import from Archidekt';
+    if (archLoadedDecks.length === 1) return `Imported from Archidekt: ${archLoadedDecks[0].name}`;
+    return `Imported from ${archLoadedDecks.length} Archidekt decks`;
+}
+
+function collapseArchidektImport() {
+    document.getElementById('pcArchExpanded').style.display = 'none';
+    document.getElementById('pcArchCollapsedSummary').textContent = archidektSummaryText();
+    document.getElementById('pcArchCollapsed').style.display = 'flex';
+}
+
+function expandArchidektImport() {
+    document.getElementById('pcArchExpanded').style.display = 'block';
+    document.getElementById('pcArchCollapsed').style.display = 'none';
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    loadOptions();
+    const requestedTab = new URLSearchParams(window.location.search).get('tab');
+    if (requestedTab) {
+        const btn = document.querySelector(`.tl-tab-btn[onclick*="showToolsTab('${requestedTab}'"]`);
+        if (btn) showToolsTab(requestedTab, btn);
+    }
+});
+</script>
+{% endblock %}

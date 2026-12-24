@@ -1,0 +1,453 @@
+/* Admin pages: admin_base.html and the admin_<section>.html pages on it. Loaded only there, so the
+   public pages never pay for it. On a phone the section tabs give way to a bottom bar (the site's
+   .qa quick-action bar), tables become cards or list rows, and modals become bottom sheets.
+   The shared part is Central's admin.css (untappedmtg-central), so the two admins look alike;
+   the LGS-only parts (settings forms, the log viewer, stock editing) follow it. Keep the shared
+   part in step with Central's. */
+
+.admin-page .page-title, .admin-page .card-title { margin: 0; }
+.admin-mobile-only { display: none; }
+
+.admin-ico {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex: none;
+}
+
+/* Top-level section switcher — deliberately a distinct underline-tab style (ported from the LGS
+   admin page) rather than the shared .tab-bar pill component, so it reads as a different
+   navigation tier than the segmented switch and filter chips inside a section. */
+.admin-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 24px;
+    border-bottom: 2px solid var(--border);
+    padding-bottom: 0;
+}
+.admin-tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-family: var(--font-ui);
+    font-size: 14px;
+    font-weight: 500;
+    padding: 10px 16px;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -2px;
+    text-decoration: none;
+    transition: color 0.2s, border-color 0.2s;
+}
+.admin-tab-btn:hover { color: var(--text); text-decoration: none; }
+.admin-tab-btn.active { color: var(--gold); border-bottom-color: var(--gold); }
+
+/* Pending requests and conflicts, beside a nav label. */
+.admin-count {
+    display: inline-grid;
+    place-items: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    box-sizing: border-box;
+    border-radius: 9px;
+    background: var(--gold-fill);
+    color: var(--on-gold);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+.admin-count[hidden] { display: none; }
+
+/* Filter chips (a list's status, a range of days): lighter than the segmented switch above them. */
+.admin-filter-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+.admin-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.admin-chip {
+    display: inline-flex;
+    align-items: center;
+    height: 32px;
+    padding: 0 13px;
+    border-radius: var(--radius-btn);
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-2);
+    font-family: var(--font-ui);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.admin-chip:hover { color: var(--gold); text-decoration: none; }
+.admin-chip.active { background: var(--gold-glow); border: 1.5px solid var(--gold-edge); color: var(--gold); font-weight: 700; }
+.admin-meta { font-size: 11px; color: var(--text-muted); }
+
+.stat-short { display: none; }
+
+/* ── Home ── */
+.admin-home { display: grid; gap: 22px; max-width: 760px; }
+.admin-group { display: grid; gap: 8px; }
+.admin-group-title {
+    margin: 0 2px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+.admin-group-head { display: flex; align-items: center; justify-content: space-between; }
+.admin-group-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    min-height: 36px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: var(--gold);
+}
+.admin-link {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 56px;
+    padding: 8px 14px;
+    box-sizing: border-box;
+    color: var(--text);
+    text-decoration: none;
+    border-top: 1px solid var(--hairline);
+    transition: background 0.16s;
+}
+.admin-link:first-child { border-top: none; }
+.admin-link[hidden] { display: none; }
+.admin-link:hover { background: var(--row-hover); color: var(--text); text-decoration: none; }
+.admin-link-ico {
+    width: 32px;
+    height: 32px;
+    flex: none;
+    border-radius: 9px;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--border-muted);
+    background: var(--gold-band);
+    color: var(--gold);
+}
+.admin-link-ico.needs { width: 34px; height: 34px; border: none; background: var(--gold-glow); }
+.admin-link-ico.warn { color: var(--warning); background: var(--warning-bg); border: none; }
+.admin-link-ico.ok { color: var(--success); background: var(--success-bg); border: none; }
+.admin-link-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.admin-link-name { font-size: 15px; font-weight: 600; }
+.admin-link-sub { font-size: 12px; color: var(--text-muted); }
+.admin-link-end { color: var(--text-subtle); }
+
+@media (max-width: 768px) {
+    .admin-tabs, .admin-desktop-only { display: none !important; }
+    .admin-mobile-only { display: block; }
+    .admin-page .page-header { margin-bottom: 16px; }
+    .admin-page .page-title { font-size: 22px; }
+    .admin-page .page-subtitle { font-size: 13px; color: var(--text-2); }
+    .admin-page .card.mb-4, .admin-page .mb-4 { margin-bottom: 14px; }
+    .admin-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    .admin-chips::-webkit-scrollbar { display: none; }
+    .admin-chip { height: 34px; flex: none; }
+    .admin-filter-row { flex-wrap: nowrap; margin-bottom: 14px; }
+    .admin-filter-row .admin-chips { min-width: 0; }
+    .admin-filter-row .admin-meta { flex: none; }
+    .admin-filter-wrap { flex-wrap: wrap; }
+    .admin-filter-wrap .admin-chips { width: 100%; }
+    .admin-filter-wrap select { width: 100% !important; }
+    .admin-page .card-header { flex-wrap: wrap; row-gap: 2px; }
+
+    /* Bottom bar: the section you're in. Its buttons are links here. */
+    a.qab, a.qab:hover { color: var(--text-muted); text-decoration: none; }
+    .qab.qab-cur, a.qab.qab-cur:hover { color: var(--gold); background: var(--gold-glow); box-shadow: inset 0 0 0 1.5px var(--gold-edge); }
+    #adminMoreSheet .admin-chips { padding: 0 6px 6px; }
+    .admin-logout { color: var(--danger); }
+    .admin-logout:hover, .admin-logout:active { color: var(--danger); }
+
+    /* Stat tiles, four across */
+    .admin-page .stats-row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+    .admin-page .stat-card { padding: 14px 4px 12px; }
+    .admin-page .stat-card-value { font-size: 24px; margin-bottom: 7px; }
+    .admin-page .stat-card-label { font-size: 9px; }
+    .stat-long { display: none; }
+    .stat-short { display: inline; }
+
+    .admin-page .empty-state { padding: 32px 16px; }
+    .admin-page .text-xs { font-size: 12px; }
+
+    /* A table that becomes one card per row. Cells: .cell-title (top left), .cell-badge (top
+       right), .cell-actions (a row of full-width buttons), anything else a full-width line, with
+       its data-label in front when it has one. */
+    .admin-cards-wrap { background: none; border: none; box-shadow: none; overflow: visible; }
+    .admin-cards-wrap > .table-wrapper { overflow: visible; }
+    .admin-cards-wrap > .empty-state { border: 1px dashed var(--border); border-radius: var(--radius-lg); }
+    .admin-cards { min-width: 0; }
+    .admin-cards thead { display: none; }
+    .admin-cards, .admin-cards tbody { display: block; }
+    .admin-cards tbody tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 6px 10px;
+        align-items: start;
+        padding: 14px;
+        margin-bottom: 10px;
+        background: var(--surface-lit);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--elev-sm);
+    }
+    .admin-cards tbody tr:hover { background: var(--surface-lit); }
+    .admin-cards td { display: block; grid-column: 1 / -1; min-width: 0; padding: 0; border: none; font-size: 13px; }
+    .admin-cards td:empty { display: none; }
+    .admin-cards td.cell-title { grid-column: 1; font-size: 16px; font-weight: 700; }
+    .admin-cards td.cell-badge { grid-column: 2; grid-row: 1; justify-self: end; }
+    .admin-cards td[data-label]::before { content: attr(data-label) " "; color: var(--text-muted); font-size: 11px; font-weight: 600; }
+    .admin-cards td.cell-actions {
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(0, 1fr);
+        gap: 8px;
+        margin-top: 4px;
+    }
+    .admin-cards td.cell-actions > * { min-width: 0; }
+    .admin-cards td.cell-actions .btn { min-height: 44px; margin: 0 !important; }
+
+    /* A table that becomes a list of rows inside its card. Cells: .cell-title (first line),
+       .cell-end (right, spans the rows), anything else a smaller line under the title. */
+    .admin-rows { min-width: 0; }
+    .admin-rows thead { display: none; }
+    .admin-rows, .admin-rows tbody { display: block; }
+    .admin-rows tbody tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 3px 12px;
+        align-items: center;
+        padding: 11px 14px;
+        border-bottom: 1px solid var(--hairline);
+    }
+    .admin-rows tbody tr:last-child { border-bottom: none; }
+    .admin-rows td { display: block; grid-column: 1; min-width: 0; padding: 0; border: none; font-size: 12px; color: var(--text-muted); }
+    .admin-rows td:empty { display: none; }
+    .admin-rows td.cell-title { font-size: 14px; font-weight: 600; color: var(--text); }
+    .admin-rows td.cell-end { grid-column: 2; grid-row: 1 / span 2; justify-self: end; font-size: 15px; font-weight: 800; color: var(--text); }
+    .admin-rows td.cell-end.cell-when { grid-row: 1; font-size: 12px; font-weight: 400; color: var(--text-muted); }
+    .admin-rows td[data-label]::before { content: attr(data-label) " "; font-size: 11px; font-weight: 600; color: var(--text-muted); }
+    .admin-rows tr.is-zero { display: none; }
+
+    /* Modals become bottom sheets */
+    .modal-overlay.admin-sheet { align-items: flex-end; }
+    .admin-sheet .modal {
+        max-width: none !important;
+        max-height: 88vh;
+        overflow-y: auto;
+        border-radius: 20px 20px 0 0;
+        border-bottom: none;
+        padding: 26px 16px calc(22px + env(safe-area-inset-bottom));
+    }
+    .admin-sheet .modal::before {
+        content: '';
+        position: absolute;
+        top: 10px;
+        left: 50%;
+        width: 44px;
+        height: 4px;
+        margin-left: -22px;
+        border-radius: 2px;
+        background: var(--border-strong);
+    }
+    .admin-sheet .modal-close { top: 18px; right: 14px; width: 40px; height: 40px; }
+    .admin-sheet .modal-title { padding-right: 48px; }
+    .admin-sheet .btn { min-height: 46px; }
+}
+
+/* ══ LGS-only ══════════════════════════════════════════════════════════════ */
+
+/* `hidden` wins over a component's own display (.btn is inline-flex). */
+.admin-page [hidden], .admin-sheet [hidden] { display: none !important; }
+
+/* More sheet: LGS's shell styles .mitem for buttons; these are links, one marked current. */
+#adminMoreSheet .mitem { color: var(--text); text-decoration: none; }
+#adminMoreSheet .mitem:hover { background: var(--row-hover); color: var(--text); text-decoration: none; }
+#adminMoreSheet .mitem.mitem-current { color: var(--gold); }
+#adminMoreSheet .mitem .mitem-sub { margin-left: auto; display: inline-flex; color: var(--text-muted); }
+#adminMoreSheet .mitem.admin-logout { color: var(--danger); }
+
+/* A settings card's body, and its rows of buttons with a status beside them. */
+.admin-card-body { padding: 16px; }
+.admin-card-body > .form-grid + .admin-actions,
+.admin-card-body > .admin-note + .admin-actions { margin-top: 16px; }
+.admin-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.admin-actions + .admin-actions { margin-top: 12px; }
+.admin-actions + .form-grid { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border-muted); }
+.admin-status { font-size: 12px; color: var(--text-muted); }
+.admin-note { font-size: 12px; line-height: 1.5; color: var(--text-muted); }
+.admin-intro { margin-bottom: 16px; }
+.admin-page .form-group .admin-note { margin-top: 6px; }
+.admin-warn { font-size: 12px; line-height: 1.5; color: var(--warning); margin-top: 6px; }
+.admin-stack { display: grid; gap: 16px; }
+.card.admin-danger { border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+.card.admin-danger .card-title { color: var(--danger); }
+.card.admin-danger .card-header { background: var(--danger-bg); }
+
+/* On/off switch (macros/admin.html's toggle()) */
+.toggle-wrap { display: flex; align-items: center; gap: 12px; min-height: 40px; }
+.toggle-switch { position: relative; width: 44px; height: 24px; flex-shrink: 0; }
+.toggle-switch input { opacity: 0; width: 0; height: 0; }
+.toggle-slider { position: absolute; inset: 0; background: var(--border); border-radius: 24px; cursor: pointer; transition: background 0.2s; }
+.toggle-slider::before {
+    content: "";
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    left: 3px;
+    top: 3px;
+    background: var(--text-muted);
+    border-radius: 50%;
+    transition: transform 0.2s, background 0.2s;
+}
+.toggle-switch input:checked + .toggle-slider { background: var(--gold-fill); }
+.toggle-switch input:checked + .toggle-slider::before { transform: translateX(20px); background: #fff; }
+.toggle-switch input:focus-visible + .toggle-slider { box-shadow: 0 0 0 2px var(--gold-edge); }
+.toggle-label { font-size: 13px; color: var(--text-muted); }
+.toggle-label.on { color: var(--gold); font-weight: 600; }
+
+/* Password and key fields with a show/hide button (macros/admin.html's secret()) */
+.input-with-toggle { position: relative; display: flex; align-items: center; }
+.input-with-toggle .form-input { padding-right: 44px; font-family: var(--font-mono); }
+.toggle-vis-btn {
+    position: absolute;
+    right: 6px;
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    opacity: 0.6;
+}
+.toggle-vis-btn:hover { color: var(--text); }
+
+/* Central: sync everything, or only the players ticked */
+.player-picker { margin-top: 12px; }
+.player-picker[hidden] { display: none; }
+.player-picker-list {
+    max-height: 240px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 6px;
+    margin-top: 8px;
+    background: var(--field);
+}
+.player-picker-row { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 8px; border-radius: 8px; font-size: 13px; cursor: pointer; }
+.player-picker-row:hover { background: var(--row-hover); }
+.player-picker-row input { accent-color: var(--gold); }
+.player-picker-empty { font-size: 13px; color: var(--text-muted); padding: 8px; }
+
+/* Logs */
+.log-viewer {
+    margin: 0;
+    padding: 16px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--text);
+    white-space: pre-wrap;
+    word-break: break-all;
+    max-height: 64vh;
+    overflow-y: auto;
+}
+.log-viewer .empty-state { white-space: normal; font-family: var(--font-ui); }
+
+/* Formats and layouts */
+.cell-sub { margin-top: 2px; font-family: var(--font-mono); font-size: 11px; font-weight: 400; color: var(--text-muted); }
+.layout-chip {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    font-family: var(--font-mono);
+    background: var(--gold-glow);
+    color: var(--gold);
+    border: 1px solid var(--border-muted);
+    white-space: nowrap;
+}
+.feature-badges { display: flex; gap: 4px; flex-wrap: wrap; }
+.fmt-modal { max-width: 620px !important; max-height: 90vh; overflow-y: auto; }
+.fmt-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-right: 40px; margin-bottom: 18px; }
+.fmt-modal-head .modal-title { margin-bottom: 0; }
+.modal-active-wrap { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
+.modal-active-wrap[hidden] { display: none; }
+.cond-field { visibility: hidden; }
+.fmt-extra-layouts { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); }
+.fmt-extra-row { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text); }
+.fmt-extra-row label { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; cursor: pointer; flex-wrap: wrap; }
+.fmt-extra-row input[type="checkbox"] { accent-color: var(--gold); }
+.fmt-extra-meta { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
+.fmt-extra-life { width: 84px; padding: 5px 8px; }
+.fmt-modal-error { font-size: 13px; color: var(--danger); margin-top: 12px; }
+.fmt-modal-error:empty { display: none; }
+
+/* Users */
+.user-role .form-select { display: inline-block; width: 150px; padding: 6px 10px; font-size: 13px; }
+.user-role .admin-status { margin-left: 8px; }
+
+@media (max-width: 768px) {
+    .admin-card-body { padding: 14px; }
+    .admin-page .form-grid { grid-template-columns: 1fr; gap: 12px; }
+    .admin-actions .btn { min-height: 44px; }
+    .admin-actions .admin-status { flex-basis: 100%; }
+    .log-viewer { max-height: none; font-size: 11px; padding: 12px; }
+
+    .admin-sheet .fmt-modal-head { padding-right: 52px; }
+    .admin-sheet .fmt-modal-head .modal-title { padding-right: 0; }
+
+    .admin-cards td.user-role::before { display: block; margin-bottom: 4px; }
+    .user-role .form-select { width: 100%; min-height: 44px; }
+    .user-role .admin-status { display: block; margin: 4px 0 0; }
+    .user-role .admin-status:empty { display: none; }
+}
+
+/* ── Retention (admin_retention.html, Tududi 452) ── */
+.retention { display: flex; flex-direction: column; gap: 20px; }
+.retention .admin-note { padding: 10px 16px 14px; border-top: 1px solid var(--border-muted); }
+.retention .data-table { min-width: 0; }
+.ret-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.data-table th.ret-num { text-align: right; }
+.ret-bar-cell { width: 34%; }
+.ret-bar { display: flex; height: 10px; border-radius: 5px; background: var(--surface-3); overflow: hidden; min-width: 80px; }
+.ret-bar i { display: block; height: 100%; }
+.ret-bar i.new, .ret-key.new { background: var(--gold-fill); }
+.ret-bar i.returning, .ret-key.returning { background: color-mix(in srgb, var(--gold-fill) 40%, var(--surface-3)); }
+.ret-key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 5px 0 10px; vertical-align: -1px; }
+.ret-key:first-child { margin-left: 0; }
+.ret-month { white-space: nowrap; }
+.ret-short { display: none; }
+.ret-filters { display: flex; flex-wrap: wrap; gap: 10px 18px; padding: 12px 16px; border-bottom: 1px solid var(--border-muted); }
+@media (max-width: 768px) {
+  .ret-bar-cell, .ret-hide-sm, .ret-long { display: none; }
+  .ret-short { display: inline; }
+  .retention-months th, .retention-months td, .retention-lapsed th, .retention-lapsed td { padding-left: 10px; padding-right: 10px; }
+}

@@ -1,0 +1,655 @@
+{% extends "layout.html" %}
+{% from "macros/components.html" import mana_pip, identity_ring, color_dots, seat_hex %}
+
+{#
+  Deck Detail — "Codex" layout · drop-in replacement for deck_detail.html
+  ---------------------------------------------------------------------------
+  Driven entirely by the data the /decks/{deck_id} route already passes:
+     deck     — deckId, name, description, colorIdentity[], gameFormatCode,
+                gameFormatName, ownerId, ownerName, ownerDisplayName, archidektId, cost, active
+     stats    — allTime{gamesPlayed,winCount,winRate,timePlayedMinutes}
+                recentGames{...}   (last 30 days)
+     matchups — [{deckId, name, totalCount, gamesWon, winPercentage}]
+
+  The richer Codex modules (win-rate trajectory, chronicle, placement spread,
+  color-matchup grid) are gated behind OPTIONAL fields — see the comments by
+  each {% if %}. They stay hidden until the backend supplies that data, so
+  this template is safe to drop in today and grows automatically later.
+#}
+
+{% block styles %}
+<style>
+/* ── mana pips ─────────────────────────────────────────── */
+.cx-pip {
+  display:inline-flex; align-items:center; justify-content:center;
+  width:18px; height:18px; flex-shrink:0;
+}
+.cx-pip.sm { width:14px; height:14px; }
+.mana-pip-icon { width:100%; height:100%; display:block; filter: drop-shadow(0 1px 1px rgba(0,0,0,0.6)); }
+.cx-pip.C {
+  border-radius:50%; border:1px solid;
+  font-weight:800; font-size:15px;
+  background:var(--pip-C-bg); border-color:var(--pip-C-border); color:var(--pip-C-text);
+}
+.cx-pip.sm.C { font-size:11px; }
+
+.cx-hero { display:grid; grid-template-columns:320px minmax(0,1fr); gap:28px; margin-bottom:24px; align-items:start; }
+
+/* ── Portrait: Creature card in a 4px identity ring ── */
+.cx-portrait { width:320px; aspect-ratio:5/7; --ring-w:4px; border-radius:14px; container-type:inline-size; }
+.cx-portrait .id-ring__inner { border-radius:10px; display:flex; flex-direction:column; }
+.cx-namebar {
+  display:flex; justify-content:space-between; align-items:center; gap:8px;
+  padding:7px 12px; background:var(--gold-fill); flex-shrink:0; position:relative; overflow:hidden;
+}
+.cx-namebar-name {
+  font-size:13px; font-weight:800; letter-spacing:var(--track-head); text-transform:uppercase; color:var(--on-gold);
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0;
+}
+/* Art window: a creature frame's art box, like the list cards' .v3-art — ~85% of the card's
+   width. With art, the window takes the image's own shape, so commander art shows whole, never
+   cropped, stretched or barred; without, it holds Scryfall's art_crop ratio (626×457). */
+.cx-art {
+  position:relative; flex:none; width:85%; align-self:center; margin-top:8px;
+  aspect-ratio:626/457; overflow:hidden; box-shadow:0 0 0 1px var(--border);
+  background:repeating-linear-gradient(135deg, var(--stripe-a), var(--stripe-a) 6px, var(--stripe-b) 6px, var(--stripe-b) 12px);
+}
+/* The commander art (its print's art_crop) is an <img> that marks the window .cx-art--img
+   once it loads. Until then, or if the deck has no image, the placeholder shows instead. */
+.cx-art-img { display:none; }
+.cx-art--img { aspect-ratio:auto; }
+.cx-art--img .cx-art-img { display:block; width:100%; height:auto; max-height:85cqw; object-fit:contain; background:#000; }
+.cx-art--img .cx-art-ph { display:none; }
+.cx-art .cmdr-partner-overlay { background-size:contain; background-repeat:no-repeat; background-color:#000; }
+.cx-art-ph {
+  position:absolute; inset:0; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; gap:8px; color:var(--gold); opacity:0.28;
+}
+.cx-art-ph svg { width:46%; max-width:120px; }
+.cx-art-ph span { font-size:9px; font-weight:700; letter-spacing:var(--track-label); text-transform:uppercase; }
+/* Artist credit: a caption under the art window, not over the art, so it stays readable.
+   Hidden until the art loads, so a deck with no image doesn't credit an artist under the placeholder. */
+.cx-art-credit {
+  width:85%; align-self:center; flex-shrink:0; margin-top:3px;
+  font-size:9px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.cx-art:not(.cx-art--img) ~ .cx-art-credit { display:none; }
+.cx-typeline {
+  display:flex; justify-content:space-between; align-items:center; gap:8px; flex-shrink:0; margin-top:6px;
+  padding:5px 12px; background:var(--surface-3);
+  border-top:1px solid var(--border); border-bottom:1px solid var(--border);
+}
+.cx-typeline-text { font-size:9.5px; font-weight:700; letter-spacing:var(--track-head); text-transform:uppercase; color:var(--text-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.cx-typeline-code { font-size:10px; font-weight:800; color:var(--gold); flex-shrink:0; }
+/* Text box: as many whole lines of the deck's description as the card has room for, then an
+   ellipsis. The box takes the height the art window leaves; the paragraph is sized to its
+   lines (a stretched clamp would show the top of the first hidden line). */
+.cx-textbox { flex:1; min-height:0; padding:9px 12px; overflow:hidden; }
+.cx-flavor {
+  margin:0; font-size:12px; line-height:1.45; color:var(--text-2); overflow:hidden; overflow-wrap:anywhere;
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4;
+}
+@container (min-width:300px) { .cx-flavor { -webkit-line-clamp:6; } }
+.cx-flavor--empty { color:var(--text-subtle); font-style:italic; }
+.cx-portrait-foot { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 12px; font-size:10px; flex-shrink:0; border-top:1px solid var(--border); }
+.cx-portrait-foot .owner { color:var(--gold); opacity:0.7; font-weight:700; letter-spacing:1px; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.cx-portrait-foot .owner:hover { opacity:1; text-decoration:none; }
+.cx-portrait-foot .set { color:var(--text-subtle); flex-shrink:0; }
+/* Swap the artist caption and set code to the partner's while its overlay art is revealed --
+   pure-CSS via :has() so it stays in sync with the shared hover/click handler in layout.html
+   without page-specific JS. Degrades harmlessly (caption just never swaps) on browsers
+   without :has() support. The partner's starts hidden here, not inline: an inline
+   display:none would beat the swap rule. */
+.cmdr-caption-partner { display:none; }
+.cx-art:has(.cmdr-partner-overlay.revealed) ~ * .cmdr-caption-primary { display:none; }
+.cx-art:has(.cmdr-partner-overlay.revealed) ~ * .cmdr-caption-partner { display:inline; }
+
+.cx-right { display:flex; flex-direction:column; gap:18px; min-width:0; }
+.cx-badges { display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0; }
+.cx-chip {
+  display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border-radius:12px;
+  border:1px solid var(--outline); color:var(--text-2);
+  font-size:10px; font-weight:700; letter-spacing:var(--track-label); text-transform:uppercase; text-decoration:none;
+}
+.cx-chip.gold { border-color:var(--border-strong); color:var(--gold); letter-spacing:1px; }
+a.cx-chip:hover { color:var(--gold); text-decoration:none; }
+
+/* ── Performance tiles: tiles 1 and 4 are gold accent tiles ── */
+.cx-perf-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; padding:16px; }
+.cx-tile {
+  border-radius:var(--radius); padding:14px;
+  background:var(--field); border:1px solid var(--outline);
+}
+.cx-tile.accent { background:var(--gold-fill); border-color:var(--gold-edge); }
+.cx-tile-val { font-size:30px; font-weight:800; line-height:1; color:var(--text); font-variant-numeric:tabular-nums; }
+.cx-tile-lbl { font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:var(--track-label); color:var(--text-muted); margin-top:8px; }
+.cx-tile-sub { font-size:11px; color:var(--text-subtle); }
+.cx-tile.accent .cx-tile-val { color:#000; }
+.cx-tile.accent .cx-tile-lbl { color:rgba(0,0,0,0.7); }
+.cx-tile.accent .cx-tile-sub { color:rgba(0,0,0,0.55); }
+
+/* ── card section shell ────────────────────────────────── */
+.cx-section { margin-bottom:24px; }
+
+/* ── Decklist (from UntappedMTG Central) ── */
+.dlx-header { flex-wrap:wrap; gap:10px; }
+.dlx-chips { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.dlx-private { padding:16px 22px 18px; color:var(--text-muted); font-size:13px; }
+.dlx-legality { padding:12px 22px 0; }
+.dlx-issues { margin:0; padding-left:18px; font-size:13px; color:var(--text); display:grid; gap:3px; }
+.dlx-issue-cards { color:var(--text-muted); }
+.dlx-note { margin:6px 0 0; font-size:12.5px; color:var(--text-muted); }
+.dlx-warn { margin:12px 22px 0; font-size:13px; line-height:1.5; }
+.dlx-boards { padding:14px 22px 18px; display:grid; gap:16px; }
+.dlx-board-title { margin:0 0 8px; font-size:11px; font-weight:800; letter-spacing:var(--track-head); text-transform:uppercase; color:var(--gold); }
+.dlx-board-title span, .dlx-group-title span { color:var(--text-subtle); font-weight:600; margin-left:4px; }
+.dlx-groups { columns:4 200px; column-gap:22px; }
+.dlx-group { break-inside:avoid; margin-bottom:12px; }
+.dlx-group-title { font-size:12px; font-weight:700; color:var(--text-2, var(--text)); margin-bottom:3px; }
+.dlx-group ul { list-style:none; margin:0; padding:0; }
+.dlx-group li { display:flex; align-items:baseline; gap:6px; font-size:13px; line-height:1.55; min-width:0; }
+.dlx-q { color:var(--text-subtle); font-variant-numeric:tabular-nums; min-width:16px; text-align:right; flex-shrink:0; }
+.dlx-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+.dlx-foil { color:var(--gold); font-size:10px; flex-shrink:0; }
+.dlx-tag { width:8px; height:8px; border-radius:50%; background:var(--tag, var(--text-subtle)); flex-shrink:0; align-self:center; }
+.cx-card-sub { font-size:11px; color:var(--text-muted); margin-top:2px; text-transform:none; letter-spacing:0; font-weight:400; }
+
+.cx-twoup { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.cx-bars { padding:14px 16px; display:flex; flex-direction:column; gap:10px; }
+.cx-track { position:relative; height:10px; border-radius:5px; background:var(--field); border:1px solid var(--outline); overflow:hidden; }
+.cx-track-fill { height:100%; background:var(--gold-fill); }
+.cx-track-fill.low { background:var(--danger); }
+.cx-cm-row { display:grid; grid-template-columns:72px 1fr 38px; align-items:center; gap:10px; }
+.cx-cm-name { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--text-2); }
+.cx-cm-mid { position:absolute; top:-2px; bottom:-2px; left:50%; width:1.5px; background:var(--text-muted); }
+.cx-cm-pct { text-align:right; font-size:13px; font-weight:800; font-variant-numeric:tabular-nums; }
+.cx-seat-row { display:grid; grid-template-columns:52px 1fr 76px; align-items:center; gap:10px; }
+.cx-seat-lbl { font-size:11px; font-weight:700; letter-spacing:var(--track-label); text-transform:uppercase; color:var(--text-muted); }
+.cx-seat-meta { text-align:right; font-size:11px; color:var(--text-2); font-variant-numeric:tabular-nums; }
+.cx-foot { padding:0 16px 14px; font-size:10px; color:var(--text-subtle); }
+
+/* ── Rivalry ledger ── */
+.cx-ledger { padding:6px 16px 12px; }
+.cx-rivalry {
+  display:grid; grid-template-columns:30px 220px 60px minmax(0,1fr) 50px; align-items:center; gap:12px;
+  padding:8px 0; border-bottom:1px solid var(--hairline);
+}
+.cx-rivalry:last-child { border-bottom:none; }
+.cx-rival-ring { width:26px; height:26px; --ring-w:2.5px; box-shadow:none; }
+.cx-rivalry-name { font-size:13px; font-weight:600; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cx-rivalry-name:hover { color:var(--gold); text-decoration:none; }
+.cx-rec { font-size:12px; color:var(--text-2); font-variant-numeric:tabular-nums; }
+.cx-bar { display:flex; height:18px; border-radius:6px; overflow:hidden; border:1px solid #000; box-shadow:0 0 0 1px var(--outline); }
+.cx-bar-w { background:var(--gold-fill); color:#000; display:flex; align-items:center; padding-left:6px; }
+.cx-bar-l { background:rgba(255,87,34,0.55); color:#fff; display:flex; align-items:center; justify-content:flex-end; padding-right:6px; }
+.cx-bar-w span,.cx-bar-l span { font-size:9px; font-weight:800; font-variant-numeric:tabular-nums; }
+.cx-pct { text-align:right; font-weight:800; font-size:14px; font-variant-numeric:tabular-nums; }
+.cx-legend { display:flex; gap:14px; font-size:10px; font-weight:700; letter-spacing:var(--track-label); }
+.cx-legend i { display:inline-block; width:12px; height:8px; margin-right:5px; vertical-align:middle; border-radius:2px; }
+
+.cx-chron { grid-template-columns:repeat(4,minmax(0,1fr)); }
+
+/* The /decks card grows into the portrait (see decks.html); both pages have to opt in. The other
+   cards are view-transition layers too, so the portrait's goes on top or it grows under them. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  {% if deck %}::view-transition-group(deck-{{ deck.deckId }}) { z-index:1; }{% endif %}
+}
+
+@media (max-width:1100px) {
+  .cx-twoup { grid-template-columns:1fr; }
+}
+
+@media (max-width:820px) {
+  .cx-hero { grid-template-columns:1fr; }
+  .cx-portrait { width:min(320px, 100%); margin:0 auto; }
+  .cx-perf-grid { grid-template-columns:repeat(2,1fr); }
+  .cx-rivalry { grid-template-columns:30px minmax(0,1fr) auto 44px; }
+  .cx-rivalry .cx-bar { display:none; }
+  .cx-chron { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+{% if not deck %}
+<div class="page-container">
+  <a class="back-link" href="/decks">← Back to Decks</a>
+  <div class="card">
+    <div class="empty-state">
+      <div class="empty-state-icon">🃏</div>
+      <div class="empty-state-text">Deck #{{ deck_id }} not found</div>
+    </div>
+  </div>
+</div>
+{% else %}
+<div class="page-container">
+  <a class="back-link" href="/decks">← Back to Decks</a>
+
+  <!-- ════════ HERO: portrait + performance ════════ -->
+  <div class="cx-hero">
+    {% set colors = deck.colorIdentity | color_chars %}
+    <div class="cx-portrait id-ring" style="--ring: {{ identity_ring(colors) }}; view-transition-name: deck-{{ deck.deckId }}">
+      <div class="id-ring__inner">
+        <div class="cx-namebar">
+          <span class="cx-namebar-name" title="{{ deck.name }}">{{ deck.name }}</span>
+          {{ color_dots(colors, 11) }}
+        </div>
+
+        <div class="cx-art">
+          {% if deck.commanderArtUrl %}
+          <img class="cx-art-img" src="{{ deck.commanderArtUrl }}" alt=""
+               onload="this.parentNode.classList.add('cx-art--img')" onerror="this.remove()">
+          {% endif %}
+          <div class="cx-art-ph">
+            <svg viewBox="0 0 160 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <rect x="6" y="6" width="148" height="88" rx="3" fill="none" stroke="currentColor" stroke-width="7"/>
+              <circle cx="120" cy="30" r="60" fill="currentColor"/>
+              <polygon points="14,88 62,36 110,88" fill="currentColor"/>
+              <polygon points="70,88 108,50 146,88" fill="currentColor"/>
+            </svg>
+            <span>Commander Art</span>
+          </div>
+          {% if deck.commander2ImageUrl %}
+          <button type="button" class="cmdr-partner-badge" title="{{ deck.commander2Name or 'Partner commander' }}"
+                  aria-label="Show partner commander: {{ deck.commander2Name or 'partner commander' }}">⚭</button>
+          <div class="cmdr-partner-overlay" {% if deck.commander2ArtUrl %}style="background-image:url('{{ deck.commander2ArtUrl }}');"{% endif %}></div>
+          {% endif %}
+        </div>
+        {% if deck.commanderArtist or (deck.commander2ImageUrl and deck.commander2Artist) %}
+        <div class="cx-art-credit">
+          <span class="cmdr-caption-primary">{% if deck.commanderArtist %}🎨 {{ deck.commanderArtist }}{% endif %}</span>
+          {% if deck.commander2ImageUrl %}<span class="cmdr-caption-partner">{% if deck.commander2Artist %}🎨 {{ deck.commander2Artist }}{% endif %}</span>{% endif %}
+        </div>
+        {% endif %}
+
+        <div class="cx-typeline">
+          <span class="cx-typeline-text">Legendary Deck{% if deck.gameFormatCode %} — {{ deck.gameFormatCode }}{% endif %}</span>
+          {% if colors %}<span class="cx-typeline-code">{{ colors | join('') }}</span>{% endif %}
+        </div>
+
+        <div class="cx-textbox">
+          <p class="cx-flavor{% if not deck.description %} cx-flavor--empty{% endif %}"{% if deck.description %} title="{{ deck.description }}"{% endif %}>{{ deck.description or 'No description provided.' }}</p>
+        </div>
+
+        <div class="cx-portrait-foot">
+          <a class="owner" href="/players/{{ deck.ownerId }}">✦ {{ deck.ownerDisplayName }}</a>
+          <span class="set cmdr-caption-primary">{% if deck.commanderSetCode %}{{ deck.commanderSetCode | upper }}{% endif %}</span>
+          {% if deck.commander2ImageUrl %}
+          <span class="set cmdr-caption-partner">{% if deck.commander2SetCode %}{{ deck.commander2SetCode | upper }}{% endif %}</span>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <!-- chips + performance grid -->
+    <div class="cx-right">
+      <div>
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px;">
+          <div class="cx-badges">
+            {% if deck.gameFormatCode %}<span class="cx-chip gold">{{ deck.gameFormatCode }}</span>{% endif %}
+            {% if deck.active %}<span class="badge badge-success">Active</span>{% else %}<span class="badge badge-danger">Inactive</span>{% endif %}
+            {% if colors %}<span class="cx-chip">{% if colors | color_name %}{{ colors | color_name }} · {% endif %}{{ colors | join('') }}</span>{% endif %}
+            {% if deck.gameFormatName %}<span class="cx-chip">{{ deck.gameFormatName }}</span>{% endif %}
+            {% if deck.cost %}<span class="cx-chip">~${{ deck.cost }}</span>{% endif %}
+            {# A private list's Archidekt deck stays hidden too, from whoever can't see the list. #}
+            {% if deck.archidektId and deck.archidektId != 1 and not (decklist and decklist.hidden) %}
+            <a href="https://archidekt.com/decks/{{ deck.archidektId }}" target="_blank" class="cx-chip">Archidekt 🔗</a>
+            {% endif %}
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+            {# Reads its cards from Archidekt now: through Central for a store that syncs with it
+               (API/handlers/decklist_refresh.py). The server checks it's the owner or an Admin. #}
+            {% if (deck.archidektId and deck.archidektId > 1) or decklist %}
+            <button type="button" class="btn btn-secondary" title="Read this deck's cards from Archidekt now"
+                    data-edit-control data-owner-player-id="{{ deck.ownerId }}" style="display:none;"
+                    data-deck-id="{{ deck.deckId }}" onclick="syncDeckNow(this)">Sync now</button>
+            {% endif %}
+            <a href="/decks/{{ deck.deckId }}/edit" class="btn btn-primary" title="Edit Deck"
+               data-edit-control data-owner-player-id="{{ deck.ownerId }}" style="display:none;">Edit</a>
+            <button type="button" class="btn btn-danger" title="Delete Deck"
+                    data-admin-only style="display:none;"
+                    data-deck-id="{{ deck.deckId }}" data-deck-name="{{ deck.name }}"
+                    onclick="deleteDeck(this.dataset.deckId, this.dataset.deckName)">Delete</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Performance</span>
+          <span class="card-meta" style="letter-spacing:.6px;text-transform:uppercase;font-size:10px;">All-time · last 30 days</span>
+        </div>
+        <div class="cx-perf-grid">
+          <div class="cx-tile accent">
+            <div class="cx-tile-val">{{ stats.allTime.winRate if stats.allTime.winRate else '—' }}</div>
+            <div class="cx-tile-lbl">Win Rate</div>
+            <div class="cx-tile-sub">lifetime</div>
+          </div>
+          <div class="cx-tile">
+            <div class="cx-tile-val">{{ stats.allTime.winCount if stats.allTime.winCount is not none else '—' }}</div>
+            <div class="cx-tile-lbl">Wins</div>
+            <div class="cx-tile-sub">{{ stats.allTime.gamesPlayed if stats.allTime.gamesPlayed is not none else '—' }} games</div>
+          </div>
+          <div class="cx-tile">
+            <div class="cx-tile-val">{% if stats.allTime.timePlayedMinutes %}{{ (stats.allTime.timePlayedMinutes / 60) | round | int }}h{% else %}—{% endif %}</div>
+            <div class="cx-tile-lbl">Time Played</div>
+            <div class="cx-tile-sub">{{ stats.allTime.timePlayedMinutes if stats.allTime.timePlayedMinutes else 0 }} min</div>
+          </div>
+          <div class="cx-tile accent">
+            <div class="cx-tile-val">{{ stats.recentGames.winRate if stats.recentGames.winRate else '—' }}</div>
+            <div class="cx-tile-lbl">Win Rate · 30d</div>
+            <div class="cx-tile-sub">recent form</div>
+          </div>
+          <div class="cx-tile">
+            <div class="cx-tile-val">{{ stats.recentGames.winCount if stats.recentGames.winCount is not none else '—' }}</div>
+            <div class="cx-tile-lbl">Wins · 30d</div>
+            <div class="cx-tile-sub">{{ stats.recentGames.gamesPlayed if stats.recentGames.gamesPlayed is not none else '—' }} games</div>
+          </div>
+          <div class="cx-tile">
+            <div class="cx-tile-val">{{ matchups | length if matchups else 0 }}</div>
+            <div class="cx-tile-lbl">Decks Faced</div>
+            <div class="cx-tile-sub">head-to-head</div>
+          </div>
+        </div>
+      </div>
+
+      {% if modules and (modules.colorMatchup or modules.seat) %}
+      <div class="cx-twoup">
+        {% if modules.colorMatchup %}
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Color Matchup</span>
+            <span class="card-meta">win % into pods with</span>
+          </div>
+          <div class="cx-bars">
+            {% for c in modules.colorMatchup %}
+            {% set pct = (c.rate * 100) | round | int %}
+            <div class="cx-cm-row">
+              <span class="cx-cm-name"><span class="cdot" style="--cdot:9px;background:{{ seat_hex(c.c) }};"></span>{{ c.name }}</span>
+              <div class="cx-track">
+                <div class="cx-track-fill{% if c.rate <= 0.5 %} low{% endif %}" style="width:{{ pct }}%;"></div>
+                <div class="cx-cm-mid"></div>
+              </div>
+              <span class="cx-cm-pct" style="color:{% if c.rate > 0.5 %}var(--gold){% else %}var(--danger){% endif %};">{{ pct }}%</span>
+            </div>
+            {% endfor %}
+          </div>
+          <div class="cx-foot">Center line = even (50%). Bars past it are favorable colors to face.</div>
+        </div>
+        {% endif %}
+
+        {% if modules.seat %}
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Seat Performance</span>
+            <span class="card-meta">win % by turn order</span>
+          </div>
+          <div class="cx-bars" style="gap:12px;">
+            {% for s in modules.seat %}
+            <div class="cx-seat-row">
+              <span class="cx-seat-lbl">Seat {{ s.seat }}</span>
+              <div class="cx-track"><div class="cx-track-fill" style="width:{{ (s.rate * 100) | round | int }}%;"></div></div>
+              <span class="cx-seat-meta">{{ s.wins }}/{{ s.games }} · {{ (s.rate * 100) | round | int }}%</span>
+            </div>
+            {% endfor %}
+          </div>
+          <div class="cx-foot">Placement rank isn't tracked per game — seat (turn order) win rate is the closest signal.</div>
+        </div>
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  {#
+    ── Decklist ─────────────────────────────────────────────────────────────
+    The card list the player keeps on UntappedMTG Central, as the last sync brought it
+    (API/handlers/central_decklists.py). decklist is None for a deck with no Central list, and
+    {"hidden": True} for a private one this viewer can't see (the server decides).
+  #}
+  {% if decklist %}
+  <div class="cx-section" id="decklist">
+    <div class="card">
+      <div class="card-header dlx-header">
+        <div>
+          <div class="card-title">Decklist</div>
+          {% if not decklist.hidden %}
+          <div class="cx-card-sub">
+            {{ decklist.totals.deckSize or 0 }} card{{ '' if decklist.totals.deckSize == 1 else 's' }}{% if decklist.totals.priceUsd %} · ~${{ decklist.totals.priceUsd | round | int }}{% endif %}{% if decklist.versionName %} · {{ decklist.versionName }}{% endif %}{% if decklist.updated %} · updated {{ decklist.updated }}{% endif %} · from Archidekt via UntappedMTG Central{% if decklist.checked %} · <span id="dlxChecked">checked {{ decklist.checked }}</span>{% endif %}
+          </div>
+          {% endif %}
+        </div>
+        {% if not decklist.hidden %}
+        <div class="dlx-chips">
+          {% set lg = decklist.legality %}
+          {% if lg and lg.status == 'legal' %}<span class="badge badge-success" title="Checked against {{ lg.format or 'its format' }}'s rules">Legal{% if lg.format %} in {{ lg.format }}{% endif %}</span>
+          {% elif lg and lg.status == 'issues' %}<span class="badge badge-warning">{{ lg.issues | length }} issue{{ '' if lg.issues | length == 1 else 's' }}{% if lg.format %} for {{ lg.format }}{% endif %}</span>
+          {% elif lg %}<span class="badge badge-muted" title="{{ lg.message or '' }}">Legality unknown</span>{% endif %}
+          {% if decklist.visibility == 'private' %}<span class="badge badge-muted" title="{{ 'Only you and store staff see it' if decklist.viewerIsOwner else 'Only its owner and store staff see it' }}">🔒 Private</span>{% endif %}
+          {% if decklist_url %}<a class="cx-chip" href="{{ decklist_url }}" target="_blank" rel="noopener">Open on Central ↗</a>{% endif %}
+        </div>
+        {% endif %}
+      </div>
+      {% if decklist.hidden %}
+      <div class="dlx-private">🔒 This list is private. Its owner and store staff can see it.</div>
+      {% else %}
+      {% if decklist.checkError %}
+      {# Central can't read its Archidekt deck (private or deleted there): the list is the last one it read. #}
+      <div class="warning-note dlx-warn" role="status"><b>UntappedMTG Central can't read this deck from Archidekt</b>{% if decklist.checkErrorSince %} (since {{ decklist.checkErrorSince }}){% endif %}: {{ decklist.checkError }}.{% if decklist.updated %} The cards here are from {{ decklist.updated }}.{% endif %}<span data-edit-control data-owner-player-id="{{ deck.ownerId }}" style="display:none;"> If it's private on Archidekt, make it public or unlisted there, then press Sync now.</span></div>
+      {% endif %}
+      {% set lg = decklist.legality %}
+      {% if lg and (lg.issues or lg.message or lg.gameChangers) %}
+      <div class="dlx-legality">
+        {% if lg.issues %}
+        <ul class="dlx-issues">
+          {% for i in lg.issues %}<li>{{ i.message }}{% if i.cards %} <span class="dlx-issue-cards">{{ i.cards | join(', ') }}</span>{% endif %}</li>{% endfor %}
+        </ul>
+        {% elif lg.message %}<p class="dlx-note">{{ lg.message }}</p>{% endif %}
+        {% if lg.gameChangers %}<p class="dlx-note">{{ lg.gameChangers.count }} Game Changer{{ '' if lg.gameChangers.count == 1 else 's' }}{% if lg.gameChangers.cards %} ({{ lg.gameChangers.cards | join(', ') }}){% endif %}. {{ lg.gameChangers.message }}</p>{% endif %}
+      </div>
+      {% endif %}
+      <div class="dlx-boards">
+        {% for b in decklist.boards %}
+        <section class="dlx-board dlx-board--{{ b.key }}">
+          <h3 class="dlx-board-title">{{ b.label }} <span>{{ b.count }}</span></h3>
+          <div class="dlx-groups">
+            {% for g in b.groups %}
+            <div class="dlx-group">
+              {% if b.key == 'main' %}<div class="dlx-group-title">{{ g.name }} <span>{{ g.count }}</span></div>{% endif %}
+              <ul>
+                {% for c in g.cards %}
+                <li><span class="dlx-q">{{ c.quantity }}</span><span class="dlx-name">{{ c.name }}</span>{% if c.foil %}<span class="dlx-foil" title="Foil">✦</span>{% endif %}{% if c.tag %}<span class="dlx-tag"{% if c.tagColor %} style="--tag:{{ c.tagColor }}"{% endif %} title="{{ c.tag }}" aria-label="Tag: {{ c.tag }}"></span>{% endif %}</li>
+                {% endfor %}
+              </ul>
+            </div>
+            {% endfor %}
+          </div>
+        </section>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+
+  {#
+    ── Win-Rate Trajectory & Chronicle ────────────────────────────────────
+    Rendered from modules.trajectory + modules.chronicle (computed in the
+    router from real games). The SVG is drawn client-side from the JSON below.
+  #}
+  {% if modules and modules.trajectory and modules.trajectory.months | length > 1 %}
+  <div class="cx-section">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Win-Rate Trajectory &amp; Chronicle</div>
+          <div class="cx-card-sub">4-month rolling win rate across the deck's life · numbered flags mark milestones</div>
+        </div>
+        <div class="cx-legend">
+          <span style="color:var(--gold);"><i style="background:var(--gold);height:2px;"></i>Rolling W%</span>
+          <span style="color:var(--text-muted);"><i style="background:rgba(255,215,0,0.2);"></i>Monthly W%</span>
+        </div>
+      </div>
+      <div style="padding:16px 22px 18px;">
+        <div class="chart-scroll">
+          <div class="chart-scroll-inner" style="--chart-min-w:720px;">
+            <svg id="cx-traj" viewBox="0 0 1100 280" style="width:100%;display:block;"></svg>
+          </div>
+        </div>
+        <div id="cx-chron" class="cx-chron" style="display:grid;gap:8px 16px;margin-top:14px;padding-top:14px;border-top:1px solid var(--border-muted);"></div>
+      </div>
+    </div>
+  </div>
+  <script type="application/json" id="cx-traj-data">{{ {"t": modules.trajectory, "c": modules.chronicle} | tojson }}</script>
+  {% endif %}
+
+  <!-- ════════ RIVALRY LEDGER ════════ -->
+  {% if matchups %}
+  <div class="cx-section">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Rivalry Ledger</div>
+          <div class="cx-card-sub">Win share vs each deck faced · {{ matchups | length }} matchups</div>
+        </div>
+        <div class="cx-legend">
+          <span style="color:var(--gold);"><i style="background:var(--gold-fill);"></i>WINS</span>
+          <span style="color:var(--danger);"><i style="background:rgba(255,87,34,0.55);"></i>LOSSES</span>
+        </div>
+      </div>
+      <div class="cx-ledger">
+        {% for m in matchups %}
+        {% set wins = m.gamesWon or 0 %}
+        {% set total = m.totalCount or 0 %}
+        {% set losses = total - wins %}
+        {% set ratePct = (wins / total * 100) if total > 0 else 0 %}
+        <div class="cx-rivalry">
+          <span class="cx-rival-ring id-ring id-ring--round" style="--ring: {{ identity_ring(m.colorIdentity | color_chars) }}"><span class="id-ring__inner"></span></span>
+          <a class="cx-rivalry-name" href="/decks/{{ m.deckId }}" title="{{ m.name }}">{{ m.name }}</a>
+          <span class="cx-rec">{{ wins }}–{{ losses }}</span>
+          <div class="cx-bar">
+            <div class="cx-bar-w" style="width:{{ ratePct }}%;">{% if ratePct > 16 %}<span>{{ wins }}W</span>{% endif %}</div>
+            <div class="cx-bar-l" style="width:{{ 100 - ratePct }}%;">{% if (100 - ratePct) > 16 %}<span>{{ losses }}L</span>{% endif %}</div>
+          </div>
+          <span class="cx-pct" style="color:{% if ratePct >= 50 %}var(--gold){% else %}var(--danger){% endif %};">{{ m.winPercentage if m.winPercentage else (ratePct | round | int ~ '%') }}</span>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+</div>
+
+<script>
+  function applyDeckEditControls() {
+    const token = localStorage.getItem("authToken");
+    const authed = token && !isTokenExpired(token);
+    const roleId = parseInt(localStorage.getItem("authRoleId") || "0", 10);
+    const myPlayerId = parseInt(localStorage.getItem("authPlayerId") || "0", 10);
+    const isAdmin = roleId === 1;
+    document.querySelectorAll("[data-edit-control]").forEach(el => {
+      const ownerPlayerId = parseInt(el.dataset.ownerPlayerId || "0", 10);
+      el.style.display = (authed && (isAdmin || (myPlayerId && myPlayerId === ownerPlayerId))) ? "" : "none";
+    });
+  }
+  document.addEventListener("DOMContentLoaded", applyDeckEditControls);
+  document.addEventListener("authChanged", applyDeckEditControls);
+
+  // Sync now: the server answers {status, message}; a sync that changed the list reloads the page.
+  async function syncDeckNow(btn) {
+    const original = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "Syncing…";
+    try {
+      const res = await fetch(`/api/archidekt/decks/${btn.dataset.deckId}/sync`, { method: "POST", headers: authHeaders() });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.detail || "Couldn't sync this deck");
+      const changed = ["imported", "updated", "read", "unreadable"].includes(body.status) || body.visibility;
+      const good = ["imported", "updated", "read", "unchanged"].includes(body.status);
+      toast(body.message || "Synced", good ? "success" : "error");
+      if (changed) { setTimeout(() => location.reload(), 1200); return; }
+      if (body.status === "unchanged") {
+        const checked = document.getElementById("dlxChecked");
+        if (checked) checked.textContent = "checked just now";
+      }
+    } catch (err) {
+      toast(err.message || "Couldn't sync this deck", "error");
+    }
+    btn.disabled = false;
+    btn.textContent = original;
+  }
+
+    // ── Win-Rate Trajectory & Chronicle renderer ────────────────────────────
+    (function () {
+        const el = document.getElementById('cx-traj-data');
+        const svg = document.getElementById('cx-traj');
+        if (!el || !svg) return;
+        let data; try { data = JSON.parse(el.textContent); } catch (e) { return; }
+        const T = data.t || {}, C = data.c || [];
+        const months = T.months || [], gm = T.games || [], wn = T.wins || [], roll = T.rolling || [];
+        if (months.length < 2) return;
+
+        const W = 1100, H = 280, L = 52, R = 72, TP = 44, BP = 34;
+        const fw = W - L - R, fh = H - TP - BP, N = months.length;
+        const fx = i => L + (i / (N - 1)) * fw;
+        const fy = r => TP + fh - r * fh;
+        const NS = 'http://www.w3.org/2000/svg';
+        const add = (tag, attrs, txt) => {
+            const n = document.createElementNS(NS, tag);
+            for (const k in attrs) n.setAttribute(k, attrs[k]);
+            if (txt != null) n.textContent = txt;
+            svg.appendChild(n); return n;
+        };
+
+        add('rect', { x: L, y: fy(1), width: fw, height: fy(0.5) - fy(1), fill: 'rgba(255,215,0,0.025)' });
+        add('rect', { x: L, y: fy(0.25), width: fw, height: fy(0) - fy(0.25), fill: 'rgba(255,87,34,0.03)' });
+        [[1, ''], [0.5, ''], [0.25, 'PAR'], [0, '']].forEach(([v, lab]) => {
+            add('line', { x1: L, x2: W - R, y1: fy(v), y2: fy(v),
+                stroke: v === 0.25 ? 'rgba(255,87,34,0.4)' : (v === 0 || v === 1) ? 'var(--border)' : 'var(--border-muted)',
+                'stroke-width': v === 0.25 ? 1 : 0.8,
+                'stroke-dasharray': v === 0.25 ? '4 4' : (v === 0 || v === 1) ? 'none' : '2 4' });
+            add('text', { x: L - 8, y: fy(v) + 4, 'font-size': 10, 'font-family': 'Inter, sans-serif', fill: 'var(--text-muted)', 'text-anchor': 'end' }, Math.round(v * 100) + '%');
+            if (lab) add('text', { x: W - R + 8, y: fy(v) + 4, 'font-size': 9, 'font-family': 'Inter, sans-serif', fill: 'rgba(255,87,34,0.7)', 'text-anchor': 'start', 'letter-spacing': 0.8 }, lab);
+        });
+
+        gm.forEach((g, i) => {
+            const mr = g > 0 ? wn[i] / g : 0, bw = fw / N;
+            add('rect', { x: fx(i) - bw / 2 + 1.5, y: fy(mr), width: bw - 3, height: mr * fh, fill: 'rgba(255,215,0,0.2)' });
+        });
+
+        let path = roll.map((r, i) => (i ? 'L' : 'M') + fx(i).toFixed(1) + ' ' + fy(r).toFixed(1)).join(' ');
+        add('path', { d: path + ` L${fx(N - 1).toFixed(1)} ${fy(0).toFixed(1)} L${fx(0).toFixed(1)} ${fy(0).toFixed(1)} Z`, fill: 'var(--gold)', opacity: 0.08 });
+        add('path', { d: path, fill: 'none', stroke: 'var(--gold)', 'stroke-width': 2.4, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
+        roll.forEach((r, i) => add('circle', { cx: fx(i), cy: fy(r), r: 1.8, fill: 'var(--gold)', opacity: 0.8 }));
+
+        C.forEach((m, i) => {
+            const idx = Math.max(0, Math.min(N - 1, m.monthIdx || 0));
+            const x = fx(idx), y = fy(roll[idx] || 0), hot = !!m.hot;
+            add('line', { x1: x, x2: x, y1: TP - 10, y2: y - 4, stroke: hot ? 'var(--gold)' : 'var(--text-subtle)', 'stroke-width': 1, 'stroke-dasharray': '2 3' });
+            add('circle', { cx: x, cy: y, r: 3.4, fill: hot ? 'var(--gold)' : 'var(--text-muted)', stroke: 'var(--bg)', 'stroke-width': 1.5 });
+            add('circle', { cx: x, cy: TP - 14, r: 8.5, fill: hot ? 'var(--gold)' : 'var(--surface-4)', stroke: hot ? 'var(--gold)' : 'var(--border-strong)', 'stroke-width': 1 });
+            add('text', { x: x, y: TP - 14 + 3.4, 'font-size': 10, 'font-family': 'Inter, sans-serif', 'font-weight': 700, fill: hot ? '#000000' : 'var(--text)', 'text-anchor': 'middle' }, i + 1);
+        });
+
+        add('circle', { cx: fx(N - 1), cy: fy(roll[N - 1] || 0), r: 6, fill: 'var(--gold)' });
+        add('text', { x: fx(N - 1) + 12, y: fy(roll[N - 1] || 0) + 4, 'font-size': 11, 'font-family': 'Inter, sans-serif', fill: 'var(--gold)', 'font-weight': 700 }, Math.round((roll[N - 1] || 0) * 100) + '%');
+        months.forEach((mo, i) => {
+            if (!(i % 4 === 0 || i === N - 1)) return;
+            add('line', { x1: fx(i), x2: fx(i), y1: H - BP, y2: H - BP + 4, stroke: 'var(--border)' });
+            add('text', { x: fx(i), y: H - BP + 17, 'font-size': 9.5, 'font-family': 'Inter, sans-serif', fill: 'var(--text-muted)', 'text-anchor': 'middle', 'font-weight': (i === 0 || i === N - 1) ? 700 : 400 }, mo);
+        });
+
+        const chron = document.getElementById('cx-chron');
+        if (chron) chron.innerHTML = C.map((m, i) => {
+            const hot = !!m.hot;
+            return `<div style="display:flex;gap:9px;align-items:flex-start;">
+                <span style="flex-shrink:0;width:17px;height:17px;border-radius:50%;background:${hot ? 'var(--gold)' : 'var(--surface-4)'};border:1px solid ${hot ? 'var(--gold)' : 'var(--border-strong)'};display:flex;align-items:center;justify-content:center;font-family:'Inter', sans-serif;font-size:9.5px;font-weight:700;color:${hot ? '#000000' : 'var(--text)'};">${i + 1}</span>
+                <div style="min-width:0;"><div style="font-family:'Inter', sans-serif;font-size:9px;color:var(--gold);font-weight:700;">${m.date}</div>
+                <div style="font-size:10.5px;color:var(--text-muted);line-height:1.4;margin-top:1px;">${m.text}</div></div></div>`;
+        }).join('');
+    })();
+</script>
+{% endif %}
+{% endblock content %}

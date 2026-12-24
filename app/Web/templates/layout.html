@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="/static/fonts.css">
+    <link rel="stylesheet" href="/static/elderspell.css?version={{ asset_version('elderspell.css') }}">
+    <link rel="stylesheet" href="/static/events.css?version={{ asset_version('events.css') }}">
+    <link rel="manifest" href="/static/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+    <meta name="theme-color" content="#000000">
+    <script>
+        /* Theme before first paint (no dark→light flash): the saved choice, else the OS
+           preference, else dark. setTheme() in layout.html keeps this in sync afterwards. */
+        (function () {
+            var t = null;
+            try { t = localStorage.getItem("lgsTheme"); } catch (e) {}
+            if (t !== "light" && t !== "dark") {
+                t = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+            }
+            document.documentElement.setAttribute("data-theme", t);
+            if (t === "light") document.querySelector('meta[name="theme-color"]').setAttribute("content", "#f7f5ef");
+        })();
+    </script>
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="UntappedMTG">
+    <title>{% block title %}{{ store_brand() }}{% endblock %}</title>
+    {% block styles %}{% endblock %}
+</head>
+<body{% block body_attrs %}{% endblock %}>
+
+<script>
+    /* Inject the WUBRG mana-symbol sprite defs once so <use href="#mtg-mana-*">
+       chips anywhere on the page can resolve them. */
+    fetch('/static/mtg-mana-sprite.svg?version={{ asset_version('mtg-mana-sprite.svg') }}')
+        .then(r => r.text())
+        .then(svg => document.body.insertAdjacentHTML('afterbegin', svg))
+        .catch(() => {});
+
+    /* Identity rings and color dots for client-rendered rows — the JS copy of
+       macros/components.html's seat_hex/identity_ring/color_dots. Keep the two in sync. */
+    const SEAT_COLORS = { W: "#f2f0e8", U: "#2196f3", B: "#4a4a4a", R: "#f44336", G: "#4caf50", C: "#9e9e9e" };
+    function colorChars(code) {
+        const order = "WUBRGC";
+        const text = Array.isArray(code) ? code.join("") : String(code || "");
+        return [...new Set(text.toUpperCase())].filter(c => order.includes(c))
+            .sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    }
+    function identityRing(code) {
+        const cs = colorChars(code);
+        if (!cs.length) return "var(--border)";
+        if (cs.length === 1) return SEAT_COLORS[cs[0]];
+        const arc = 360 / cs.length;
+        return `conic-gradient(${cs.map((c, i) => `${SEAT_COLORS[c]} ${arc * i}deg ${arc * (i + 1)}deg`).join(", ")})`;
+    }
+    function colorDots(code, size = 10) {
+        const cs = colorChars(code);
+        if (!cs.length) return "";
+        return `<span class="cdots" style="--cdot:${size}px">${cs.map(c => `<span class="cdot" style="background:${SEAT_COLORS[c]}"></span>`).join("")}</span>`;
+    }
+
+    /* Registering from "/sw.js" (not "/static/sw.js") gives it root scope, so the
+       "Install app" prompt is offered on every page, not just /static/*. */
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+    }
+</script>
+
+<nav class="nav">
+    <a class="nav-brand" href="/home">
+        <div class="nav-brand-icon" aria-hidden="true">✦</div>
+        <span class="nav-brand-text">{{ store_brand() }}</span>
+    </a>
+
+    <div class="nav-links">
+        <a class="nav-link" href="/home">Home</a>
+        <a class="nav-link" href="/players">Players</a>
+        <a class="nav-link" href="/decks">Decks</a>
+        <a class="nav-link" href="/games">Games</a>
+        <a class="nav-link" href="/events">Events</a>
+        <a class="nav-link" href="/leaderboard">Leaderboard</a>
+        <a class="nav-link" href="/tools">Tools</a>
+        <a class="nav-link" href="/admin" data-admin-only style="display:none">Admin</a>
+    </div>
+
+    <div class="nav-actions">
+        <button type="button" class="theme-btn" id="themeBtn" onclick="toggleTheme()" aria-label="Switch to light mode" title="Switch to light mode"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+        <div id="navAuth">
+            <button class="nav-login-btn" onclick="openLogin()">Login</button>
+        </div>
+    </div>
+</nav>
+
+<!-- ══ Mobile shell (< 769px) — hide-on-scroll header, floating quick-action bar, two-panel
+     drawer (nav + filters), search/more bottom sheets. See design_handoff_mobile_shell/. ══ -->
+<header class="mhead" id="mhead">
+    <button class="icobtn" onclick="openDrawer(1)" aria-label="Open menu">☰</button>
+    <a class="mhead-tile" href="/home" aria-label="Home">✦</a>
+    <div class="mhead-title">
+        <span class="brand" id="mheadBrand">{{ store_brand() }}</span>
+        <span class="ctx" id="mheadCtx">{% block page_title %}{% endblock %}</span>
+    </div>
+    <div class="mhead-ring id-ring id-ring--round" onclick="openDrawer(1)"><div class="avatar id-ring__inner" id="mheadAvatar"></div></div>
+</header>
+
+<nav class="qa" id="qa">{% block quick_actions %}{% endblock %}</nav>
+
+<div class="scrim" id="scrim" onclick="closeShell()"></div>
+
+<aside class="drawer" id="drawer">
+    <div class="track">
+        <div class="drawer-panel">
+            <div class="dhero">
+                <div class="who" id="drawerAccount">
+                    <a class="btn btn-primary" href="#" onclick="openLogin();return false" style="font-size:12px;padding:8px 14px;">Sign In</a>
+                </div>
+            </div>
+            <div class="dsec" id="drawerNavSec">
+                <div class="dsec-t">Browse</div>
+                <a class="ditem" href="/home"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 4l9 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H4a1 1 0 0 1-1-1z"/></svg>Home</a>
+                <a class="ditem" href="/decks"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="12" height="16" rx="2"/><path d="M8 21h10a2 2 0 0 0 2-2V8"/></svg>Decks</a>
+                <a class="ditem" href="/games"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 12h.01M16 10h.01M16 14h.01"/></svg>Games</a>
+                <a class="ditem" href="/events"><svg viewBox="0 0 24 24"><path d="M7 4h10v4a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M9 17h6"/></svg>Events</a>
+                <a class="ditem" href="/players"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5 6-5s6 1.7 6 5M17 11a3 3 0 1 0 0-6M21 20c0-2.6-1.6-4.2-4-4.7"/></svg>Players</a>
+                <a class="ditem" href="/leaderboard"><svg viewBox="0 0 24 24"><path d="M6 20V11M12 20V5M18 20v-6"/></svg>Leaderboard</a>
+                <a class="ditem" href="/tools"><svg viewBox="0 0 24 24"><path d="M14 6a4 4 0 1 0 4 4l3 3-3 3-3-3a4 4 0 0 1-4-4z"/><path d="M10 10 4 16v4h4l6-6"/></svg>Tools</a>
+            </div>
+            <div class="dsec" data-auth-only style="display:none">
+                <div class="dsec-t">Create</div>
+                <a class="ditem" href="/games/create"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Log a Game</a>
+                <a class="ditem" href="/decks/create"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="12" height="16" rx="2"/><path d="M10 8v6M7 11h6"/></svg>New Deck</a>
+            </div>
+            <div class="dsec" data-auth-only style="display:none">
+                <div class="dsec-t">Account</div>
+                <a class="ditem" href="#" id="drawerEditProfile" style="display:none"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c0-3.6 3.1-5.5 7-5.5s7 1.9 7 5.5"/></svg>Edit Profile</a>
+                <a class="ditem" href="#" id="drawerDeckDrafts" style="display:none" onclick="closeShell(); openDraftOffers(false); return false;"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="12" height="16" rx="2"/><path d="M10 8v6M7 11h6"/></svg>Import Decks from Central</a>
+                <a class="ditem" href="/admin" data-admin-only style="display:none"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4.2 3 7.4 7 9 4-1.6 7-4.8 7-9V6z"/></svg>Admin</a>
+            </div>
+            <div class="dfoot">
+                <div class="swrow">Light mode<span class="sw" id="swTheme" role="switch" aria-checked="false" onclick="toggleTheme()"></span></div>
+                <div class="swrow">Hide header on scroll<span class="sw on" id="swHide" onclick="this.classList.toggle('on')"></span></div>
+                <div class="swrow">Compact deck grid<span class="sw" id="swCompact" onclick="this.classList.toggle('on')"></span></div>
+                <a class="ditem" href="#" style="padding:0;color:var(--danger)" data-auth-only onclick="logout();return false">
+                    <svg viewBox="0 0 24 24"><path d="M14 5H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h8M17 8l3 4-3 4M10 12h10"/></svg>Log Out
+                </a>
+            </div>
+        </div>
+        <div class="drawer-panel">
+            <div class="pbar">
+                <button class="icobtn" style="width:34px;height:34px;font-size:14px" onclick="setDrawerPanel(1)" aria-label="Back">←</button>
+                <div class="t" id="filterPanelTitle">{% block filter_title %}Filters{% endblock %}</div>
+                <button class="clr" onclick="clearFilterPanel()">Clear</button>
+            </div>
+            <div id="filterPanelMount">{% block filters %}{% endblock %}</div>
+        </div>
+    </div>
+</aside>
+
+<div class="sheet" id="searchSheet">
+    <div class="grab"></div>
+    <div class="searchfield">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="var(--gold)" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+        <input placeholder="Decks, players, games…" id="mshellSearchInput" autocomplete="off">
+    </div>
+    <div class="shint" id="searchHint">Recent</div>
+    <div class="mlist" id="searchResults"></div>
+</div>
+
+<div class="sheet" id="moreSheet">
+    <div class="grab"></div>
+    <div class="mlist">{% block more_actions %}{% endblock %}</div>
+</div>
+
+<!-- Create sheet — pages whose primary (+) button could mean more than one thing open this
+     instead of navigating straight to a single create page. -->
+<div class="sheet" id="createSheet">
+    <div class="grab"></div>
+    <div class="shint" style="margin-top:0">Create</div>
+    <div class="mlist">
+        <button class="mitem" onclick="location.href='/games/create'"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 12h.01M16 10h.01M16 14h.01"/></svg>Log a Game</button>
+        <button class="mitem" onclick="location.href='/decks/create'"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="12" height="16" rx="2"/><path d="M10 8v6M7 11h6"/></svg>New Deck</button>
+    </div>
+</div>
+
+<!-- Auth Modal -->
+<!-- No click-outside close: a stray click would lose a half-filled form or the code step. Only ✕ closes it. -->
+<div class="modal-overlay" id="loginModal">
+    <div class="modal">
+        <button class="modal-close" onclick="closeLogin()">✕</button>
+
+        <!-- Sign In View -->
+        <div id="loginView">
+            <div class="modal-title">Sign In</div>
+            <div class="modal-subtitle">Access your MTG stats tracker</div>
+            <form id="loginForm" onsubmit="handleLogin(event)">
+                <div class="form-group">
+                    <label class="form-label">Global Username</label>
+                    <input class="form-input" type="text" id="loginUsername" placeholder="your username" required autocomplete="username">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Password</label>
+                    <input class="form-input" type="password" id="loginPassword" placeholder="••••••••" required autocomplete="current-password">
+                </div>
+                <div id="loginError" style="color:var(--danger);font-size:13px;margin-bottom:12px;display:none;"></div>
+                <button type="submit" class="submit-btn" id="loginSubmit">Sign In</button>
+            </form>
+            <p style="text-align:center;margin-top:16px;font-size:13px;color:var(--text-muted);">
+                Don't have an account? <a href="#" onclick="showRegister(); return false;" style="color:var(--gold);">Register</a>
+            </p>
+        </div>
+
+        <!-- Register View -->
+        <div id="registerView" style="display:none;">
+            <div class="modal-title">Create Account</div>
+            <div class="modal-subtitle">Join the MTG stats tracker</div>
+            <form id="registerForm" onsubmit="handleRegister(event)">
+                <div class="form-group">
+                    <label class="form-label">Username</label>
+                    <input class="form-input" type="text" id="regUsername" placeholder="choose a username" required autocomplete="username">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Existing Player <span style="color:var(--text-muted);font-weight:400;">(optional)</span></label>
+                    <select class="form-select" id="regExistingPlayer" onchange="handleExistingPlayerChange()">
+                        <option value="">— Create new player —</option>
+                    </select>
+                    <div style="font-size:12px;color:var(--text-muted);margin-top:5px;">Already in the system? Select your player to link your account instead of creating a new one.</div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Friendly Name</label>
+                    <input class="form-input" type="text" id="regFriendlyName" placeholder="how others will see you" required autocomplete="nickname">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Email</label>
+                    <input class="form-input" type="email" id="regEmail" placeholder="your@email.com" required autocomplete="email">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Password</label>
+                    <input class="form-input" type="password" id="regPassword" placeholder="••••••••" required autocomplete="new-password">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Confirm Password</label>
+                    <input class="form-input" type="password" id="regPasswordConfirm" placeholder="••••••••" required autocomplete="new-password">
+                </div>
+                <div id="registerError" style="color:var(--danger);font-size:13px;margin-bottom:12px;display:none;"></div>
+                <button type="submit" class="submit-btn" id="registerSubmit">Create Account</button>
+            </form>
+            <p style="text-align:center;margin-top:16px;font-size:13px;color:var(--text-muted);">
+                Already have an account? <a href="#" onclick="showLogin(); return false;" style="color:var(--gold);">Sign In</a>
+            </p>
+        </div>
+
+        <!-- Verify Email View -->
+        <div id="verifyView" style="display:none;">
+            <div class="modal-title">Check your email</div>
+            <div class="modal-subtitle">We sent a 6-digit code to <strong id="verifyEmailDisplay"></strong></div>
+            <form id="verifyForm" onsubmit="handleVerify(event)">
+                <div class="form-group" style="margin-top:8px;">
+                    <label class="form-label">Verification Code</label>
+                    <input class="form-input" type="text" id="verifyCode" placeholder="000000" maxlength="6"
+                        required autocomplete="one-time-code"
+                        style="letter-spacing:0.3em;text-align:center;font-size:22px;font-family:var(--font-mono);">
+                </div>
+                <div id="verifyError" style="color:var(--danger);font-size:13px;margin-bottom:12px;display:none;"></div>
+                <button type="submit" class="submit-btn" id="verifySubmit">Verify Email</button>
+            </form>
+            <p style="text-align:center;margin-top:16px;font-size:13px;color:var(--text-muted);">
+                Wrong email? <a href="#" onclick="showRegister(); return false;" style="color:var(--gold);">Go back</a>
+            </p>
+        </div>
+    </div>
+</div>
+
+<!-- Deck drafts from UntappedMTG Central (static/draft-offers.js) -->
+<div class="modal-overlay" id="draftOffersModal" onclick="if (event.target === this) closeDraftOffers()">
+    <div class="modal" style="max-width:520px;">
+        <button class="modal-close" onclick="closeDraftOffers()">✕</button>
+        <div class="modal-title">Your Decks</div>
+        <div class="modal-subtitle">From UntappedMTG Central</div>
+        <div id="draftOffersBody"></div>
+    </div>
+</div>
+
+<!-- Toast container -->
+<div class="toast-container" id="toastContainer"></div>
+
+{% block content %}{% endblock content %}
+
+<script src="/static/mobile-shell.js?version={{ asset_version('mobile-shell.js') }}"></script>
+<script src="/static/draft-offers.js?version={{ asset_version('draft-offers.js') }}"></script>
+<script>
+    /* ---- Auth ---- */
+    function openLogin() {
+        showLogin();
+        document.getElementById("loginModal").classList.add("open");
+        setTimeout(() => document.getElementById("loginUsername").focus(), 100);
+    }
+
+    function closeLogin() {
+        document.getElementById("loginModal").classList.remove("open");
+        document.getElementById("loginView").style.display = "";
+        document.getElementById("registerView").style.display = "none";
+        document.getElementById("verifyView").style.display = "none";
+        document.getElementById("loginError").style.display = "none";
+        document.getElementById("registerError").style.display = "none";
+        document.getElementById("verifyError").style.display = "none";
+    }
+
+    function showLogin() {
+        document.getElementById("registerView").style.display = "none";
+        document.getElementById("loginView").style.display = "";
+        document.getElementById("loginError").style.display = "none";
+        setTimeout(() => document.getElementById("loginUsername").focus(), 50);
+    }
+
+    let _pendingEmail = "";
+
+    function showRegister() {
+        document.getElementById("loginView").style.display = "none";
+        document.getElementById("verifyView").style.display = "none";
+        document.getElementById("registerView").style.display = "";
+        document.getElementById("registerError").style.display = "none";
+        document.getElementById("registerForm").reset();
+        const fn = document.getElementById("regFriendlyName");
+        fn.readOnly = false;
+        fn.style.opacity = "";
+        loadUnlinkedPlayersForRegister();
+        setTimeout(() => document.getElementById("regUsername").focus(), 50);
+    }
+
+    async function loadUnlinkedPlayersForRegister() {
+        const select = document.getElementById("regExistingPlayer");
+        select.innerHTML = '<option value="">— Create new player —</option>';
+        try {
+            const res = await fetch("/api/auth/unlinked-players");
+            const players = await res.json();
+            players.forEach(p => {
+                const opt = document.createElement("option");
+                opt.value = p.playerId;
+                opt.textContent = p.playerName;
+                select.appendChild(opt);
+            });
+        } catch { /* silent — "Create new" remains the only option */ }
+    }
+
+    function handleExistingPlayerChange() {
+        const select = document.getElementById("regExistingPlayer");
+        const fn = document.getElementById("regFriendlyName");
+        if (select.value) {
+            fn.value = select.options[select.selectedIndex].textContent;
+            fn.readOnly = true;
+            fn.style.opacity = "0.6";
+        } else {
+            fn.value = "";
+            fn.readOnly = false;
+            fn.style.opacity = "";
+        }
+    }
+
+    function showVerify(email) {
+        _pendingEmail = email;
+        document.getElementById("loginView").style.display = "none";
+        document.getElementById("registerView").style.display = "none";
+        document.getElementById("verifyView").style.display = "";
+        document.getElementById("verifyEmailDisplay").textContent = email;
+        document.getElementById("verifyError").style.display = "none";
+        document.getElementById("verifyCode").value = "";
+        setTimeout(() => document.getElementById("verifyCode").focus(), 50);
+    }
+
+    async function handleLogin(e) {
+        e.preventDefault();
+        const btn = document.getElementById("loginSubmit");
+        const errEl = document.getElementById("loginError");
+        btn.textContent = "Signing in…";
+        btn.disabled = true;
+        errEl.style.display = "none";
+
+        const body = new URLSearchParams();
+        body.append("username", document.getElementById("loginUsername").value);
+        body.append("password", document.getElementById("loginPassword").value);
+
+        try {
+            const res = await fetch("/api/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || "Login failed");
+            localStorage.setItem("authToken", data.access_token);
+            localStorage.setItem("authUser", document.getElementById("loginUsername").value);
+            if (data.player_id != null) localStorage.setItem("authPlayerId", String(data.player_id));
+            else localStorage.removeItem("authPlayerId");
+            if (data.role_id != null) localStorage.setItem("authRoleId", String(data.role_id));
+            else localStorage.removeItem("authRoleId");
+            // The response also set an httponly session cookie (see /api/token) so
+            // server-rendered pages recognize the login — reload so any page that was showing
+            // a "sign in required" state (or otherwise depends on being logged in) picks it up.
+            // The flag asks the reloaded page to offer any deck drafts from Central.
+            try { sessionStorage.setItem("checkDraftOffers", "1"); } catch (e) {}
+            window.location.reload();
+        } catch (err) {
+            errEl.textContent = err.message;
+            errEl.style.display = "block";
+        } finally {
+            btn.textContent = "Sign In";
+            btn.disabled = false;
+        }
+    }
+
+    async function handleRegister(e) {
+        e.preventDefault();
+        const btn = document.getElementById("registerSubmit");
+        const errEl = document.getElementById("registerError");
+        const password = document.getElementById("regPassword").value;
+        const confirm = document.getElementById("regPasswordConfirm").value;
+
+        errEl.style.display = "none";
+        if (password !== confirm) {
+            errEl.textContent = "Passwords do not match";
+            errEl.style.display = "block";
+            return;
+        }
+
+        btn.textContent = "Sending code…";
+        btn.disabled = true;
+
+        const email = document.getElementById("regEmail").value.trim();
+        try {
+            const res = await fetch("/api/auth/register", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    username: document.getElementById("regUsername").value.trim(),
+                    friendly_name: document.getElementById("regFriendlyName").value.trim(),
+                    email,
+                    password,
+                    existing_player_id: document.getElementById("regExistingPlayer").value
+                        ? parseInt(document.getElementById("regExistingPlayer").value) : null,
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || "Registration failed");
+            showVerify(email);
+        } catch (err) {
+            errEl.textContent = err.message;
+            errEl.style.display = "block";
+        } finally {
+            btn.textContent = "Create Account";
+            btn.disabled = false;
+        }
+    }
+
+    async function handleVerify(e) {
+        e.preventDefault();
+        const btn = document.getElementById("verifySubmit");
+        const errEl = document.getElementById("verifyError");
+
+        btn.textContent = "Verifying…";
+        btn.disabled = true;
+        errEl.style.display = "none";
+
+        try {
+            const res = await fetch("/api/auth/register/verify", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    email: _pendingEmail,
+                    code: document.getElementById("verifyCode").value.trim(),
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || "Verification failed");
+            closeLogin();
+            toast("Account created! You can now sign in.", "success");
+        } catch (err) {
+            errEl.textContent = err.message;
+            errEl.style.display = "block";
+        } finally {
+            btn.textContent = "Verify Email";
+            btn.disabled = false;
+        }
+    }
+
+    async function logout() {
+        localStorage.removeItem("authToken");
+        localStorage.removeItem("authUser");
+        localStorage.removeItem("authPlayerId");
+        localStorage.removeItem("authRoleId");
+        localStorage.removeItem("deviceAuthToken");
+        localStorage.removeItem("devicePlayerId");
+        // The session cookie is httponly — only the server can clear it, JS has no access to it.
+        try { await fetch("/api/logout", { method: "POST" }); } catch (e) { /* best-effort */ }
+        window.location.reload();
+    }
+
+    function isTokenExpired(token) {
+        try {
+            const payload = JSON.parse(atob(token.split('.')[1]));
+            return payload.exp * 1000 < Date.now();
+        } catch { return true; }
+    }
+
+    function refreshAuthUI() {
+        const container = document.getElementById("navAuth");
+        let token = localStorage.getItem("authToken");
+        if (token && isTokenExpired(token)) {
+            localStorage.removeItem("authToken");
+            localStorage.removeItem("authUser");
+            localStorage.removeItem("authPlayerId");
+            localStorage.removeItem("authRoleId");
+            token = null;
+        }
+        const roleId = parseInt(localStorage.getItem("authRoleId") || "0", 10);
+        const isAdmin = token && roleId === 1;
+        document.querySelectorAll("[data-auth-only]").forEach(el => {
+            el.style.display = token ? "" : "none";
+        });
+        document.querySelectorAll("[data-admin-only]").forEach(el => {
+            el.style.display = isAdmin ? "" : "none";
+        });
+        document.dispatchEvent(new CustomEvent("authChanged", { detail: { authenticated: !!token, isAdmin } }));
+        const user = localStorage.getItem("authUser") || "User";
+        const playerId = localStorage.getItem("authPlayerId");
+        if (token) {
+            const initials = user.slice(0, 2).toUpperCase();
+            const editItem = playerId
+                ? `<a class="nav-user-menu-item" href="/players/${playerId}/edit">Edit Profile</a>
+                   <button class="nav-user-menu-item" onclick="openDraftOffers(false)">Import Decks from Central</button>`
+                : '';
+            container.innerHTML = `
+                <div class="nav-user-wrap">
+                    <div class="nav-user-chip" onclick="toggleUserMenu(event)" title="Account menu">
+                        <span class="nav-user-ring id-ring id-ring--round" id="navUserRing"><span class="nav-user-avatar id-ring__inner" id="navUserAvatar">${initials}</span></span>
+                        ${user}
+                    </div>
+                    <div class="nav-user-menu" id="navUserMenu">
+                        ${editItem}
+                        <button class="nav-user-menu-item danger" onclick="logout()">Log Out</button>
+                    </div>
+                </div>`;
+            if (playerId) loadNavAvatarArt(playerId);
+
+            const mheadAvatar = document.getElementById("mheadAvatar");
+            if (mheadAvatar) mheadAvatar.textContent = initials;
+            const drawerAccount = document.getElementById("drawerAccount");
+            if (drawerAccount) {
+                drawerAccount.innerHTML = `
+                    <div class="dhero-ring id-ring id-ring--round"><div class="avatar id-ring__inner" id="drawerAvatar">${initials}</div></div>
+                    <div><div class="nm">${user}</div><div class="rl">${isAdmin ? "Admin" : "Player"} · <span class="store-name"></span></div></div>`;
+                document.querySelectorAll(".store-name").forEach(el => { el.textContent = document.getElementById("mheadBrand")?.textContent || ""; });
+            }
+            const editProfile = document.getElementById("drawerEditProfile");
+            if (editProfile) {
+                editProfile.style.display = playerId ? "" : "none";
+                if (playerId) editProfile.href = `/players/${playerId}/edit`;
+            }
+            const draftsItem = document.getElementById("drawerDeckDrafts");
+            if (draftsItem) draftsItem.style.display = playerId ? "" : "none";
+
+            // Restore the bar's "Mine" slot in case it was showing the signed-out Sign In
+            // affordance a moment ago (e.g. this page loaded logged out, then the user signed
+            // in without navigating away — rare since login reloads, but keeps this honest).
+            document.querySelectorAll("[data-mine] .qab-label").forEach(el => { el.textContent = "Mine"; });
+            document.querySelectorAll("[data-mine]").forEach(el => { el.setAttribute("aria-label", "Only my stuff"); });
+        } else {
+            container.innerHTML = `<button class="nav-login-btn" onclick="openLogin()">Login</button>`;
+
+            const mheadAvatar = document.getElementById("mheadAvatar");
+            if (mheadAvatar) mheadAvatar.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c0-3.6 3.1-5.5 7-5.5s7 1.9 7 5.5"/></svg>`;
+            const drawerAccount = document.getElementById("drawerAccount");
+            if (drawerAccount) drawerAccount.innerHTML = `<a class="btn btn-primary" href="#" onclick="openLogin();return false" style="font-size:12px;padding:8px 14px;">Sign In</a>`;
+
+            // Guests can use every page in this app without an account — the "Mine" slot is the
+            // one exception (there's no "yours" to scope to when signed out), so relabel it as
+            // a sign-in prompt instead of leaving up a toggle that would quietly do nothing.
+            // toggleMine() (mobile-shell.js) enforces the actual behavior; this just keeps the
+            // label from lying about what tapping it does.
+            document.querySelectorAll("[data-mine]").forEach(el => {
+                el.classList.remove("mine-on");
+                el.setAttribute("aria-label", "Sign in");
+                el.removeAttribute("aria-pressed");
+                const label = el.querySelector(".qab-label");
+                if (label) label.textContent = "Sign In";
+            });
+        }
+    }
+
+    // Best-effort upgrade from initials to the player's Profile Card art, and the account
+    // avatars' identity ring to their favorite colors — fetched separately (not baked into the
+    // token) so both stay current without re-login.
+    async function loadNavAvatarArt(playerId) {
+        try {
+            const res = await fetch(`/api/players/${playerId}`, { headers: authHeaders() });
+            if (!res.ok) return;
+            const player = await res.json();
+            const ring = identityRing(player.favoriteColorIdentity);
+            document.querySelectorAll("#navUserRing, .mhead-ring, .dhero-ring").forEach(el => el.style.setProperty("--ring", ring));
+            if (!player.favoriteCardScryfallId) return;
+            const x = player.favoriteCardArtFocusX ?? 50;
+            const y = player.favoriteCardArtFocusY ?? 50;
+            const el = document.getElementById("navUserAvatar");
+            if (el) {
+                el.innerHTML = `<img class="nav-user-avatar-img" src="/api/scryfall-cache/image/${player.favoriteCardScryfallId}?size=art_crop&face=${player.favoriteCardFace === 'back' ? 'back' : 'front'}" style="object-position:${x}% ${y}%;" alt="">`;
+            }
+        } catch { /* initials fallback is fine */ }
+    }
+
+    function toggleUserMenu(e) {
+        e.stopPropagation();
+        document.getElementById("navUserMenu").classList.toggle("open");
+    }
+
+    document.addEventListener("click", () => {
+        const menu = document.getElementById("navUserMenu");
+        if (menu) menu.classList.remove("open");
+    });
+
+    async function deleteGame(id, event) {
+        event.stopPropagation();
+        if (!confirm('Delete game #' + id + '? This cannot be undone.')) return;
+        try {
+            const res = await fetch('/api/games/' + id, { method: 'DELETE', headers: authHeaders() });
+            if (!res.ok) {
+                if (res.status === 401) { toast('Please sign in first', 'error'); return; }
+                if (res.status === 403) { toast('Admin access required', 'error'); return; }
+                throw new Error('Delete failed');
+            }
+            toast('Game #' + id + ' deleted', 'success');
+            setTimeout(function() { location.reload(); }, 800);
+        } catch (err) {
+            toast(err.message || 'Failed to delete', 'error');
+        }
+    }
+
+    async function deleteDeck(id, name, event) {
+        if (event) { event.preventDefault(); event.stopPropagation(); }
+        if (!confirm(`Delete deck "${name}"? This cannot be undone.`)) return;
+        try {
+            const res = await fetch('/api/decks/' + id, { method: 'DELETE', headers: authHeaders() });
+            if (!res.ok) {
+                if (res.status === 401) { toast('Please sign in first', 'error'); return; }
+                if (res.status === 403) { toast('Admin access required', 'error'); return; }
+                throw new Error('Delete failed');
+            }
+            toast(`"${name}" deleted`, 'success');
+            setTimeout(function() { window.location.href = '/decks'; }, 800);
+        } catch (err) {
+            toast(err.message || 'Failed to delete', 'error');
+        }
+    }
+
+    function authHeaders() {
+        const token = localStorage.getItem("authToken");
+        return token ? { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" } : { "Content-Type": "application/json" };
+    }
+
+    /* ---- Dynamic filtering ----
+       Server-rendered list pages (games/decks/players) stay Jinja-only for their card
+       markup — no JS re-implementation of it — but apply filter changes without a full
+       page navigation: fetch the same URL, lift the swapSelectors' matching elements out
+       of the returned document, and drop them in place of the current ones. Auth-gated
+       controls ([data-auth-only]/[data-admin-only]) and any page-specific post-render
+       hooks need to be re-applied afterward since the swapped-in nodes are fresh DOM.
+
+       _dynamicFilterFetchSeq guards against out-of-order responses: two filter changes
+       fired in quick succession (e.g. add a Player chip, then immediately pick "Wins")
+       start two overlapping requests, and the slower one — often the earlier, simpler
+       query — can resolve *after* the newer one and silently overwrite its results with
+       stale data. Each call captures the sequence number at request time and only
+       applies its response if it's still the most recent call by the time it resolves. */
+    let _dynamicFilterFetchSeq = 0;
+    async function dynamicFilterFetch(url, swapSelectors, onSwapped) {
+        const seq = ++_dynamicFilterFetchSeq;
+        try {
+            const res = await fetch(url, { headers: { "X-Requested-With": "fetch" } });
+            if (seq !== _dynamicFilterFetchSeq) return false;
+            if (!res.ok) return false;
+            const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+            swapSelectors.forEach(sel => {
+                const newEl = doc.querySelector(sel);
+                const oldEl = document.querySelector(sel);
+                if (newEl && oldEl) oldEl.replaceWith(newEl);
+            });
+            window.history.replaceState(null, "", url);
+            refreshAuthUI();
+            if (onSwapped) onSwapped();
+            return true;
+        } catch (err) {
+            console.error("dynamicFilterFetch failed", err);
+            return false;
+        }
+    }
+
+    /* Delegated from document (not the pagination element itself) so it keeps working
+       after dynamicFilterFetch replaces the pagination nodes with fresh ones — no rebind
+       needed per page load or per swap. Call once per page, anywhere in its own script. */
+    function bindDynamicPagination(swapSelectors, onSwapped) {
+        document.addEventListener("click", e => {
+            const link = e.target.closest("[data-page-link]");
+            if (!link) return;
+            e.preventDefault();
+            dynamicFilterFetch(link.href, swapSelectors, onSwapped);
+        });
+    }
+
+    /* ---- Chip multi-select autocomplete ----
+       Generic "type to search, pick from a dropdown, selections become removable chips"
+       widget shared by any filter sidebar with a Player/Deck-style picker (games.html,
+       decks.html). `selected` is an array of {id, label} owned and initialized by the
+       caller (hydrated from the server-rendered filter state on full page load) — this
+       function mutates it in place, so the caller's own filter-apply code always reads
+       the live selection straight off that array. The filter sidebar itself is never
+       swapped by dynamicFilterFetch, so `selected` and its rendered chips survive AJAX
+       filter/pagination updates untouched; only a full navigation re-hydrates them. */
+    function makeChipAutocomplete(inputEl, dropdownEl, chipsEl, items, labelFn, subFn, idFn, selected, onChange) {
+        let activeIdx = -1;
+
+        function isSelected(item) {
+            return selected.some(s => s.id === idFn(item));
+        }
+
+        function getMatches(q) {
+            const lower = (q || "").toLowerCase();
+            return items
+                .filter(item => !isSelected(item) && (!lower || labelFn(item).toLowerCase().includes(lower)))
+                .slice(0, 10);
+        }
+
+        function renderChips() {
+            chipsEl.innerHTML = "";
+            selected.forEach(s => {
+                const chip = document.createElement("span");
+                chip.className = "filter-chip";
+                chip.dataset.id = s.id;
+                chip.innerHTML = `<span class="filter-chip-label"></span><button type="button" class="filter-chip-remove" aria-label="Remove">×</button>`;
+                chip.querySelector(".filter-chip-label").textContent = s.label;
+                chip.querySelector(".filter-chip-remove").addEventListener("click", () => {
+                    const idx = selected.findIndex(x => x.id === s.id);
+                    if (idx >= 0) selected.splice(idx, 1);
+                    renderChips();
+                    onChange();
+                });
+                chipsEl.appendChild(chip);
+            });
+        }
+
+        function renderDropdown(matches) {
+            activeIdx = -1;
+            dropdownEl.innerHTML = "";
+            if (!matches.length) { dropdownEl.classList.remove("open"); return; }
+            matches.forEach(item => {
+                const div = document.createElement("div");
+                div.className = "ac-item";
+                const label = document.createElement("div");
+                label.textContent = labelFn(item);
+                div.appendChild(label);
+                if (subFn) {
+                    const sub = document.createElement("div");
+                    sub.className = "ac-item-sub";
+                    sub.textContent = subFn(item);
+                    div.appendChild(sub);
+                }
+                div.addEventListener("mousedown", e => {
+                    e.preventDefault();
+                    pick(item);
+                });
+                dropdownEl.appendChild(div);
+            });
+            dropdownEl.classList.add("open");
+        }
+
+        function pick(item) {
+            selected.push({ id: idFn(item), label: labelFn(item) });
+            inputEl.value = "";
+            dropdownEl.classList.remove("open");
+            renderChips();
+            onChange();
+        }
+
+        function setActive(idx) {
+            const rows = dropdownEl.querySelectorAll(".ac-item");
+            rows.forEach(el => el.classList.remove("active"));
+            activeIdx = Math.max(-1, Math.min(idx, rows.length - 1));
+            if (activeIdx >= 0) rows[activeIdx].classList.add("active");
+        }
+
+        inputEl.addEventListener("input", () => renderDropdown(getMatches(inputEl.value)));
+        inputEl.addEventListener("focus", () => renderDropdown(getMatches(inputEl.value)));
+        inputEl.addEventListener("blur", () => setTimeout(() => dropdownEl.classList.remove("open"), 150));
+        inputEl.addEventListener("keydown", e => {
+            const rows = dropdownEl.querySelectorAll(".ac-item");
+            if (e.key === "ArrowDown") { e.preventDefault(); setActive(activeIdx + 1); }
+            if (e.key === "ArrowUp")   { e.preventDefault(); setActive(activeIdx - 1); }
+            if (e.key === "Escape")    { dropdownEl.classList.remove("open"); }
+            if (e.key === "Enter" && activeIdx >= 0) {
+                e.preventDefault();
+                rows[activeIdx].dispatchEvent(new MouseEvent("mousedown"));
+            }
+            if (e.key === "Backspace" && !inputEl.value && selected.length) {
+                selected.pop();
+                renderChips();
+                onChange();
+            }
+        });
+
+        renderChips();
+    }
+
+    /* ---- Toast ---- */
+    /* ---- Light / dark theme. The <head> script already applied the starting theme;
+       this keeps the nav button, the drawer switch, <meta theme-color> and localStorage in
+       step, and fires "themechange" so canvas charts (which can't read CSS vars) redraw. ---- */
+    const THEME_ICONS = {
+        sun:  '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+        moon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
+    };
+    function currentTheme() {
+        return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+    }
+    function syncThemeControls() {
+        const light = currentTheme() === "light";
+        const btn = document.getElementById("themeBtn");
+        if (btn) {
+            btn.innerHTML = light ? THEME_ICONS.moon : THEME_ICONS.sun;
+            const label = light ? "Switch to dark mode" : "Switch to light mode";
+            btn.setAttribute("aria-label", label);
+            btn.title = label;
+        }
+        const sw = document.getElementById("swTheme");
+        if (sw) { sw.classList.toggle("on", light); sw.setAttribute("aria-checked", light ? "true" : "false"); }
+    }
+    function setTheme(theme) {
+        document.documentElement.setAttribute("data-theme", theme);
+        try { localStorage.setItem("lgsTheme", theme); } catch (e) {}
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", theme === "light" ? "#f7f5ef" : "#000000");
+        syncThemeControls();
+        document.dispatchEvent(new CustomEvent("themechange", { detail: { theme } }));
+    }
+    function toggleTheme() { setTheme(currentTheme() === "light" ? "dark" : "light"); }
+    document.addEventListener("DOMContentLoaded", syncThemeControls);
+
+    function toast(msg, type = "success") {
+        const el = document.createElement("div");
+        el.className = `toast ${type}`;
+        el.textContent = msg;
+        document.getElementById("toastContainer").appendChild(el);
+        setTimeout(() => el.remove(), 3500);
+    }
+
+    /* ---- Deck drafts from UntappedMTG Central — offered once right after signing in (only if
+       there's something importable, or un-importable drafts holding others back: see
+       DraftOffers.worthShowing), or on demand from the account menu. /join has its own
+       panel on its Decks step instead. ---- */
+    async function openDraftOffers(auto) {
+        const token = localStorage.getItem("authToken");
+        if (!token || typeof DraftOffers === "undefined") return;
+        const data = await DraftOffers.fetchOffers(token);
+        if (auto && !DraftOffers.worthShowing(data)) return;
+        const body = document.getElementById("draftOffersBody");
+        let importedAny = false;
+        const done = () => {
+            closeDraftOffers();
+            // Reload after the toast has been seen, so the decks list shows the new decks.
+            if (importedAny && window.location.pathname.startsWith("/decks")) {
+                setTimeout(() => window.location.reload(), 1200);
+            }
+        };
+        DraftOffers.render(body, data, {
+            token,
+            onClose: done,
+            // With another batch waiting, the modal stays open on it.
+            onImported: (result, more) => {
+                if (result.imported.length) importedAny = true;
+                if (!more) done();
+            },
+        });
+        document.getElementById("draftOffersModal").classList.add("open");
+    }
+
+    function closeDraftOffers() {
+        document.getElementById("draftOffersModal").classList.remove("open");
+    }
+
+    /* ---- Active nav link ---- */
+    document.addEventListener("DOMContentLoaded", () => {
+        refreshAuthUI();
+        let checkDrafts = null;
+        try {
+            checkDrafts = sessionStorage.getItem("checkDraftOffers");
+            sessionStorage.removeItem("checkDraftOffers");
+        } catch (e) {}
+        if (checkDrafts && localStorage.getItem("authToken") && localStorage.getItem("authPlayerId")
+                && !window.location.pathname.startsWith("/join")) {
+            openDraftOffers(true);
+        }
+        const path = window.location.pathname;
+        const isActiveHref = href => href === path || (path.startsWith(href) && href !== "/home");
+        document.querySelectorAll(".nav-link").forEach(a => {
+            if (isActiveHref(a.getAttribute("href"))) a.classList.add("active");
+        });
+        document.querySelectorAll("#drawerNavSec .ditem").forEach(a => {
+            if (isActiveHref(a.getAttribute("href"))) a.classList.add("on");
+        });
+    });
+
+    /* ---- Partner-commander badge: hover (desktop) or tap (touch) reveals the second
+       commander's art on top of the first. Delegated so it works on any .cmdr-partner-badge
+       injected anywhere on the page, including content added after load (e.g. player_detail.html's
+       JS-rendered deck tiles). ---- */
+    document.addEventListener("mouseover", (e) => {
+        const badge = e.target.closest(".cmdr-partner-badge");
+        if (badge) badge.parentElement.querySelector(".cmdr-partner-overlay")?.classList.add("revealed");
+    });
+    document.addEventListener("mouseout", (e) => {
+        const badge = e.target.closest(".cmdr-partner-badge");
+        if (badge && !badge.parentElement.classList.contains("cmdr-partner-pinned")) {
+            badge.parentElement.querySelector(".cmdr-partner-overlay")?.classList.remove("revealed");
+        }
+    });
+    document.addEventListener("click", (e) => {
+        const badge = e.target.closest(".cmdr-partner-badge");
+        if (!badge) {
+            document.querySelectorAll(".cmdr-partner-pinned").forEach((el) => {
+                el.classList.remove("cmdr-partner-pinned");
+                el.querySelector(".cmdr-partner-overlay")?.classList.remove("revealed");
+            });
+            return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        const parent = badge.parentElement;
+        const pinned = parent.classList.toggle("cmdr-partner-pinned");
+        parent.querySelector(".cmdr-partner-overlay")?.classList.toggle("revealed", pinned);
+    });
+</script>
+
+</body>
+</html>

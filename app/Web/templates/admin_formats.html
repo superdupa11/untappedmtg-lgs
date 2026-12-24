@@ -1,0 +1,133 @@
+{% extends "admin_base.html" %}
+{% import "macros/admin.html" as adm %}
+
+{% block admin_title %}Game Formats{% endblock %}
+{% block admin_subtitle %}Loading…{% endblock %}
+
+{% block admin_content %}
+<div class="admin-filter-row">
+    <div class="admin-chips" id="formatFilter" role="group" aria-label="Which formats">
+        <button type="button" class="admin-chip active" data-active-only="1" aria-pressed="true">Active</button>
+        <button type="button" class="admin-chip" data-active-only="0" aria-pressed="false">All</button>
+    </div>
+    <div class="admin-actions">
+        <a href="/layout-builder" class="btn btn-secondary btn-sm">Layout Builder</a>
+        <button class="btn btn-primary btn-sm" onclick="openCreateModal()">+ New Format</button>
+    </div>
+</div>
+
+<div class="card admin-cards-wrap">
+    <div class="table-wrapper">
+        <table class="data-table admin-cards">
+            <thead>
+                <tr>
+                    <th>Format</th>
+                    <th>Layout</th>
+                    <th>Players</th>
+                    <th>Start Life</th>
+                    <th>Rules</th>
+                    <th>Status</th>
+                    <th style="width:170px;">Actions</th>
+                </tr>
+            </thead>
+            <tbody id="formatsTableBody"></tbody>
+        </table>
+    </div>
+    <div id="formatsEmpty" class="empty-state" style="display:none;">
+        <div class="empty-state-icon">{{ adm.icon("formats", 36) }}</div>
+        <div class="empty-state-text" id="formatsEmptyText">No formats here</div>
+    </div>
+</div>
+
+<section class="admin-group" aria-labelledby="layoutsTitle" style="margin-top:22px;">
+    <div class="admin-group-head">
+        <h2 class="admin-group-title" id="layoutsTitle">Saved layouts</h2>
+        <a class="admin-group-link" href="/layout-builder">Layout Builder{{ adm.icon("chevron", 14) }}</a>
+    </div>
+    <div class="card">
+        <div class="table-wrapper">
+            <table class="data-table admin-rows">
+                <thead>
+                    <tr><th>Layout</th><th>Players</th><th>Status</th><th></th></tr>
+                </thead>
+                <tbody id="layoutsTableBody"></tbody>
+            </table>
+        </div>
+        <div id="layoutsEmpty" class="empty-state" style="display:none;">
+            <div class="empty-state-icon">{{ adm.icon("layouts", 36) }}</div>
+            <div class="empty-state-text">No saved layouts. Make one in the Layout Builder.</div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block admin_modals %}
+<div class="modal-overlay admin-sheet" id="formatModal" onclick="closeModalOutside(event)">
+    <div class="modal fmt-modal">
+        <button class="modal-close" onclick="closeModal()" aria-label="Close">×</button>
+        <div class="fmt-modal-head">
+            <div class="modal-title" id="modalTitle">New Game Format</div>
+            <div id="activeToggleWrap" hidden>{{ adm.toggle("f-active", off="Inactive", on="Active") }}</div>
+        </div>
+        <div class="form-grid">
+            <div class="form-group full">
+                <label class="form-label" for="f-name">Format Name <span style="color:var(--danger)">*</span></label>
+                <input class="form-input" type="text" id="f-name" placeholder="e.g. Commander FFA" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="f-code">Format Code <span style="color:var(--danger)">*</span></label>
+                <input class="form-input" type="text" id="f-code" placeholder="e.g. EDH" maxlength="16" style="font-family:var(--font-mono);">
+                <div class="admin-note">A short name shown on deck cards</div>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="f-scryfall">Scryfall Format Code</label>
+                <input class="form-input" type="text" id="f-scryfall" placeholder="e.g. commander" maxlength="30" style="font-family:var(--font-mono);">
+                <div class="admin-note">Scryfall's legality key for the format, for deck legality checks</div>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="f-layout">Default Layout <span style="color:var(--danger)">*</span></label>
+                <select class="form-select" id="f-layout" onchange="onLayoutChange()"></select>
+                <div class="admin-note" id="layout-info"></div>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="f-life">Starting Life <span style="color:var(--danger)">*</span></label>
+                <input class="form-input" type="number" id="f-life" min="1" placeholder="40">
+            </div>
+            <div class="form-group full">
+                <label class="form-label">Also Playable On</label>
+                <div class="fmt-extra-layouts" id="f-extra-layouts"></div>
+                <div class="admin-note">The tablet offers these as seat choices at game start, alongside the default. Leave life blank to use the format's starting life.</div>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="f-cmddmg">Commander Damage</label>
+                {{ adm.toggle("f-cmddmg", off="No", on="Yes", also="showConditional('f-cmddmg', 'cond-maxcmd')") }}
+            </div>
+            <div class="form-group cond-field" id="cond-maxcmd">
+                <label class="form-label" for="f-maxcmd">Max Commander Damage</label>
+                <input class="form-input" type="number" id="f-maxcmd" min="1" placeholder="21">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="f-poison">Poison Counters</label>
+                {{ adm.toggle("f-poison", off="No", on="Yes", also="showConditional('f-poison', 'cond-maxpoison')") }}
+            </div>
+            <div class="form-group cond-field" id="cond-maxpoison">
+                <label class="form-label" for="f-maxpoison">Max Poison Counters</label>
+                <input class="form-input" type="number" id="f-maxpoison" min="1" placeholder="10">
+            </div>
+            <div class="form-group full">
+                <label class="form-label" for="f-rules">Rules Description <span class="text-muted" style="font-weight:400;">(optional)</span></label>
+                <textarea class="form-input" id="f-rules" rows="3" placeholder="Brief description of format rules…" style="resize:vertical;"></textarea>
+            </div>
+        </div>
+        <div class="fmt-modal-error" id="modalError"></div>
+        <div class="admin-actions" style="margin-top:20px;">
+            <button class="btn btn-primary" id="modalSaveBtn" onclick="saveFormat()">Save Format</button>
+            <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block admin_scripts %}
+<script src="/static/admin_formats.js?version={{ asset_version('admin_formats.js') }}"></script>
+{% endblock %}

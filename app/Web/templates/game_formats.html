@@ -1,0 +1,730 @@
+{% extends "layout.html" %}
+
+{% block styles %}
+<style>
+    .auth-gate {
+        text-align: center;
+        padding: 60px 20px;
+        color: var(--text-muted);
+    }
+    .auth-gate-title { font-size: 18px; color: var(--text); margin-bottom: 8px; }
+
+    /* ── Format table ── */
+    .fmt-table { width: 100%; border-collapse: collapse; }
+    .fmt-table th {
+        text-align: left;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--text-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--border);
+        white-space: nowrap;
+    }
+    .fmt-table td {
+        padding: 11px 14px;
+        font-size: 13px;
+        border-bottom: 1px solid var(--border);
+        vertical-align: middle;
+    }
+    .fmt-table tbody tr:last-child td { border-bottom: none; }
+    .fmt-table tbody tr:hover td { background: var(--row-hover); }
+    .fmt-name { font-weight: 600; color: var(--text); }
+    .fmt-code {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        color: var(--text-muted);
+        margin-top: 2px;
+    }
+    .layout-chip {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 4px;
+        font-size: 11px;
+        font-weight: 600;
+        font-family: var(--font-mono);
+        background: var(--gold-glow);
+        color: var(--gold);
+        border: 1px solid var(--border-muted);
+        white-space: nowrap;
+    }
+    .feature-badges { display: flex; gap: 4px; flex-wrap: wrap; }
+    .feat-badge {
+        display: inline-block;
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.03em;
+    }
+    .feat-on  { background: rgba(63,185,80,0.12); color: #3fb950; border: 1px solid rgba(63,185,80,0.2); }
+    .feat-off { background: var(--surface-3, rgba(255,255,255,0.04)); color: var(--text-muted); border: 1px solid var(--border-muted, rgba(255,255,255,0.08)); }
+    .action-cell { display: flex; gap: 6px; align-items: center; }
+
+    /* ── Modal overlay (wider than auth modal) ── */
+    .fmt-modal-overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(0,0,0,0.72);
+        z-index: 900;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+    }
+    .fmt-modal-overlay.open { display: flex; }
+    .fmt-modal {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg, 12px);
+        padding: 32px;
+        width: 100%;
+        max-width: 620px;
+        max-height: 90vh;
+        overflow-y: auto;
+        position: relative;
+    }
+    .fmt-modal-close {
+        position: absolute;
+        top: 16px; right: 16px;
+        background: none; border: none;
+        color: var(--text-muted);
+        font-size: 18px;
+        cursor: pointer;
+        line-height: 1;
+        padding: 4px 8px;
+        border-radius: 4px;
+    }
+    .fmt-modal-close:hover { color: var(--text); background: rgba(255,255,255,0.06); }
+
+    /* ── Modal header row (title + active toggle) ── */
+    .fmt-modal-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 24px;
+        padding-right: 40px; /* room for × button */
+    }
+    .fmt-modal-title {
+        font-family: var(--font-heading);
+        font-size: 20px;
+        font-weight: 700;
+        color: var(--gold);
+    }
+
+    /* Active toggle in modal header */
+    .modal-active-wrap {
+        display: none; /* shown only when editing */
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+        user-select: none;
+    }
+    .modal-active-wrap.visible { display: inline-flex; }
+    .modal-active-label {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-muted);
+        font-family: var(--font-ui);
+        transition: color 0.2s;
+    }
+    .modal-active-wrap.on .modal-active-label { color: var(--gold); }
+    /* reuse global toggle-track; parent class for .on state is .modal-active-wrap */
+    .modal-active-wrap.on .toggle-track { background: var(--border); }
+    .modal-active-wrap.on .toggle-track::after { transform: translateX(16px); background: var(--gold); }
+
+    /* ── Form grid ── */
+    .fmt-form-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+    }
+    .fmt-form-grid .full { grid-column: 1 / -1; }
+    @media (max-width: 560px) { .fmt-form-grid { grid-template-columns: 1fr; } }
+
+    /* form-field toggle rows */
+    .toggle-wrap {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 4px;
+    }
+    .toggle-switch { position: relative; width: 44px; height: 24px; flex-shrink: 0; }
+    .toggle-switch input { opacity: 0; width: 0; height: 0; }
+    .toggle-slider {
+        position: absolute; inset: 0;
+        background: var(--border);
+        border-radius: 24px;
+        cursor: pointer;
+        transition: background 0.2s;
+    }
+    .toggle-slider::before {
+        content: "";
+        position: absolute;
+        width: 18px; height: 18px;
+        left: 3px; top: 3px;
+        background: var(--text-muted);
+        border-radius: 50%;
+        transition: transform 0.2s, background 0.2s;
+    }
+    .toggle-switch input:checked + .toggle-slider { background: var(--gold); }
+    .toggle-switch input:checked + .toggle-slider::before { transform: translateX(20px); background: #fff; }
+    .toggle-label { font-size: 13px; color: var(--text-muted); }
+    .toggle-label.on { color: var(--gold); }
+
+    .cond-field { visibility: hidden; }
+
+    .fmt-save-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-top: 24px;
+        padding-top: 20px;
+        border-top: 1px solid var(--border);
+    }
+    #modalError { font-size: 13px; color: var(--danger); margin-top: 12px; display: none; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-container">
+
+    <!-- Auth gate -->
+    <div id="authGate" class="auth-gate" style="display:none;">
+        <div class="auth-gate-title">Admin Access Required</div>
+        <p>Sign in with an admin account to manage game formats.</p>
+        <button class="btn btn-primary" style="margin-top:12px;" onclick="openLogin()">Sign In</button>
+    </div>
+
+    <!-- Page content (hidden until auth confirmed) -->
+    <div id="pageContent" style="display:none;">
+        <div class="page-header">
+            <div>
+                <div class="page-title">Game Formats</div>
+                <div class="page-subtitle" id="pageSubtitle">Manage formats served to the tablet</div>
+            </div>
+            <div class="flex-center gap-2">
+                <button class="toggle-wrap" id="activeFilterBtn" style="background:none;border:none;padding:0;cursor:pointer;margin-top:0;" onclick="toggleActiveFilter()">
+                    <span class="toggle-label" id="activeFilterLabel">Active Only</span>
+                    <span class="toggle-track"></span>
+                </button>
+                <a href="/layout-builder" class="btn btn-secondary" style="text-decoration:none;">&#9881; Layout Builder</a>
+                <button class="btn btn-primary" onclick="openCreateModal()">+ New Format</button>
+            </div>
+        </div>
+
+        <div class="card" style="overflow:hidden;padding:0;">
+            <div class="table-wrapper" style="overflow-x:auto;">
+                <div id="formatsWrap" style="padding:24px;">
+                    <div style="color:var(--text-muted);font-size:14px;">Loading formats…</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<!-- ── Create / Edit Modal ── -->
+<div class="fmt-modal-overlay" id="formatModal" onclick="closeModalOutside(event)">
+    <div class="fmt-modal">
+        <button class="fmt-modal-close" onclick="closeModal()">✕</button>
+
+        <div class="fmt-modal-header">
+            <div class="fmt-modal-title" id="modalTitle">New Game Format</div>
+            <!-- Active toggle — visible in edit mode only -->
+            <label class="modal-active-wrap" id="activeToggleWrap" onclick="onActiveToggle()">
+                <span class="modal-active-label" id="f-active-lbl">Active</span>
+                <span class="toggle-track"></span>
+                <input type="checkbox" id="f-active" style="position:absolute;opacity:0;pointer-events:none;">
+            </label>
+        </div>
+
+        <div class="fmt-form-grid">
+
+            <div class="form-group full">
+                <label class="form-label">Format Name <span style="color:var(--danger)">*</span></label>
+                <input class="form-input" type="text" id="f-name" placeholder="e.g. Commander FFA" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Format Code <span style="color:var(--danger)">*</span></label>
+                <input class="form-input" type="text" id="f-code" placeholder="e.g. EDH" maxlength="16" style="font-family:var(--font-mono);">
+                <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">Short identifier shown on deck cards</div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Scryfall Format Code</label>
+                <input class="form-input" type="text" id="f-scryfall" placeholder="e.g. commander" maxlength="30" style="font-family:var(--font-mono);">
+                <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">Matches Scryfall's per-card legalities key, used for deck-legality checks</div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Layout <span style="color:var(--danger)">*</span></label>
+                <select class="form-select" id="f-layout" onchange="onLayoutChange()">
+                    <option value="">Loading layouts…</option>
+                </select>
+                <div style="font-size:11px;color:var(--text-muted);margin-top:4px;" id="layout-info"></div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Starting Life <span style="color:var(--danger)">*</span></label>
+                <input class="form-input" type="number" id="f-life" min="1" placeholder="40">
+            </div>
+
+            <!-- Commander Damage (left) | Max Commander Damage (right, conditional) -->
+            <div class="form-group">
+                <label class="form-label">Commander Damage</label>
+                <div class="toggle-wrap">
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="f-cmddmg" onchange="updateToggleLabel('f-cmddmg','f-cmddmg-lbl'); showConditional('f-cmddmg','cond-maxcmd')">
+                        <span class="toggle-slider"></span>
+                    </label>
+                    <span class="toggle-label" id="f-cmddmg-lbl">No</span>
+                </div>
+            </div>
+
+            <div class="form-group cond-field" id="cond-maxcmd">
+                <label class="form-label">Max Commander Damage</label>
+                <input class="form-input" type="number" id="f-maxcmd" min="1" placeholder="21">
+            </div>
+
+            <!-- Poison Counters (left) | Max Poison Counters (right, conditional) -->
+            <div class="form-group">
+                <label class="form-label">Poison Counters</label>
+                <div class="toggle-wrap">
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="f-poison" onchange="updateToggleLabel('f-poison','f-poison-lbl'); showConditional('f-poison','cond-maxpoison')">
+                        <span class="toggle-slider"></span>
+                    </label>
+                    <span class="toggle-label" id="f-poison-lbl">No</span>
+                </div>
+            </div>
+
+            <div class="form-group cond-field" id="cond-maxpoison">
+                <label class="form-label">Max Poison Counters</label>
+                <input class="form-input" type="number" id="f-maxpoison" min="1" placeholder="10">
+            </div>
+
+            <div class="form-group full">
+                <label class="form-label">Rules Description <span style="color:var(--text-muted);font-weight:400;">(optional)</span></label>
+                <textarea class="form-input" id="f-rules" rows="3" placeholder="Brief description of format rules…" style="resize:vertical;"></textarea>
+            </div>
+
+        </div>
+
+        <div id="modalError"></div>
+
+        <div class="fmt-save-row">
+            <button class="btn btn-primary" id="modalSaveBtn" onclick="saveFormat()">Save Format</button>
+            <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+            <span id="modalStatus" style="font-size:13px;margin-left:4px;"></span>
+        </div>
+    </div>
+</div>
+
+<script>
+    let _formats = [];
+    let _layouts = [];
+    let _editingId = null;
+    let _showActiveOnly = true;
+
+    /* ── GameLayoutID → defaults (populated from API) — player count / teams / shared
+       resources are sourced from the selected layout, not edited on the format itself ── */
+    let LAYOUT_DEFAULTS = {};
+
+    async function loadLayouts() {
+        try {
+            const res = await fetch("/api/gameLayouts", { headers: authHeaders() });
+            if (!res.ok) throw new Error("Failed to load layouts");
+            _layouts = await res.json();
+            LAYOUT_DEFAULTS = {};
+            _layouts.forEach(l => {
+                LAYOUT_DEFAULTS[l.gameLayoutId] = {
+                    players: l.defaultPlayerCount,
+                    life: l.defaultStartingLife,
+                    teams: !!l.defaultHasTeams,
+                    sharedTeam: !!l.sharedTeamResources,
+                };
+            });
+            const sel = document.getElementById("f-layout");
+            sel.innerHTML = _layouts.map(l =>
+                `<option value="${l.gameLayoutId}">${escHtml(l.layoutKey)} — ${escHtml(l.layoutName)}</option>`
+            ).join("");
+            onLayoutChange();
+        } catch (err) {
+            const sel = document.getElementById("f-layout");
+            sel.innerHTML = `<option value="">Error loading layouts</option>`;
+        }
+    }
+
+    function onLayoutChange() {
+        const id = document.getElementById("f-layout").value;
+        const d = LAYOUT_DEFAULTS[id] || {};
+        const info = document.getElementById("layout-info");
+        info.textContent = d.players != null
+            ? `${d.players} players · Teams: ${d.teams ? "Yes" : "No"}${d.teams ? ` (Shared resources: ${d.sharedTeam ? "Yes" : "No"})` : ""}`
+            : "";
+    }
+
+    function updateToggleLabel(cbId, lblId) {
+        const cb = document.getElementById(cbId);
+        const lbl = document.getElementById(lblId);
+        lbl.textContent = cb.checked ? "Yes" : "No";
+        lbl.className = cb.checked ? "toggle-label on" : "toggle-label";
+    }
+
+    function showConditional(cbId, fieldId) {
+        document.getElementById(fieldId).style.visibility =
+            document.getElementById(cbId).checked ? "visible" : "hidden";
+    }
+
+    /* ── Active filter (page level) ── */
+    function toggleActiveFilter() {
+        _showActiveOnly = !_showActiveOnly;
+        const btn = document.getElementById("activeFilterBtn");
+        btn.classList.toggle("on", _showActiveOnly);
+        applyFilter();
+    }
+
+    function applyFilter() {
+        const visible = _showActiveOnly ? _formats.filter(f => f.active) : _formats;
+        renderTable(visible);
+        const subtitle = document.getElementById("pageSubtitle");
+        subtitle.textContent = _showActiveOnly
+            ? `${visible.length} active format${visible.length !== 1 ? 's' : ''}`
+            : `${visible.length} format${visible.length !== 1 ? 's' : ''} (including inactive)`;
+    }
+
+    /* ── Load & render ── */
+    async function loadFormats() {
+        try {
+            const res = await fetch("/api/gameFormats", { headers: authHeaders() });
+            if (!res.ok) throw new Error("Failed to load formats");
+            _formats = await res.json();
+            // seed filter button state
+            document.getElementById("activeFilterBtn").classList.toggle("on", _showActiveOnly);
+            applyFilter();
+        } catch (err) {
+            document.getElementById("formatsWrap").innerHTML =
+                `<div style="color:var(--danger);font-size:14px;">Error: ${escHtml(err.message)}</div>`;
+        }
+    }
+
+    function renderTable(formats) {
+        const wrap = document.getElementById("formatsWrap");
+        if (!formats.length) {
+            wrap.innerHTML = `<div style="color:var(--text-muted);font-size:14px;padding:20px 0;text-align:center;">No formats to show. ${_showActiveOnly ? 'Toggle <strong>Active Only</strong> off to see inactive formats, or' : 'Click'} <strong>+ New Format</strong> to create one.</div>`;
+            return;
+        }
+
+        const rows = formats.map(f => {
+            const layout = _layouts.find(l => l.gameLayoutId === f.gameLayoutId);
+            const cmdBadge = f.commanderDamage
+                ? `<span class="feat-badge feat-on">CMD${f.maxCommanderDamage ? ' ≤'+f.maxCommanderDamage : ''}</span>`
+                : `<span class="feat-badge feat-off">No CMD</span>`;
+            const poisonBadge = f.hasPoisonCounters
+                ? `<span class="feat-badge feat-on">Poison${f.maxPoisonCounters ? ' ≤'+f.maxPoisonCounters : ''}</span>`
+                : `<span class="feat-badge feat-off">No Poison</span>`;
+            const teamsBadge = layout && layout.defaultHasTeams
+                ? `<span class="feat-badge feat-on">Teams${layout.sharedTeamResources ? ' (Shared)' : ''}</span>`
+                : '';
+            return `
+            <tr>
+                <td>
+                    <div class="fmt-name">${escHtml(f.gameFormatName)}</div>
+                    <div class="fmt-code">${escHtml(f.gameFormatCode)}</div>
+                </td>
+                <td><span class="layout-chip">${layout ? escHtml(layout.layoutKey) : '—'}</span></td>
+                <td style="text-align:center;">${layout ? layout.defaultPlayerCount : '—'}</td>
+                <td style="text-align:center;">${f.startingLife}</td>
+                <td>
+                    <div class="feature-badges">
+                        ${cmdBadge}
+                        ${poisonBadge}
+                        ${teamsBadge}
+                    </div>
+                </td>
+                <td>
+                    <div class="action-cell">
+                        <button class="btn-icon edit" onclick="openEditModal(${f.gameFormatId})" title="Edit">✏️</button>
+                        <button class="btn-icon delete" onclick="deleteFormat(${f.gameFormatId}, '${escHtml(f.gameFormatName)}')" title="Delete">🗑️</button>
+                    </div>
+                </td>
+            </tr>`;
+        }).join("");
+
+        wrap.innerHTML = `
+            <table class="fmt-table">
+                <thead>
+                    <tr>
+                        <th>Name / Code</th>
+                        <th>Layout</th>
+                        <th style="text-align:center;">Players</th>
+                        <th style="text-align:center;">Start Life</th>
+                        <th>Features</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>${rows}</tbody>
+            </table>`;
+    }
+
+    /* ── Modal Active toggle (edit only) ── */
+    function onActiveToggle() {
+        const cb = document.getElementById("f-active");
+        cb.checked = !cb.checked;
+        syncActiveToggleUI();
+    }
+
+    function syncActiveToggleUI() {
+        const cb = document.getElementById("f-active");
+        const wrap = document.getElementById("activeToggleWrap");
+        wrap.classList.toggle("on", cb.checked);
+        document.getElementById("f-active-lbl").textContent = cb.checked ? "Active" : "Inactive";
+    }
+
+    /* ── Modal open/close ── */
+    function openCreateModal() {
+        _editingId = null;
+        document.getElementById("modalTitle").textContent = "New Game Format";
+        document.getElementById("modalSaveBtn").textContent = "Create Format";
+        document.getElementById("activeToggleWrap").classList.remove("visible");
+        resetForm();
+        onLayoutChange();
+        document.getElementById("formatModal").classList.add("open");
+        document.getElementById("f-name").focus();
+    }
+
+    function openEditModal(id) {
+        const f = _formats.find(x => x.gameFormatId === id);
+        if (!f) return;
+        _editingId = id;
+        document.getElementById("modalTitle").textContent = "Edit Format";
+        document.getElementById("modalSaveBtn").textContent = "Save Changes";
+
+        document.getElementById("f-name").value     = f.gameFormatName || "";
+        document.getElementById("f-code").value     = f.gameFormatCode || "";
+        document.getElementById("f-scryfall").value = f.scryfallFormatCode || "";
+        document.getElementById("f-layout").value   = f.gameLayoutId || "";
+        onLayoutChange();
+        document.getElementById("f-life").value    = f.startingLife || "";
+        document.getElementById("f-rules").value   = f.rulesDescription || "";
+
+        const cmddmg = !!f.commanderDamage;
+        document.getElementById("f-cmddmg").checked = cmddmg;
+        updateToggleLabel("f-cmddmg", "f-cmddmg-lbl");
+        document.getElementById("cond-maxcmd").style.visibility = cmddmg ? "visible" : "hidden";
+        document.getElementById("f-maxcmd").value = f.maxCommanderDamage || "";
+
+        const poison = !!f.hasPoisonCounters;
+        document.getElementById("f-poison").checked = poison;
+        updateToggleLabel("f-poison", "f-poison-lbl");
+        document.getElementById("cond-maxpoison").style.visibility = poison ? "visible" : "hidden";
+        document.getElementById("f-maxpoison").value = f.maxPoisonCounters || "";
+
+        // Active toggle — show and sync
+        document.getElementById("f-active").checked = !!f.active;
+        document.getElementById("activeToggleWrap").classList.add("visible");
+        syncActiveToggleUI();
+
+        clearModalStatus();
+        document.getElementById("formatModal").classList.add("open");
+        document.getElementById("f-name").focus();
+    }
+
+    function closeModal() {
+        document.getElementById("formatModal").classList.remove("open");
+        _editingId = null;
+    }
+
+    function closeModalOutside(e) {
+        if (e.target === document.getElementById("formatModal")) closeModal();
+    }
+
+    function resetForm() {
+        ["f-name","f-code","f-scryfall","f-life","f-rules","f-maxcmd","f-maxpoison"].forEach(id => {
+            document.getElementById(id).value = "";
+        });
+        ["f-cmddmg","f-poison"].forEach(id => {
+            document.getElementById(id).checked = false;
+        });
+        updateToggleLabel("f-cmddmg", "f-cmddmg-lbl");
+        updateToggleLabel("f-poison",  "f-poison-lbl");
+        document.getElementById("cond-maxcmd").style.visibility    = "hidden";
+        document.getElementById("cond-maxpoison").style.visibility = "hidden";
+        const sel = document.getElementById("f-layout");
+        if (sel.options.length > 0) sel.selectedIndex = 0;
+        clearModalStatus();
+    }
+
+    function clearModalStatus() {
+        const err = document.getElementById("modalError");
+        err.textContent = "";
+        err.style.display = "none";
+        document.getElementById("modalStatus").textContent = "";
+    }
+
+    function setModalError(msg) {
+        const err = document.getElementById("modalError");
+        err.textContent = msg;
+        err.style.display = "block";
+    }
+
+    /* ── Collect form values ── */
+    function formValues() {
+        return {
+            name:       document.getElementById("f-name").value.trim(),
+            code:       document.getElementById("f-code").value.trim(),
+            scryfall:   document.getElementById("f-scryfall").value.trim() || null,
+            gameLayoutId: parseInt(document.getElementById("f-layout").value, 10) || null,
+            life:       parseInt(document.getElementById("f-life").value, 10),
+            cmddmg:     document.getElementById("f-cmddmg").checked,
+            maxcmd:     parseInt(document.getElementById("f-maxcmd").value, 10) || null,
+            poison:     document.getElementById("f-poison").checked,
+            maxpoison:  parseInt(document.getElementById("f-maxpoison").value, 10) || null,
+            rules:      document.getElementById("f-rules").value.trim() || null,
+            active:     document.getElementById("f-active").checked,
+        };
+    }
+
+    function validateForm(v) {
+        if (!v.name)              return "Format Name is required.";
+        if (!v.code)              return "Format Code is required.";
+        if (!v.gameLayoutId)      return "Layout is required.";
+        if (!v.life    || v.life   < 1) return "Starting Life must be at least 1.";
+        return null;
+    }
+
+    /* ── Save (create or patch) ── */
+    async function saveFormat() {
+        clearModalStatus();
+        const v = formValues();
+        const err = validateForm(v);
+        if (err) { setModalError(err); return; }
+
+        const btn = document.getElementById("modalSaveBtn");
+        btn.disabled = true;
+        btn.textContent = "Saving…";
+
+        try {
+            if (_editingId) {
+                await patchFormat(_editingId, v);
+            } else {
+                await createFormat(v);
+            }
+            closeModal();
+            await loadFormats();
+            toast(_editingId ? "Format updated" : "Format created", "success");
+        } catch (e) {
+            setModalError(e.message || "Save failed");
+        } finally {
+            btn.disabled = false;
+            btn.textContent = _editingId ? "Save Changes" : "Create Format";
+        }
+    }
+
+    async function createFormat(v) {
+        const params = new URLSearchParams({
+            format_name:         v.name,
+            format_code:         v.code,
+            game_layout_id:      v.gameLayoutId,
+            starting_life:       v.life,
+            commander_damage:    v.cmddmg,
+            has_poison_counters: v.poison,
+        });
+        if (v.rules)     params.set("rules_description",     v.rules);
+        if (v.maxcmd)    params.set("max_commander_damage",  v.maxcmd);
+        if (v.maxpoison) params.set("max_poison_counters",   v.maxpoison);
+        if (v.scryfall)  params.set("scryfall_format_code",  v.scryfall);
+
+        const res = await fetch(`/api/gameFormats/create?${params}`, {
+            method: "POST",
+            headers: authHeaders(),
+        });
+        if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.detail || `Error ${res.status}`);
+        }
+    }
+
+    async function patchFormat(id, v) {
+        const body = {
+            gameFormatName:    v.name,
+            gameFormatCode:    v.code,
+            gameLayoutId:      v.gameLayoutId,
+            startingLife:      v.life,
+            commanderDamage:   v.cmddmg   ? 1 : 0,
+            hasPoisonCounters: v.poison   ? 1 : 0,
+            active:            v.active   ? 1 : 0,
+        };
+        if (v.rules !== null)    body.rulesDescription   = v.rules;
+        if (v.maxcmd !== null)   body.maxCommanderDamage = v.maxcmd;
+        if (v.maxpoison !== null) body.maxPoisonCounters = v.maxpoison;
+        if (v.scryfall !== null) body.scryfallFormatCode = v.scryfall;
+
+        const res = await fetch(`/api/gameFormats/${id}`, {
+            method: "PATCH",
+            headers: authHeaders(),
+            body: JSON.stringify(body),
+        });
+        if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.detail || `Error ${res.status}`);
+        }
+    }
+
+    /* ── Delete ── */
+    async function deleteFormat(id, name) {
+        if (!confirm(`Delete "${name}"? This cannot be undone.`)) return;
+        try {
+            const res = await fetch(`/api/gameFormats/${id}`, {
+                method: "DELETE",
+                headers: authHeaders(),
+            });
+            if (!res.ok) {
+                const data = await res.json().catch(() => ({}));
+                throw new Error(data.detail || `Error ${res.status}`);
+            }
+            await loadFormats();
+            toast(`"${name}" deleted`, "success");
+        } catch (err) {
+            toast(err.message, "error");
+        }
+    }
+
+    /* ── Helpers ── */
+    function escHtml(str) {
+        return String(str ?? "")
+            .replace(/&/g,"&amp;").replace(/</g,"&lt;")
+            .replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+    }
+
+    /* ── Auth ── */
+    function isAdmin() {
+        const token = localStorage.getItem("authToken");
+        const roleId = parseInt(localStorage.getItem("authRoleId") || "0", 10);
+        return token && !isTokenExpired(token) && roleId === 1;
+    }
+
+    function showPage() {
+        document.getElementById("authGate").style.display   = "none";
+        document.getElementById("pageContent").style.display = "";
+        loadLayouts();
+        loadFormats();
+    }
+
+    function showGate() {
+        document.getElementById("pageContent").style.display = "none";
+        document.getElementById("authGate").style.display   = "";
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+        if (isAdmin()) showPage(); else showGate();
+    });
+
+    document.addEventListener("authChanged", () => {
+        if (isAdmin()) showPage(); else showGate();
+    });
+</script>
+{% endblock content %}

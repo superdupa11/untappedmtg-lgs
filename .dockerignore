@@ -1,0 +1,22 @@
+.git
+.claude
+.vscode
+.venv
+# ** so they're skipped at every depth, not just the repo root.
+**/__pycache__
+**/.DS_Store
+**/.ruff_cache
+app/tests/
+
+# secrets and runtime data — never bake into an image layer. The Dockerfile copies app/ whole, so
+# everything App_Files holds at runtime is listed; tracked placeholders (.gitignore files) are fine.
+.env
+app/App_Files/Config/config.ini
+app/App_Files/Logs/
+app/App_Files/Images/
+app/App_Files/ScryfallImageCache/
+app/App_Files/ScryfallBulkData/
+app/App_Files/CentralSync/
+app/App_Files/ArchidektSync/
+app/App_Files/IndexMaintenance/
+app/App_Files/Exports/

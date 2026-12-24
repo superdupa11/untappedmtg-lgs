@@ -1,0 +1,124 @@
+"""Reads an event for its pages and its Central sync: the engine's state (tournaments.py) plus each
+entrant's players, the deck each played and its colors, and each attached game's UUID and time.
+view() turns that into what macros/event.html renders (event_view.py).
+"""
+import asyncio
+from collections import defaultdict
+
+import API.handlers.sql_handler as sql
+import API.handlers.tournaments as tournaments
+from API.classes.c_player import compose_display_name
+from API.handlers.event_view import build_event
+
+
+async def load(tournament_id: int) -> dict | None:
+    """The event as tournament_state() has it, plus 'format' (name, code, hasTeams), 'players'
+    ({EntrantID: [{playerId, playerUuid, displayName, deckId, deckUuid, colors}]}) and 'gameUuids'
+    ({GameID: GameUUID}) for every game in the event, attached to a match or not. An entrant player's deck is the one staff entered, else the one
+    they played in their latest game at the event. None for a missing or deleted event."""
+    state = await tournaments.tournament_state(tournament_id)
+    if not state or state['tournament']['status'] == tournaments.DELETED:
+        return None
+    t = state['tournament']
+    formats, entrant_players, seats = await asyncio.gather(
+        sql.select("SELECT GameFormatName, RTRIM(GameFormatCode), HasTeams FROM GameFormats WHERE GameFormatID = ?",
+                   headers=['name', 'code', 'hasTeams'], params=(t['gameFormatId'],)),
+        sql.select("""
+            SELECT tep.EntrantID, tep.PlayerID, p.PlayerUUID, p.PlayerName, p.RealName,
+                   (SELECT u.Username FROM APIUsers u WHERE u.PlayerID = p.PlayerID ORDER BY u.UserID
+                    OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY),
+                   tep.DeckID, d.DeckUUID, ci.IdentityCode
+            FROM TournamentEntrantPlayers tep
+            JOIN TournamentEntrants te ON te.EntrantID = tep.EntrantID
+            JOIN Players p ON p.PlayerID = tep.PlayerID
+            LEFT JOIN Decks d ON d.DeckID = tep.DeckID
+            LEFT JOIN ColorIdentities ci ON ci.IdentityID = d.ColorIdentityID
+            WHERE te.TournamentID = ?
+            ORDER BY tep.EntrantPlayerID""",
+            headers=['entrantId', 'playerId', 'playerUuid', 'playerName', 'realName', 'username', 'deckId',
+                     'deckUuid', 'colors'],
+            params=(tournament_id,)),
+        sql.select("""
+            SELECT g.GameID, g.GameUUID, g.CreateDate, gd.PlayerID, gd.DeckID, d.DeckUUID, ci.IdentityCode
+            FROM TournamentGames tg
+            JOIN Games g ON g.GameID = tg.GameID
+            JOIN GameDetails gd ON gd.GameID = g.GameID
+            LEFT JOIN Decks d ON d.DeckID = gd.DeckID
+            LEFT JOIN ColorIdentities ci ON ci.IdentityID = d.ColorIdentityID
+            WHERE tg.TournamentID = ?
+            ORDER BY g.CreateDate, g.GameID""",
+            headers=['gameId', 'gameUuid', 'at', 'playerId', 'deckId', 'deckUuid', 'colors'],
+            params=(tournament_id,)),
+    )
+    game_uuids, played = {}, {}
+    for s in seats:
+        game_uuids[s['gameId']] = s['gameUuid']
+        # Seats come oldest game first, so the last one kept is the player's latest deck.
+        played[s['playerId']] = s
+    players = defaultdict(list)
+    for p in entrant_players:
+        deck = p if p['deckId'] is not None else played.get(p['playerId'], {})
+        players[p['entrantId']].append({
+            'playerId': p['playerId'], 'playerUuid': p['playerUuid'],
+            'displayName': compose_display_name(p['realName'], p['username'], p['playerName']),
+            'deckId': deck.get('deckId'), 'deckUuid': deck.get('deckUuid'), 'colors': deck.get('colors') or '',
+        })
+    fmt = formats[0] if formats else {'name': None, 'code': None, 'hasTeams': False}
+    return {**state, 'format': fmt, 'players': dict(players), 'gameUuids': game_uuids}
+
+
+def players_of(loaded: dict) -> dict:
+    return {e['entrantId']: {p['playerId'] for p in e['players']} for e in loaded['entrants']}
+
+
+def side_lives(game: dict, entrant1_id, entrant2_id, by_entrant: dict) -> tuple:
+    """Each side's life when the game ended (a team's shared total, its highest seat if they
+    disagree), and the side that won: 1, 2 or None."""
+    def life(entrant_id):
+        totals = [game['life'][p] for p in by_entrant.get(entrant_id, ()) if game['life'].get(p) is not None]
+        return max(totals) if totals else None
+    winner = tournaments.game_winner(game, entrant1_id, entrant2_id, by_entrant)
+    side = 1 if winner is not None and winner == entrant1_id else 2 if winner is not None else None
+    return life(entrant1_id), life(entrant2_id), side
+
+
+def standings_by_entrant(loaded: dict) -> dict:
+    return {row['entrantId']: row for rows in loaded['standings'].values() for row in rows}
+
+
+def view(loaded: dict) -> dict:
+    """The event page's content (event_view.build_event) with this store's names and links."""
+    t = loaded['tournament']
+    has_teams = bool(loaded['format']['hasTeams'])
+    standing = standings_by_entrant(loaded)
+    by_entrant = players_of(loaded)
+    entrants = [{
+        'key': e['entrantId'], 'name': e['name'] if has_teams else None, 'entryOrder': e['entryOrder'],
+        'groupNumber': e['groupNumber'], 'seed': e['seed'], 'placement': e['placement'],
+        'players': [{'name': p['displayName'], 'colors': p['colors'], 'url': f"/players/{p['playerId']}"}
+                    for p in loaded['players'].get(e['entrantId'], [])],
+        'standing': standing.get(e['entrantId']),
+    } for e in loaded['entrants']]
+    games_by_match = defaultdict(list)
+    for g in loaded['games']:
+        games_by_match[g['matchId']].append(g)
+    matches = []
+    for m in loaded['matches']:
+        games = []
+        for g in games_by_match.get(m['matchId'], []):
+            life1, life2, side = side_lives(g, m['entrant1Id'], m['entrant2Id'], by_entrant)
+            games.append({'url': f"/games/{g['gameId']}", 'at': g['createDate'], 'life1': life1, 'life2': life2, 'winner': side})
+        matches.append({
+            'key': m['matchId'], 'stage': m['stage'], 'groupNumber': m['groupNumber'], 'roundNumber': m['roundNumber'],
+            'bracketSlot': m['bracketSlot'], 'entrant1': m['entrant1Id'], 'entrant2': m['entrant2Id'],
+            'entrant1Wins': m['entrant1Wins'], 'entrant2Wins': m['entrant2Wins'], 'winner': m['winnerEntrantId'],
+            'status': m['status'], 'timeCalled': m['timeCalledAt'] is not None, 'games': games,
+        })
+    event = {'name': t['name'], 'status': t['status'], 'startDate': t['startDate'], 'formatName': loaded['format']['name'],
+             'hasTeams': has_teams, 'bestOf': t['bestOf'], 'groupCount': t['groupCount'], 'playoffSize': t['playoffSize']}
+    return build_event(event, entrants, matches)
+
+
+async def page(tournament_id: int) -> dict | None:
+    loaded = await load(tournament_id)
+    return {**loaded, 'view': view(loaded)} if loaded else None

@@ -1,0 +1,75 @@
+{% extends "admin_base.html" %}
+
+{#- Admin → Retention (Tududi 452): new and returning players per month, and who hasn't been back.
+    It names players, so it's staff-only like every admin page (GET /api/admin/retention). -#}
+{% block admin_title %}Player Retention{% endblock %}
+{% block admin_subtitle %}Loading…{% endblock %}
+
+{% block admin_content %}
+<div class="retention">
+    <section class="card">
+        <div class="card-header">
+            <h2 class="card-title">By month</h2>
+            <span class="card-meta" id="monthsMeta"></span>
+        </div>
+        <div class="table-wrapper">
+            <table class="data-table retention-months">
+                <thead>
+                    <tr>
+                        <th>Month</th>
+                        <th class="ret-num">Players</th>
+                        <th class="ret-bar-cell"><span class="ret-key new"></span>New <span class="ret-key returning"></span>Returning</th>
+                        <th class="ret-num">New</th>
+                        <th class="ret-num ret-hide-sm">Returning</th>
+                        <th class="ret-num"><span class="ret-long">Back from last month</span><span class="ret-short">Back</span></th>
+                    </tr>
+                </thead>
+                <tbody id="monthsBody"></tbody>
+            </table>
+        </div>
+        <div class="admin-note">
+            A player counts in a month when they finished a game here in it. <strong>New</strong> means it was their first game at the store;
+            <strong>Back from last month</strong> is how many of the month before's players played again.
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="card-header">
+            <h2 class="card-title">Haven't been back</h2>
+            <span class="card-meta" id="lapsedMeta"></span>
+        </div>
+        <div class="ret-filters">
+            <div class="chips" role="group" aria-label="Last played">
+                <button type="button" class="chip on" data-days="30" onclick="setLapsedDays(30)">30+ days</button>
+                <button type="button" class="chip" data-days="60" onclick="setLapsedDays(60)">60+ days</button>
+            </div>
+            <div class="chips" role="group" aria-label="Games played">
+                <button type="button" class="chip on" data-min="1" onclick="setLapsedMin(1)">Anyone</button>
+                <button type="button" class="chip" data-min="3" onclick="setLapsedMin(3)">3+ games</button>
+                <button type="button" class="chip" data-min="10" onclick="setLapsedMin(10)">10+ games</button>
+            </div>
+        </div>
+        <div class="table-wrapper">
+            <table class="data-table retention-lapsed">
+                <thead>
+                    <tr>
+                        <th>Player</th>
+                        <th>Last played</th>
+                        <th class="ret-num">Games</th>
+                        <th class="ret-hide-sm">First played</th>
+                    </tr>
+                </thead>
+                <tbody id="lapsedBody"></tbody>
+            </table>
+        </div>
+        <div id="lapsedEmpty" class="empty-state" hidden>
+            <div class="empty-state-text">Everyone who fits has played in that time</div>
+        </div>
+        <div class="admin-note">Most recently missed first. Players marked inactive aren't listed.</div>
+    </section>
+</div>
+{% endblock %}
+
+{% block admin_scripts %}
+<script src="/static/admin_retention.js?version={{ asset_version('admin_retention.js') }}"></script>
+{% endblock %}

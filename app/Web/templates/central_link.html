@@ -1,0 +1,75 @@
+{% extends "layout.html" %}
+
+{% block styles %}
+<style>
+.link-wrap { display: flex; justify-content: center; }
+.link-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    width: 100%;
+    max-width: 480px;
+    padding: 28px 24px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+}
+.link-icon { font-size: 40px; text-align: center; margin-bottom: 8px; }
+.link-title {
+    font-family: var(--font-ui); font-weight: 800; letter-spacing: var(--track-head); text-transform: uppercase;
+    font-size: 22px;
+    color: var(--text-primary);
+    text-align: center;
+    margin-bottom: 4px;
+}
+.link-subtitle { font-size: 13px; color: var(--text-muted); text-align: center; margin-bottom: 24px; }
+.link-token {
+    width: 100%;
+    box-sizing: border-box;
+    background: var(--surface-raised);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 12px;
+    color: var(--text-primary);
+    font-family: monospace;
+    resize: vertical;
+    min-height: 90px;
+}
+.link-error { color: var(--danger); text-align: center; font-size: 14px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-container narrow">
+<div class="link-wrap">
+    <div class="link-card">
+        <div class="link-icon">🔗</div>
+        <div class="link-title">Central Link</div>
+        <div id="tokenPanel" style="display:none;">
+            <div class="link-subtitle">This token proves your identity to Central for the next 24 hours. Don't share it; anyone holding it can act as you there.</div>
+            <textarea class="link-token" id="tokenBox" readonly onclick="this.select()"></textarea>
+            <div class="form-group" style="margin-top:16px;">
+                <button class="btn btn-primary btn-full" onclick="copyToken()">Copy Token</button>
+            </div>
+            <div class="link-subtitle" id="copyStatus" style="margin-top:8px;margin-bottom:0;"></div>
+        </div>
+        <div class="link-error" id="noToken" style="display:none;">No token provided. Scan the "Link to Central" QR code from your LGS again.</div>
+    </div>
+</div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const token = new URLSearchParams(window.location.hash.slice(1)).get('token');
+    history.replaceState(null, '', window.location.pathname);
+    document.getElementById(token ? 'tokenPanel' : 'noToken').style.display = '';
+    document.getElementById('tokenBox').value = token || '';
+});
+
+function copyToken() {
+    const box = document.getElementById('tokenBox');
+    box.select();
+    if (navigator.clipboard) { navigator.clipboard.writeText(box.value); } else { document.execCommand('copy'); }
+    document.getElementById('copyStatus').textContent = 'Copied!';
+}
+</script>
+{% endblock content %}

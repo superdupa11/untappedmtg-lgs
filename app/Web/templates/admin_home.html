@@ -1,0 +1,77 @@
+{% extends "admin_base.html" %}
+{% import "macros/admin.html" as adm %}
+
+{% block admin_title %}Admin{% endblock %}
+{% block admin_subtitle %}Loading…{% endblock %}
+
+{% macro link(href, ico, name, sub, external=False) %}
+<a class="admin-link" href="{{ href }}"{% if external %} target="_blank" rel="noopener"{% endif %}>
+    <span class="admin-link-ico">{{ adm.icon(ico, 18) }}</span>
+    <span class="admin-link-body"><span class="admin-link-name">{{ name }}</span><span class="admin-link-sub">{{ sub }}</span></span>
+    <span class="admin-link-end">{{ adm.icon("external" if external else "chevron", 18) }}</span>
+</a>
+{% endmacro %}
+
+{% macro need(id, href, ico, tone="", sub="") %}
+<a class="admin-link" id="{{ id }}" href="{{ href }}" hidden>
+    <span class="admin-link-ico needs {{ tone }}">{{ adm.icon(ico, 19) }}</span>
+    <span class="admin-link-body"><span class="admin-link-name"></span><span class="admin-link-sub">{{ sub }}</span></span>
+    <span class="admin-link-end">{{ adm.icon("chevron", 18) }}</span>
+</a>
+{% endmacro %}
+
+{% block admin_content %}
+<div class="admin-home">
+    <section class="card" aria-labelledby="needsYouTitle">
+        <div class="card-header">
+            <h2 class="card-title" id="needsYouTitle">Needs you</h2>
+            <span class="card-meta" id="needsYouMeta"></span>
+        </div>
+        <div id="needsYouList">
+            <div class="admin-link" id="needsLoading"><span class="admin-link-sub">Loading…</span></div>
+            {{ need("needsCentral", "/admin/central", "central", "warn") }}
+            <div class="admin-link" id="needsClear" hidden>
+                <span class="admin-link-ico needs ok">{{ adm.icon("check", 19) }}</span>
+                <span class="admin-link-body"><span class="admin-link-name">All clear</span><span class="admin-link-sub">Nothing is waiting on you</span></span>
+            </div>
+        </div>
+    </section>
+
+    <section class="admin-group" aria-labelledby="grpCentral">
+        <h2 class="admin-group-title" id="grpCentral">Central</h2>
+        <div class="card">
+            {{ link("/admin/central", "central", "UntappedMTG Central", "Sync, and your store's listing on Central") }}
+        </div>
+    </section>
+
+    <section class="admin-group" aria-labelledby="grpPlayers">
+        <h2 class="admin-group-title" id="grpPlayers">Players</h2>
+        <div class="card">
+            {{ link("/admin/retention", "retention", "Player Retention", "New and returning players, and who hasn't been back") }}
+        </div>
+    </section>
+
+    <section class="admin-group" aria-labelledby="grpGames">
+        <h2 class="admin-group-title" id="grpGames">Games</h2>
+        <div class="card">
+            {{ link("/admin/formats", "formats", "Game Formats", "Formats and seat layouts the tablet offers") }}
+            {{ link("/layout-builder", "layouts", "Layout Builder", "Design a seat layout for the tablet") }}
+        </div>
+    </section>
+
+    <section class="admin-group" aria-labelledby="grpSystem">
+        <h2 class="admin-group-title" id="grpSystem">Team and system</h2>
+        <div class="card">
+            {{ link("/admin/users", "users", "Users", "Who can sign in, and their roles") }}
+            {{ link("/admin/settings", "settings", "Settings", "Database, server, logging and the sign-in key") }}
+            {{ link("/admin/maintenance", "maintenance", "Maintenance", "Scryfall data, Archidekt sync, index rebuilds") }}
+            {{ link("/admin/logs", "logs", "Server Logs", "Today's log") }}
+            {{ link("/docs", "docs", "API Docs", "Opens in a new tab", external=True) }}
+        </div>
+    </section>
+</div>
+{% endblock %}
+
+{% block admin_scripts %}
+<script src="/static/admin_home.js?version={{ asset_version('admin_home.js') }}"></script>
+{% endblock %}

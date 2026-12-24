@@ -1,0 +1,190 @@
+{% extends "layout.html" %}
+{% from "macros/components.html" import identity_ring, color_dots %}
+
+{% macro lb_url(cat, active) %}/deck-leaderboard?cat={{ cat }}&active={{ 'true' if active else 'false' }}{% endmacro %}
+{% set player_lb_url = '/leaderboard?cat=overview&sub=' ~ current_cat ~ '&active=' ~ ('true' if active_only else 'false') %}
+{% set lb_filtered = current_cat != 'mostWins' or not active_only %}
+
+{% block page_title %}Deck Leaderboard{% endblock %}
+{% block filter_title %}Leaderboard{% endblock %}
+
+{% block quick_actions %}
+<button class="qab" onclick="openSheet('searchSheet')" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><span class="qab-label">Search</span></button>
+<button class="qab {% if lb_filtered %}on{% endif %}" style="position:relative" onclick="openDrawer(2)" aria-label="Filters"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span class="qab-label">Filters</span>{% if lb_filtered %}<span class="dot"></span>{% endif %}</button>
+<button class="qab primary" onclick="openSheet('createSheet')" aria-label="Create"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+<button class="qab" onclick="location.href='{{ player_lb_url }}'" aria-label="Player Leaderboard"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5 6-5s6 1.7 6 5M17 11a3 3 0 1 0 0-6M21 20c0-2.6-1.6-4.2-4-4.7"/></svg><span class="qab-label">Players</span></button>
+<button class="qab" onclick="openSheet('moreSheet')" aria-label="More"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg><span class="qab-label">More</span></button>
+{% endblock %}
+
+{% block more_actions %}
+<button class="mitem" onclick="location.href='{{ player_lb_url }}'"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5 6-5s6 1.7 6 5M17 11a3 3 0 1 0 0-6M21 20c0-2.6-1.6-4.2-4-4.7"/></svg>Player Leaderboard</button>
+<button class="mitem" onclick="location.href='{{ lb_url(current_cat, not active_only) }}'"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="12" height="16" rx="2"/><path d="M8 21h10a2 2 0 0 0 2-2V8"/></svg>{{ 'Include inactive decks' if active_only else 'Active decks only' }}</button>
+<button class="mitem" onclick="location.href='/decks'"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="12" height="16" rx="2"/><path d="M8 21h10a2 2 0 0 0 2-2V8"/></svg>All Decks</button>
+{% endblock %}
+
+{% block filters %}
+<div class="fgroup">
+    <div class="fgroup-t">Board</div>
+    <div class="chips">
+        <button type="button" class="chip" onclick="location.href='{{ player_lb_url }}'">Players</button>
+        <button type="button" class="chip on">Decks</button>
+    </div>
+</div>
+<div class="fgroup">
+    <div class="fgroup-t">Rank by</div>
+    <div class="chips">
+        {% for key, info in categories.items() %}
+        <button type="button" class="chip {% if key == current_cat %}on{% endif %}" onclick="location.href='{{ lb_url(key, active_only) }}'">{{ info.label }}</button>
+        {% endfor %}
+    </div>
+</div>
+<div class="fgroup" style="border:none">
+    <div class="fgroup-t">Status</div>
+    <div class="chips">
+        <button type="button" class="chip {% if active_only %}on{% endif %}" onclick="location.href='{{ lb_url(current_cat, true) }}'">Active</button>
+        <button type="button" class="chip {% if not active_only %}on{% endif %}" onclick="location.href='{{ lb_url(current_cat, false) }}'">Include inactive</button>
+    </div>
+</div>
+<button type="button" class="fapply" onclick="closeShell()">Show {{ rows | length }} Deck{% if rows | length != 1 %}s{% endif %}</button>
+{% endblock %}
+
+{% block content %}
+
+<div class="page-container narrow">
+
+    <div class="page-header">
+        <div>
+            <div class="page-title">Deck Leaderboards</div>
+            <div class="page-subtitle">{{ rows | length }} deck{% if rows | length != 1 %}s{% endif %} ranked by {{ cat_info.label | lower }}</div>
+        </div>
+        <div class="flex-center gap-2 desktop-shell-only">
+            {% if active_only %}
+                <a class="btn btn-secondary btn-sm" href="/deck-leaderboard?cat={{ current_cat }}&active=false">Show all decks</a>
+                <span class="badge badge-success">Active only</span>
+            {% else %}
+                <a class="btn btn-secondary btn-sm" href="/deck-leaderboard?cat={{ current_cat }}&active=true">Active only</a>
+                <span class="badge badge-muted">All decks</span>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Mobile: active-filter strip + row cards (filters live in the drawer, see `filters` block) -->
+    <div class="mobile-shell-only">
+        <div class="fstrip">
+            <span class="ftag">{{ cat_info.label }}{% if current_cat != 'mostWins' %} <button type="button" onclick="location.href='{{ lb_url('mostWins', active_only) }}'">✕</button>{% endif %}</span>
+            {% if not active_only %}<span class="ftag">Include inactive <button type="button" onclick="location.href='{{ lb_url(current_cat, true) }}'">✕</button></span>{% endif %}
+        </div>
+
+        {% if rows %}
+        {% for d in rows %}
+        {% set rank = loop.index %}
+        <a class="rowcard lbrow {% if rank <= 3 %}r{{ rank }}{% endif %}" href="/decks/{{ d.deckId }}">
+            <div class="rk">
+                <span class="rank-tile{% if rank <= 3 %} r{{ rank }}{% endif %}">{{ rank }}</span>
+            </div>
+            <span class="ring-avatar ring-avatar--sq lbav id-ring" style="--ring: {{ identity_ring(d.colorIdentity | color_chars) }}"><span class="id-ring__inner">
+                <span>{{ d.name[:2].upper() }}</span>
+                {% if d.commanderArtUrl %}<img loading="lazy" src="{{ d.commanderArtUrl }}" alt="" onerror="this.remove();">{% endif %}
+            </span></span>
+            <div class="body">
+                <div class="t">{{ d.name }}</div>
+                <div class="s">{{ d.ownerDisplayName or cat_info.header }}</div>
+            </div>
+            <div class="val"><span class="lb-value">{{ d[cat_info.field] }}</span></div>
+        </a>
+        {% endfor %}
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-state-icon">{{ cat_info.icon }}</div>
+            <div class="empty-state-text">No data yet for this category</div>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="desktop-shell-only">
+    <!-- Player / Deck toggle -->
+    <div class="tab-bar-wrap mb-4">
+        <div class="tab-bar">
+            <a class="tab-btn" href="/leaderboard?cat=overview&sub={{ current_cat }}&active={{ 'true' if active_only else 'false' }}">Players</a>
+            <a class="tab-btn active" href="/deck-leaderboard?cat={{ current_cat }}&active={{ 'true' if active_only else 'false' }}">Decks</a>
+        </div>
+    </div>
+
+    <!-- Category selector -->
+    <div class="mb-4">
+        <select class="form-select" id="catSelect" onchange="navToCategory(this.value)" style="max-width:320px;">
+            {% for key, info in categories.items() %}
+            <option value="{{ key }}" {% if key == current_cat %}selected{% endif %}>
+                {{ info.icon }} {{ info.label }}
+            </option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <!-- Rankings table -->
+    <div class="card">
+        {% if rows %}
+        <div class="table-wrapper">
+            <table class="data-table lb-table">
+                <thead>
+                    <tr>
+                        <th style="width:50px;">Rank</th>
+                        <th>Deck</th>
+                        <th style="width:140px;">{{ cat_info.header }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for d in rows %}
+                    <tr {% if loop.index == 1 %}class="lb-row-gold"{% elif loop.index == 2 %}class="lb-row-silver"{% elif loop.index == 3 %}class="lb-row-bronze"{% endif %}>
+
+                        <!-- Rank badge -->
+                        <td>
+                            <span class="rank-tile{% if loop.index <= 3 %} r{{ loop.index }}{% endif %}">{{ loop.index }}</span>
+                        </td>
+
+                        <!-- Deck with image avatar -->
+                        <td>
+                            <div class="flex-center gap-2">
+                                <span class="ring-avatar ring-avatar--sq id-ring" style="--ring: {{ identity_ring(d.colorIdentity | color_chars) }}"><span class="id-ring__inner">
+                                    <span>{{ d.name[:2].upper() }}</span>
+                                    {% if d.commanderArtUrl %}<img loading="lazy" src="{{ d.commanderArtUrl }}" alt="" onerror="this.remove();">{% endif %}
+                                </span></span>
+                                <div class="lb-who-text">
+                                    <a href="/decks/{{ d.deckId }}" class="lb-name">{{ d.name }}</a>
+                                    <div class="lb-sub">{{ color_dots(d.colorIdentity | color_chars, 7) }}{% if d.ownerDisplayName %}<span>{{ d.ownerDisplayName }}</span>{% endif %}</div>
+                                </div>
+                            </div>
+                        </td>
+
+                        <!-- Stat value -->
+                        <td>
+                            <span class="lb-value">{{ d[cat_info.field] }}</span>
+                        </td>
+
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-state-icon">{{ cat_info.icon }}</div>
+            <div class="empty-state-text">No data yet for this category</div>
+        </div>
+        {% endif %}
+    </div>
+    </div>
+
+</div>
+
+<script>
+    // Drawer "Clear" — reset to the default board view.
+    window.clearPageFilters = () => { location.href = '/deck-leaderboard?cat=mostWins&active=true'; };
+
+    function navToCategory(cat) {
+        const active = {{ 'true' if active_only else 'false' }};
+        window.location.href = `/deck-leaderboard?cat=${cat}&active=${active}`;
+    }
+</script>
+
+{% endblock content %}

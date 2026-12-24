@@ -1,0 +1,19 @@
+{% extends "layout.html" %}
+
+{% block content %}
+<div class="page-container">
+    <div class="card">
+        <div class="empty-state">
+            <div class="empty-state-icon">🔒</div>
+            <div class="empty-state-text">
+                {% if admin_required %}
+                    You need to be signed in as an admin to view this page.
+                {% else %}
+                    Sign in to view this page.
+                {% endif %}
+            </div>
+            <button class="submit-btn" style="margin-top:16px;max-width:200px;" onclick="openLogin()">Sign In</button>
+        </div>
+    </div>
+</div>
+{% endblock content %}

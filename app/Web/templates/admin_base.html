@@ -1,0 +1,100 @@
+{% extends "layout.html" %}
+{% import "macros/admin.html" as adm %}
+
+{#- Every admin page: its header, the section tabs (desktop) or bottom bar and More sheet (phone),
+    and admin.js. A page fills admin_title, admin_content and so on; `section` comes from
+    Web/routers/home.py. Laid out like Central's admin (untappedmtg-central's admin_base.html),
+    so the two read as one product. -#}
+{% set NAV = [
+    ("Home", "/admin", ["home"], "home"),
+    ("Central", "/admin/central", ["central"], "central"),
+    ("Formats", "/admin/formats", ["formats"], "formats"),
+    ("Users", "/admin/users", ["users"], "users"),
+    ("Retention", "/admin/retention", ["retention"], "retention"),
+    ("Settings", "/admin/settings", ["settings"], "settings"),
+    ("Maintenance", "/admin/maintenance", ["maintenance"], "maintenance"),
+    ("Logs", "/admin/logs", ["logs"], "logs"),
+    ("API Docs", "/admin/docs", ["docs"], "docs"),
+] %}
+{% set MORE = ["retention", "settings", "maintenance", "logs", "docs"] %}
+
+{% block title %}Admin · {{ store_brand() }}{% endblock %}
+{% block page_title %}Admin{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet" href="/static/admin.css?version={{ asset_version('admin.css') }}">
+{% endblock %}
+
+{% block quick_actions %}
+{% for label, href, sections, ico in NAV[:4] %}
+{% set here = section in sections %}
+<a class="qab{{ ' qab-cur' if here }}" href="{{ href }}"{% if here %} aria-current="page"{% endif %}>
+    {{ adm.icon(ico, 22) }}{{ label }}
+</a>
+{% endfor %}
+<button type="button" class="qab{{ ' qab-cur' if section in MORE }}" onclick="openSheet('adminMoreSheet')" aria-haspopup="dialog">{{ adm.icon("more", 22) }}More</button>
+{% endblock %}
+
+{% block content %}
+<div class="page-container admin-page">
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">{% block admin_title %}Admin{% endblock %}</h1>
+            <div class="page-subtitle" id="adminSubtitle">{% block admin_subtitle %}{% endblock %}</div>
+        </div>
+        {% block admin_actions %}{% endblock %}
+    </div>
+
+    <div class="card" id="authGate" hidden>
+        <div class="empty-state">
+            <div class="empty-state-icon">{{ adm.icon("settings", 36) }}</div>
+            <div class="empty-state-text">Sign in as an admin to manage this store.</div>
+            <button class="btn btn-primary" style="margin-top:16px;" onclick="openLogin()">Sign In</button>
+        </div>
+    </div>
+
+    <div id="adminContent" hidden>
+        <nav class="admin-tabs" aria-label="Admin sections">
+            {% for label, href, sections, ico in NAV %}
+            {% set here = section in sections %}
+            <a class="admin-tab-btn{{ ' active' if here }}" href="{{ href }}"{% if here %} aria-current="page"{% endif %}>
+                {{ adm.icon(ico, 16) }}{{ label }}
+            </a>
+            {% endfor %}
+        </nav>
+
+        {% block admin_content %}{% endblock %}
+    </div>
+</div>
+
+{% block admin_modals %}{% endblock %}
+
+<div class="sheet" id="adminMoreSheet" role="dialog" aria-label="More admin sections">
+    <div class="grab"></div>
+    <div class="shint">Players</div>
+    <div class="mlist">
+        {% for label, href, sections, ico in NAV[4:5] %}
+        <a class="mitem{{ ' mitem-current' if section in sections }}" href="{{ href }}">{{ adm.icon(ico, 19) }}{{ label }}</a>
+        {% endfor %}
+    </div>
+    <div class="shint">System</div>
+    <div class="mlist">
+        {% for label, href, sections, ico in NAV[5:8] %}
+        <a class="mitem{{ ' mitem-current' if section in sections }}" href="{{ href }}">{{ adm.icon(ico, 19) }}{{ label }}</a>
+        {% endfor %}
+        {# The docs open on their own page here: a frame on a phone is cramped. #}
+        <a class="mitem" href="/docs" target="_blank" rel="noopener">{{ adm.icon("docs", 19) }}API Docs<span class="mitem-sub">{{ adm.icon("external", 16) }}</span></a>
+    </div>
+    <div class="shint">Jump to</div>
+    <div class="admin-chips">
+        <a class="admin-chip" href="/layout-builder">Layout Builder</a>
+    </div>
+    <div class="mlist">
+        <button type="button" class="mitem admin-logout" onclick="logout()">{{ adm.icon("logout", 19) }}Log out</button>
+    </div>
+    <button type="button" class="btn btn-secondary btn-full" style="margin-top:10px;min-height:46px;" onclick="closeShell()">Close</button>
+</div>
+
+<script src="/static/admin.js?version={{ asset_version('admin.js') }}"></script>
+{% block admin_scripts %}{% endblock %}
+{% endblock content %}

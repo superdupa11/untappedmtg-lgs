@@ -1,0 +1,187 @@
+services:
+  db:
+    # PostgreSQL (docs/postgres_migration.md). Runs in about 150-250 MB, so the whole stack fits a
+    # 2 GB host. Keep the tag in step with docker/db-init/Dockerfile.
+    image: postgres:18.6-trixie
+    container_name: mtgtracker-db
+    restart: unless-stopped
+    environment:
+      # The superuser, used only by db-init and db-backup. The app logs in as lgs_app.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      # ICU en-US sorts names the way the pages expect (case-insensitively).
+      POSTGRES_INITDB_ARGS: "--locale-provider=icu --icu-locale=en-US"
+      # The store's zone. db-init also sets it on the database, so CURRENT_TIMESTAMP and every
+      # stored time are the store's local time, as the app and its syncs expect.
+      TZ: ${TZ:-America/Chicago}
+      PGTZ: ${TZ:-America/Chicago}
+    volumes:
+      # Postgres 18's image keeps its data under /var/lib/postgresql/<major>/.
+      - pg_data:/var/lib/postgresql
+    # Deliberately not published to the host. Only `app`, `db-init` and `db-backup` reach it, over
+    # the internal compose network. Uncomment for one-off admin access (e.g. via an SSH tunnel from
+    # your workstation); never bind 0.0.0.0.
+    # ports:
+    #   - "127.0.0.1:5432:5432"
+    healthcheck:
+      # Over TCP, so the image's socket-only first-start server doesn't count as ready.
+      test: ["CMD-SHELL", "pg_isready -h localhost -U postgres -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - internal
+
+  db-init:
+    # Creates the roles and databases, loads the schema into an empty database, and applies pending
+    # Migrations/postgres/ files, on every `docker compose up` (docker/db-init/init.sh).
+    build:
+      context: .
+      dockerfile: docker/db-init/Dockerfile
+    container_name: mtgtracker-db-init
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      APP_PASSWORD: ${SQL_INFO_PASSWORD}
+      # Optional: lets the dev tools log in as lgs_migrator. Unset, it can't log in at all.
+      MIGRATOR_PASSWORD: ${DB_MIGRATOR_PASSWORD:-}
+      DATABASES: ${SQL_INFO_DATABASE:-mtgapi}
+      TZ: ${TZ:-America/Chicago}
+    networks:
+      - internal
+    restart: "no"
+
+  db-backup:
+    # Nightly pg_dump of the database into BACKUP_DIR, keeping RETENTION_DAYS days
+    # (docker/db-init/backup.sh). `docker exec mtgtracker-db-backup ./backup.sh --now` takes one now.
+    build:
+      context: .
+      dockerfile: docker/db-init/Dockerfile
+    container_name: mtgtracker-db-backup
+    entrypoint: ["./backup.sh"]
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      DATABASES: ${SQL_INFO_DATABASE:-mtgapi}
+      BACKUP_TIME: ${BACKUP_TIME:-03:30}
+      RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      TZ: ${TZ:-America/Chicago}
+    volumes:
+      - ${BACKUP_DIR:-./backups}:/backups
+    networks:
+      - internal
+
+  app:
+    # Pulled from Docker Hub rather than rebuilt from local source, so the server runs exactly the
+    # published image. Set APP_IMAGE in .env to run your own build instead. Watchtower (below)
+    # picks up a new tag within WATCHTOWER_POLL_INTERVAL and recreates this container
+    # automatically. Force it immediately with `docker compose pull app && docker compose up -d app`.
+    image: ${APP_IMAGE:-brianjwalz/untappedmtg-lgs}:${APP_IMAGE_TAG:-latest}
+    container_name: mtgtracker-app
+    restart: unless-stopped
+    labels:
+      # Opts this container into Watchtower's auto-update scan (WATCHTOWER_LABEL_ENABLE below) —
+      # db and npm are deliberately unlabeled and never auto-updated.
+      - "com.centurylinklabs.watchtower.enable=true"
+    depends_on:
+      db:
+        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
+    env_file:
+      - .env
+    environment:
+      # Forced regardless of .env: within this compose network the database is always `db`, and the
+      # app logs in as lgs_app (read and write, no DDL), which db-init creates. SQL_INFO_PASSWORD
+      # comes from .env.
+      SQL_INFO_BACKEND: postgres
+      SQL_INFO_SERVER: db
+      SQL_INFO_PORT: 5432
+      SQL_INFO_DATABASE: ${SQL_INFO_DATABASE:-mtgapi}
+      SQL_INFO_USERNAME: lgs_app
+      TZ: ${TZ:-America/Chicago}
+    # No ports published to the host at all — npm is the only public entry point, and reaches
+    # this container over the `proxy` network by its service name (app:80). If you need to hit
+    # it directly for debugging, temporarily add `ports: ["127.0.0.1:80:80"]`.
+    volumes:
+      # Config holds config.ini: what Admin saves, and the API key Central issues and rotates.
+      - app_config:/app/App_Files/Config
+      - app_index_maintenance:/app/App_Files/IndexMaintenance
+      - app_logs:/app/App_Files/Logs
+      - app_images:/app/App_Files/Images
+      - app_scryfall_image_cache:/app/App_Files/ScryfallImageCache
+      - app_scryfall_bulk_data:/app/App_Files/ScryfallBulkData
+      - app_central_sync:/app/App_Files/CentralSync
+      - app_archidekt_sync:/app/App_Files/ArchidektSync
+    networks:
+      - internal
+      - proxy
+
+  npm:
+    image: jc21/nginx-proxy-manager:latest
+    container_name: mtgtracker-npm
+    restart: unless-stopped
+    ports:
+      # The only ports this whole stack publishes to 0.0.0.0 — everything else (db, app) is
+      # internal-only and reached through npm.
+      - "80:80"
+      - "443:443"
+      # Admin UI — loopback only. Reach it via an SSH tunnel from your workstation:
+      #   ssh -L 8181:127.0.0.1:81 <user>@<vps-host>
+      # then open http://localhost:8181. Never publish 81 to 0.0.0.0.
+      - "127.0.0.1:81:81"
+    volumes:
+      # Bind-mounted (not named volumes) specifically so host-level fail2ban can read npm's
+      # access logs directly at ./npm/data/logs/*.log — see docker/fail2ban/.
+      - ./npm/data:/data
+      - ./npm/letsencrypt:/etc/letsencrypt
+    networks:
+      - proxy
+    # Deliberately NOT on the `internal` network — npm can reach `app`, but has no route to `db`
+    # at all, even though it never had db credentials to use if it could.
+
+  watchtower:
+    # Auto-updates the `app` container whenever a new image is pushed to Docker Hub, replacing the manual `docker compose pull app && docker compose up -d app` step from
+    # docs/vps_deployment.md. WATCHTOWER_LABEL_ENABLE scopes it to containers carrying the
+    # watchtower.enable label (set on `app` above) — db and npm are deliberately unlabeled and
+    # never touched: db is stateful and an unattended database bump isn't worth the risk, and
+    # npm fronts the whole public site, so its updates stay a deliberate action.
+    image: containrrr/watchtower:latest
+    container_name: mtgtracker-watchtower
+    restart: unless-stopped
+    environment:
+      WATCHTOWER_LABEL_ENABLE: "true"
+      WATCHTOWER_CLEANUP: "true"
+      WATCHTOWER_POLL_INTERVAL: ${WATCHTOWER_POLL_INTERVAL:-300}
+    volumes:
+      # Grants control over every container on this host's Docker daemon (start/stop/recreate) —
+      # inherent to how Watchtower works, not something scopeable further. Equivalent to root on
+      # the host if this container were ever compromised.
+      - /var/run/docker.sock:/var/run/docker.sock
+    # No `networks:` entry — it only talks to other containers via the Docker socket above, not
+    # over the network. It still gets the default bridge's outbound internet access, which is all
+    # it needs to reach Docker Hub.
+
+networks:
+  internal:
+  proxy:
+
+volumes:
+  pg_data:
+  app_config:
+  app_index_maintenance:
+  app_logs:
+  app_images:
+  app_scryfall_image_cache:
+  app_scryfall_bulk_data:
+  app_central_sync:
+  app_archidekt_sync:

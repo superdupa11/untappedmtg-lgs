@@ -1,0 +1,19 @@
+table_reset.sql
+Tables.sql
+testing.sql
+test.py
+notes.txt
+response.json
+app/App_Files/Exports/
+.DS_Store
+__pycache__/
+/app/App_Files/Config/config.ini
+z_card.json
+z_deck.json
+.env
+/npm/
+.venv/
+
+# Local-only: Claude Code commands and editor settings.
+.claude/
+.vscode/

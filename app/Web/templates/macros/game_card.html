@@ -1,0 +1,161 @@
+{% from "macros/components.html" import identity_ring, color_dots %}
+{% macro render(game, search_attrs=false) %}
+{% set winner = namespace(player=none) %}
+{% for p in game.players %}
+    {% if p.deckId == game.winningDeckId %}
+        {% set winner.player = p %}
+    {% endif %}
+{% endfor %}
+{% set win_colors = (winner.player.commanderColors if winner.player else none) | color_chars %}
+{% set n_players = game.players | length %}
+{% set has_poison = game.players | selectattr('poisonCounters') | list | length > 0 %}
+
+{# The scene is the identity ring: the winning deck's colors. #}
+<div
+    class="flip-scene id-ring"
+    style="--ring: {{ identity_ring(win_colors) }}"
+    {% if search_attrs %}
+    data-game-id="{{ game.gameId }}"
+    data-search="{{ game.players | map(attribute='displayName') | join(' ') | lower }} {{ game.players | map(attribute='playerName') | join(' ') | lower }} {{ game.players | map(attribute='deckName') | join(' ') | lower }}"
+    {% endif %}
+    onclick="toggleCard(this)"
+>
+    <div class="flip-card">
+
+        {# ══ FRONT FACE ══ #}
+        <div class="flip-face flip-face--front">
+            <div class="bc-shell">
+
+                <div class="bc-side">
+                    <button
+                        class="bc-side-admin-btn bc-side-admin-btn--delete"
+                        data-admin-only
+                        style="display:none"
+                        onclick="deleteGame({{ game.gameId }}, event)"
+                        title="Delete game"
+                    ><svg width="10" height="11" viewBox="0 0 10 11" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                        <path d="M1 2.5h8M3.5 2.5V1.5h3v1" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+                        <rect x="1.5" y="3" width="7" height="6.5" rx="0.8" stroke="currentColor" stroke-width="1.1"/>
+                        <path d="M3.5 5v3M5 5v3M6.5 5v3" stroke="currentColor" stroke-width="0.9" stroke-linecap="round"/>
+                    </svg></button>
+                    <a
+                        class="bc-side-admin-btn bc-side-admin-btn--edit"
+                        href="/games/{{ game.gameId }}/edit"
+                        data-admin-only
+                        style="display:none"
+                        onclick="event.stopPropagation()"
+                        title="Edit game"
+                    >✎</a>
+                    <div class="bc-side-dot" data-admin-only style="display:none"></div>
+                    <div class="bc-side-store">Game #{{ game.gameId }}</div>
+                    <div class="bc-side-dot"></div>
+                    <div class="bc-side-date">{{ game.createDate or '' }}</div>
+                </div>
+
+                <div class="bc-frame">
+                    <span class="bc-flip-icon" aria-hidden="true">★</span>
+
+                    <div class="bc-namebar">
+                        <span class="bc-deck-name">{% if winner.player %}{{ winner.player.deckName }}{% else %}Unknown{% endif %}</span>
+                        {{ color_dots(win_colors, 9) }}
+                    </div>
+
+                    <div class="bc-art">
+                        <div class="bc-art-img" {% if game.winnerCommanderArtUrl %}style="background-image:url('{{ game.winnerCommanderArtUrl }}');"{% endif %}></div>
+                        <div class="bc-art-fade"></div>
+                        <span class="bc-art-initials u-outline">{{ (winner.player.deckName[:2] if winner.player and winner.player.deckName else '??').upper() }}</span>
+                        {% if game.winnerCommanderArtist %}
+                        <span class="bc-art-credit">🎨 {{ game.winnerCommanderArtist }}{% if game.winnerCommanderSetCode %} · {{ game.winnerCommanderSetCode | upper }}{% endif %}</span>
+                        {% endif %}
+                    </div>
+
+                    <div class="bc-art-spacer"></div>
+
+                    <div class="bc-typeline">Battle — {{ game.gameFormatCode if game.gameFormatCode else 'Siege' }} · {{ n_players }} player{% if n_players != 1 %}s{% endif %}{% if game.gameTime %} · ⏱ {{ game.gameTime }}{% endif %}</div>
+
+                    <div class="bc-textbox">
+                        {% for p in game.players[:4] %}
+                        {% set is_win = p.won %}
+                        <div class="bc-player-row{% if is_win %} bc-player-row--winner{% endif %}">
+                            <span class="bc-seat" style="--ring: {{ identity_ring(p.commanderColors | color_chars) }}">{{ p.turnOrder if p.turnOrder is not none else '·' }}</span>
+                            <span class="bc-player-name">{{ p.displayName or p.playerName }}</span>
+                            <span class="bc-player-deck">{{ p.deckName }}</span>
+                            {% if is_win %}<span class="bc-win-tag">Win</span>{% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="bc-defense">
+                        <div class="bc-defense-bg"></div>
+                        <span class="bc-defense-num u-outline">{{ n_players }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>{# end flip-face--front #}
+
+        {# ══ BACK FACE ══ #}
+        <div class="flip-face flip-face--back">
+            <div class="bc-shell">
+
+                <div class="bc-side">
+                    <div class="bc-side-store">Game #{{ game.gameId }}</div>
+                    <div class="bc-side-dot"></div>
+                    <div class="bc-side-date">{{ game.createDate or '' }}</div>
+                </div>
+
+                <div class="bc-back-frame">
+                    <div class="bc-back-header">
+                        <span class="bc-back-title">Results</span>
+                        <span class="bc-back-badges">
+                            {% if game.gameFormatCode %}<span class="bc-back-badge">{{ game.gameFormatCode }}</span>{% endif %}
+                            {% if game.winType %}<span class="bc-back-badge">{{ game.winType }}</span>{% endif %}
+                            {% if game.gameTime %}<span class="bc-back-badge">⏱ {{ game.gameTime }}m</span>{% endif %}
+                        </span>
+                    </div>
+
+                    <div class="bc-back-body{% if has_poison %} bc-back-body--poison{% endif %}">
+                        <div class="bc-back-row bc-back-row--head">
+                            <span>#</span>
+                            <span>Player</span>
+                            <span>Deck</span>
+                            <span class="td-num">Life</span>
+                            {% if has_poison %}<span class="td-num">☠</span>{% endif %}
+                        </div>
+                        {% for p in game.players %}
+                        {% set is_win = p.won %}
+                        <div class="bc-back-row{% if is_win %} bc-winner-tr{% endif %}">
+                            <span><span class="bc-seat bc-seat--sm" style="--ring: {{ identity_ring(p.commanderColors | color_chars) }}">{{ p.turnOrder if p.turnOrder is not none else '·' }}</span></span>
+                            <span class="td-player{% if is_win %} td-player--winner{% endif %}">
+                                <a href="/players/{{ p.playerId }}">{{ p.displayName or p.playerName }}</a>
+                            </span>
+                            <span class="td-deck-cell">
+                                <a class="td-deck" href="/decks/{{ p.deckId }}" title="{{ p.deckName }}">{{ p.deckName }}</a>
+                                {% if p.eliminationMethod and not is_win %}<span class="td-elim">{{ p.eliminationCardName if p.eliminationCardName else p.eliminationMethod }}</span>{% endif %}
+                            </span>
+                            <span class="td-num td-life {% if p.lifeTotal is none %}td-muted{% elif p.lifeTotal <= 0 %}td-life-dead{% elif p.lifeTotal <= 10 %}td-life-low{% else %}td-life-ok{% endif %}">{{ p.lifeTotal if p.lifeTotal is not none else '—' }}</span>
+                            {% if has_poison %}
+                            <span class="td-num {% if p.poisonCounters %}td-poison{% else %}td-muted{% endif %}">{{ p.poisonCounters if p.poisonCounters else '—' }}</span>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                        {% if game.winType %}<div class="bc-back-flavor">Victory by {{ game.winType }}</div>{% endif %}
+                    </div>
+
+                    <div class="bc-back-bottom">
+                        <a class="bc-back-link" href="/games/{{ game.gameId }}">View Details</a>
+                        <button
+                            class="bc-admin-delete"
+                            data-admin-only
+                            style="display:none"
+                            onclick="deleteGame({{ game.gameId }}, event)"
+                            title="Delete game"
+                        >✕ Delete</button>
+                        <span class="bc-back-flip">↻ Flip back</span>
+                    </div>
+                </div>
+            </div>
+        </div>{# end flip-face--back #}
+
+    </div>{# end flip-card #}
+</div>{# end flip-scene #}
+{% endmacro %}

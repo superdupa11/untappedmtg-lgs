@@ -1,0 +1,254 @@
+{% extends "layout.html" %}
+
+{% block styles %}
+<style>
+.classic-deck-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 20px;
+}
+
+.classic-deck-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    text-decoration: none;
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+}
+
+.classic-deck-card:hover {
+    transform: translateY(-4px);
+    box-shadow: var(--shadow-md);
+    border-color: var(--border-strong);
+    text-decoration: none;
+    color: var(--text);
+}
+
+.classic-deck-art {
+    width: 100%;
+    height: 150px;
+    background: linear-gradient(135deg, var(--surface), var(--surface-2));
+    background-size: cover;
+    background-position: center top;
+    background-repeat: no-repeat;
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-start;
+}
+
+.classic-deck-art-placeholder {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(255,255,255,0.2);
+}
+
+.classic-deck-art-placeholder svg { width: 60px; }
+
+.classic-deck-badges {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    gap: 6px;
+    padding: 8px;
+    flex-wrap: wrap;
+}
+
+.classic-deck-body {
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1;
+}
+
+.classic-deck-name {
+    font-size: 14px;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.classic-deck-owner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.classic-deck-desc {
+    font-size: 12px;
+    color: var(--text-muted);
+    line-height: 1.5;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin: 0;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+
+<div class="page-container">
+    <div class="page-header">
+        <div>
+            <div class="page-title">Decks <span style="font-size:14px;font-weight:500;color:var(--text-muted);margin-left:8px;">Classic View</span></div>
+            <div class="page-subtitle" id="deckSubtitle">{{ decks | length }} {% if not show_all %}active {% endif %}deck{% if decks | length != 1 %}s{% endif %}</div>
+        </div>
+        <div class="flex-center gap-2">
+            <a class="toggle-wrap {% if not show_all %}on{% endif %}" href="{% if show_all %}/decks-classic{% else %}/decks-classic?all=1{% endif %}">
+                <span class="toggle-label">Active</span>
+                <span class="toggle-track"></span>
+            </a>
+            <a class="btn btn-secondary btn-sm" href="/decks">MTG View</a>
+            <a class="btn btn-primary" href="/decks/create" data-auth-only style="display:none">+ New Deck</a>
+        </div>
+    </div>
+
+    <div style="margin-bottom:20px;">
+        <input
+            class="form-input"
+            type="search"
+            id="playerSearch"
+            placeholder="Search by player..."
+            oninput="filterDecks(this.value)"
+            style="max-width:320px;"
+        >
+    </div>
+
+    {% if decks %}
+    <div class="classic-deck-grid" id="deckGrid">
+        {% for deck in decks %}
+        <a class="classic-deck-card" href="/decks/{{ deck.deckId }}" data-owner="{{ (deck.ownerDisplayName or deck.ownerName) | lower }}">
+
+            <!-- Art banner -->
+            <div class="classic-deck-art"
+                 {% if deck.commanderArtUrl %}style="background-image:url('{{ deck.commanderArtUrl }}');"{% endif %}>
+                <div class="classic-deck-art-placeholder">
+                    <svg viewBox="0 0 160 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                        <rect x="6" y="6" width="148" height="88" rx="3" fill="none" stroke="currentColor" stroke-width="7"/>
+                        <circle cx="120" cy="30" r="60" fill="currentColor"/>
+                        <polygon points="14,88 62,36 110,88" fill="currentColor"/>
+                        <polygon points="70,88 108,50 146,88" fill="currentColor"/>
+                    </svg>
+                </div>
+                <div class="classic-deck-badges">
+                    <span class="badge badge-primary" style="font-size:10px;">{{ deck.gameFormatCode }}</span>
+                    {% if not deck.active %}
+                    <span class="badge badge-muted" style="font-size:10px;">Inactive</span>
+                    {% endif %}
+                </div>
+                {% if deck.hasCommander2 %}
+                <button type="button" class="cmdr-partner-badge" title="{{ deck.commander2Name or 'Partner commander' }}"
+                        aria-label="Show partner commander: {{ deck.commander2Name or 'partner commander' }}">⚭</button>
+                <div class="cmdr-partner-overlay" {% if deck.commander2ArtUrl %}style="background-image:url('{{ deck.commander2ArtUrl }}');"{% endif %}></div>
+                {% endif %}
+            </div>
+
+            <!-- Body -->
+            <div class="classic-deck-body">
+                <div class="classic-deck-name" title="{{ deck.name }}">{{ deck.name }}</div>
+                <div class="classic-deck-owner">
+                    <span style="color:var(--text-muted);font-size:12px;">✦ {{ deck.ownerDisplayName or deck.ownerName }}</span>
+                    {% if deck.archidektId and deck.archidektId != 1 %}
+                    <span class="archidekt-btn" style="width:22px;height:22px;"
+                          title="View on Archidekt"
+                          onclick="event.preventDefault();event.stopPropagation();window.open('https://archidekt.com/decks/{{ deck.archidektId }}','_blank');">
+                        <img src="/static/archidekt-favicon.ico" alt="Archidekt" style="width:14px;height:14px;">
+                    </span>
+                    {% endif %}
+                </div>
+                {% if deck.description %}
+                <p class="classic-deck-desc">{{ deck.description }}</p>
+                {% else %}
+                <p class="classic-deck-desc" style="opacity:0.4;font-style:italic;">No description provided.</p>
+                {% endif %}
+            </div>
+
+        </a>
+        {% endfor %}
+    </div>
+
+    <div id="noResults" class="card" style="display:none;">
+        <div class="empty-state">
+            <div class="empty-state-icon">🔍</div>
+            <div class="empty-state-text">No decks match that player name</div>
+        </div>
+    </div>
+
+    <div id="viewMoreWrap" style="display:none; text-align:center; margin-top:24px;">
+        <button class="btn btn-secondary" id="viewMoreBtn" onclick="showMore()">View More</button>
+        <div id="deckCount" style="font-size:12px; color:var(--text-muted); margin-top:8px;"></div>
+    </div>
+    {% else %}
+    <div class="card">
+        <div class="empty-state">
+            <div class="empty-state-icon">🃏</div>
+            <div class="empty-state-text">No decks found — <a href="/decks/create">create one</a></div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+const PAGE_SIZE = 25;
+let visibleCount = PAGE_SIZE;
+let currentFilter = '';
+
+// Hide art placeholders for decks that have images
+document.querySelectorAll('.classic-deck-art').forEach(wrap => {
+    const bg = wrap.style.backgroundImage;
+    const match = bg && bg.match(/url\(['"]?([^'"]+)['"]?\)/);
+    if (!match) return;
+    const img = new Image();
+    img.onload = () => {
+        const ph = wrap.querySelector('.classic-deck-art-placeholder');
+        if (ph) ph.style.display = 'none';
+    };
+    img.src = match[1];
+});
+
+function applyView() {
+    const term = currentFilter;
+    const cards = Array.from(document.querySelectorAll('#deckGrid .classic-deck-card'));
+    const matched = cards.filter(c => !term || (c.dataset.owner || '').includes(term));
+    const unmatched = cards.filter(c => term && !(c.dataset.owner || '').includes(term));
+
+    unmatched.forEach(c => c.style.display = 'none');
+    const limit = term ? Infinity : visibleCount;
+    matched.forEach((c, i) => { c.style.display = i < limit ? '' : 'none'; });
+
+    document.getElementById('noResults').style.display = matched.length === 0 ? '' : 'none';
+
+    const n = matched.length;
+    document.getElementById('deckSubtitle').textContent =
+        `${n} deck${n !== 1 ? 's' : ''}${term ? ` matching "${term}"` : ''}`;
+
+    const wrap = document.getElementById('viewMoreWrap');
+    const remaining = matched.length - Math.min(visibleCount, matched.length);
+    if (!term && matched.length > visibleCount) {
+        wrap.style.display = '';
+        document.getElementById('viewMoreBtn').textContent = `View More (${remaining} remaining)`;
+        document.getElementById('deckCount').textContent = `Showing ${Math.min(visibleCount, matched.length)} of ${matched.length} decks`;
+    } else {
+        wrap.style.display = 'none';
+    }
+}
+
+function showMore() { visibleCount += PAGE_SIZE; applyView(); }
+function filterDecks(query) { currentFilter = query.trim().toLowerCase(); visibleCount = PAGE_SIZE; applyView(); }
+
+applyView();
+</script>
+
+{% endblock content %}

@@ -1,0 +1,3 @@
+{# The part of event_detail.html its polling swaps in (macros/event.html's page_script). #}
+{% import "macros/event.html" as ev with context %}
+{{ ev.body(event, 'Event · ' ~ store_name) }}

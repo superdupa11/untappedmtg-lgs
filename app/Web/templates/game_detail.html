@@ -1,0 +1,1398 @@
+{% extends "layout.html" %}
+{% from "macros/components.html" import mana_pip, identity_ring, identity_bar, color_dots %}
+{% from "macros/event.html" import event_chip %}
+
+{% block styles %}
+<style>
+/* ── Battle sheet (3d) — page-local styles; shared panels/tiles live in elderspell.css ── */
+.gd-page { position: relative; }
+
+.mana-pip {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 14px; height: 14px; flex-shrink: 0;
+}
+.mana-pip-icon { width: 100%; height: 100%; display: block; filter: drop-shadow(0 1px 1px rgba(0,0,0,0.6)); }
+.mana-pip.C {
+    border-radius: 50%; border: 1px solid;
+    font-weight: 800; font-size: 13px;
+    background: var(--pip-C-bg); border-color: var(--pip-C-border); color: var(--pip-C-text);
+}
+
+.cinzel { font-weight: 800; letter-spacing: var(--track-head); text-transform: uppercase; }
+.mono   { font-variant-numeric: tabular-nums; }
+.gd-mini-label {
+    font-size: 10px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: var(--track-label);
+    color: var(--text-muted);
+}
+.gd-mini-label.gold { color: var(--gold); }
+
+/* Each player's identity ring, set per [data-turnorder] element from GD_SEAT_RINGS */
+.gd-standing-swatch, .gd-cell-swatch {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--seat-ring, var(--border)); box-shadow: 0 0 0 1.5px #000;
+    display: inline-block; flex-shrink: 0; vertical-align: middle;
+}
+
+/* Banner strip */
+.gd-banner {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+    padding: 9px 16px;
+    background: var(--gold-band);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    margin-bottom: 20px;
+    font-size: 10px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase;
+}
+.gd-banner-tag { color: var(--on-gold); background: var(--gold-fill); padding: 3px 10px; border-radius: 12px; font-weight: 800; }
+.gd-banner-meta { margin-left: auto; color: var(--text-2); }
+
+/* Title + standings chips */
+.gd-titleline {
+    display: flex; justify-content: space-between; align-items: flex-end;
+    gap: 20px; flex-wrap: wrap;
+    margin-bottom: 20px;
+}
+.gd-title { font-size: 26px; font-weight: 800; letter-spacing: var(--track-head); text-transform: uppercase; color: var(--gold); line-height: 1.1; }
+.gd-subtitle { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+.gd-standings { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.gd-standing-chip {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 5px 12px 5px 5px;
+    background: var(--field);
+    border: 1.5px solid var(--outline);
+    border-radius: var(--radius-btn);
+}
+.gd-standing-chip.win { background: var(--gold-glow); border-color: var(--gold-edge); }
+.gd-standing-ring { width: 22px; height: 22px; --ring-w: 2.5px; box-shadow: none; }
+.gd-standing-ring .id-ring__inner { display: grid; place-items: center; background: var(--art-inner); color: var(--text); font-size: 9px; font-weight: 900; }
+.gd-standing-name { color: var(--text); font-size: 12px; font-weight: 700; }
+.gd-standing-stat { font-size: 10px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.gd-standing-chip.win .gd-standing-stat { color: var(--gold); }
+.gd-standing-stat.ko { color: var(--danger); }
+
+/* Winner row: ringed art · winner panel · 2x2 tiles */
+.gd-winner-row { display: grid; grid-template-columns: 400px minmax(0, 1fr) 300px; gap: 20px; align-items: stretch; margin-bottom: 20px; }
+.gd-winner-art { min-height: 210px; }
+.gd-winner-art .id-ring__inner { position: relative; height: 100%; min-height: 204px; border-radius: 9px;
+    background: repeating-linear-gradient(135deg, var(--stripe-a), var(--stripe-a) 7px, var(--stripe-b) 7px, var(--stripe-b) 14px); }
+.gd-winner-art-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+.gd-winner-art-fade { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 50%, #000 100%); }
+.gd-winner-art-label {
+    position: absolute; left: 12px; bottom: 12px; z-index: 3;
+    font-size: 12px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase;
+    color: var(--on-gold); background: var(--gold-fill); padding: 4px 12px; border-radius: 12px; box-shadow: var(--elev-sm);
+}
+.gd-winner-art-credit {
+    position: absolute; right: 12px; bottom: 14px; z-index: 3;
+    font-size: 9px; color: rgba(255,255,255,0.85);
+    text-shadow: 0 1px 3px rgba(0,0,0,0.9);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    max-width: calc(100% - 130px);
+}
+.gd-winner-panel { padding: 20px 22px; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; }
+.gd-winner-chips { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+.gd-chip { font-size: 10px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; color: var(--text-2); border: 1px solid var(--outline); padding: 3px 9px; border-radius: 12px; }
+.gd-chip.win { color: var(--on-gold); background: var(--gold-fill); border-color: var(--gold-edge); font-weight: 800; letter-spacing: 1px; }
+.gd-winner-name { font-size: 32px; font-weight: 800; letter-spacing: var(--track-head); text-transform: uppercase; color: var(--text); line-height: 1; overflow-wrap: anywhere; }
+.gd-winner-name a { color: inherit; text-decoration: none; }
+.gd-winner-name a:hover { color: var(--gold); }
+.gd-winner-deck { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; font-size: 13px; color: var(--text-2); }
+.gd-winner-deck a { color: var(--gold); font-weight: 700; text-decoration: none; }
+.gd-winner-stats { display: flex; gap: 22px; flex-wrap: wrap; }
+.gd-mini-value { font-size: 30px; font-weight: 800; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums; }
+.gd-mini-value.gold { color: var(--gold); }
+.gd-mini-value.good { color: var(--success); }
+.gd-mini .gd-mini-label { margin-top: 4px; }
+.gd-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.gd-tile { padding: 14px; display: flex; flex-direction: column; justify-content: center; }
+.gd-tile-value { font-size: 28px; font-weight: 800; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums; }
+.gd-tile-label { margin-top: 6px; }
+
+/* Player statline */
+.gd-statline-card { margin-bottom: 20px; }
+.gd-statline-table { table-layout: fixed; min-width: 760px; }
+.gd-statline-table th, .gd-statline-table td { padding: 10px 12px; }
+.gd-statline-table th { color: var(--text-muted); font-size: 9.5px; letter-spacing: var(--track-label); background: none; }
+.gd-statline-table th.num, .gd-statline-table td.num { text-align: right; }
+.gd-statline-table tbody tr { border-bottom: 1px solid var(--hairline); }
+.gd-statline-table tbody td { border-bottom-color: var(--hairline); }
+.gd-player-cell { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.gd-player-cell a { color: var(--text); font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+tr.winner-row .gd-player-cell a { color: var(--gold); font-weight: 800; }
+.gd-deck-cell { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.gd-ring-bar { width: 4px; height: 20px; border-radius: 2px; flex-shrink: 0; background: var(--seat-bar, var(--border)); }
+[data-theme="light"] .gd-ring-bar, [data-theme="light"] .gd-event-bar { box-shadow: 0 0 0 1px rgba(0,0,0,0.35); }
+.gd-deck-name { color: var(--text-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.gd-deck-elim { font-size: 10px; color: var(--text-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gd-num { font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--text-subtle); }
+.gd-num.win  { color: var(--success); }
+.gd-num.lose { color: var(--danger); }
+.gd-num.gold { color: var(--gold); }
+.gd-num.soft { font-size: 13px; font-weight: 500; color: var(--text-2); }
+
+/* Main stack (statline + event ledger + charts) with Game Leaders sidebar */
+.gd-main-sidebar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 20px; margin-bottom: 22px;
+    align-items: start;
+}
+.gd-main-stack { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.gd-main-stack > .card { margin-bottom: 0 !important; }
+.gd-td-scroll { min-width: 0; }
+.gd-td-bars { height: 160px; }
+.gd-chart-body { padding: 14px 16px; }
+/* LGS: the Turn Duration chart keeps a minute scale outside its slider, so the axis stays
+   visible while the bars scroll */
+.gd-td-plot { display: flex; min-height: 0; }
+.gd-td-scroll { flex: 1; }
+.gd-td-bars { position: relative; }
+.gd-td-bars .turn-bar { position: relative; z-index: 1; }
+.gd-td-yaxis { flex-shrink: 0; width: 46px; display: flex; flex-direction: column; padding: 14px 0; }
+.gd-td-yaxis-plot { flex: 1; position: relative; }
+.gd-td-yaxis-spacer { height: 26px; }
+.gd-td-ytick {
+    position: absolute; right: 6px; transform: translateY(50%);
+    font-size: 10px; color: var(--text-muted); font-variant-numeric: tabular-nums;
+}
+.gd-td-ytitle {
+    position: absolute; left: 0; top: 50%; transform: translate(-30%, -50%) rotate(-90deg);
+    font-size: 10px; color: var(--text-muted);
+    white-space: nowrap;
+}
+.gd-td-gridline { position: absolute; left: 0; right: 0; height: 1px; background: var(--border-muted); pointer-events: none; }
+
+/* Combat damage + commander damage, side by side */
+.gd-damage-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
+    gap: 16px; margin-bottom: 22px;
+}
+.gd-damage-row .card { min-width: 0; }
+.gd-damage-row .gd-chart-body { flex: 1; display: flex; flex-direction: column; }
+
+/* Commander damage matrix */
+.gd-cmd-grid {
+    display: grid;
+    grid-template-columns: 70px repeat(var(--cmd-cols, 4), 1fr) 50px;
+    gap: 3px;
+    font-size: 11px; font-variant-numeric: tabular-nums;
+}
+.gd-cmd-h { text-align: center; font-size: 10px; color: var(--text-muted); padding: 4px 0; }
+.gd-cmd-h.tkn { color: var(--gold); font-size: 9px; font-weight: 700; }
+.gd-cmd-row-label {
+    font-size: 10px; color: var(--text);
+    display: flex; align-items: center; gap: 5px;
+    padding: 4px 0;
+}
+.gd-cmd-cell {
+    border-radius: 4px; padding: 7px 0; text-align: center;
+    font-weight: 700; color: var(--text);
+    border: 1px solid transparent;
+}
+.gd-cmd-cell.self { color: var(--text-subtle); font-weight: 400; }
+.gd-cmd-cell.lethal { border-color: var(--danger); color: var(--danger); font-weight: 800; }
+.gd-cmd-cell.zero { color: var(--text-subtle); font-weight: 400; }
+.gd-cmd-total {
+    text-align: center; padding: 7px 0;
+    background: var(--gold-glow);
+    border: 1px solid var(--border-muted);
+    border-radius: 4px;
+    color: var(--gold); font-weight: 800;
+}
+.gd-cmd-foot {
+    margin-top: 10px; font-size: 10px;
+    color: var(--text-subtle); line-height: 1.5;
+}
+
+/* Game leaders */
+.gd-leaders { padding: 6px 16px 12px; }
+.gd-leaders-cat {
+    padding: 12px 0 2px;
+    font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.2px;
+    color: var(--gold);
+}
+.gd-leaders-cat.first { padding-top: 6px; }
+.gd-leader-row {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    min-width: 0;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--hairline);
+}
+.gd-leader-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: var(--track-label); color: var(--text-muted); }
+.gd-leader-name {
+    display: flex; align-items: center; gap: 7px;
+    font-size: 13px; font-weight: 600; color: var(--text); margin-top: 2px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.gd-leader-value { font-size: 20px; font-weight: 800; color: var(--gold); font-variant-numeric: tabular-nums; flex-shrink: 0; white-space: nowrap; }
+
+/* Event ledger */
+.gd-events-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 24px;
+    padding: 8px 16px 12px;
+}
+.gd-event-row { display: flex; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--hairline); min-width: 0; }
+.gd-event-turn {
+    flex-shrink: 0; width: 30px;
+    font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+}
+.gd-event-bar { width: 4px; height: 28px; border-radius: 2px; flex-shrink: 0; background: var(--seat-bar, var(--border)); }
+.gd-event-text { font-size: 12.5px; color: var(--text); line-height: 1.3; font-weight: 600; }
+.gd-event-text.victory { color: var(--gold); }
+.gd-event-text.elimination { color: var(--danger); }
+.gd-event-type {
+    font-size: 10px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: var(--track-label); color: var(--text-subtle); margin-top: 2px;
+}
+
+/* Winner row tint */
+tr.winner-row td { background: rgba(255,215,0,0.08); }
+
+/* Column header tooltips */
+.gd-statline-card th[data-tip] { cursor: help; }
+
+/* Placeholder when extended data missing */
+.gd-data-stub {
+    padding: 22px 16px; text-align: center;
+    font-size: 11px;
+    color: var(--text-subtle); line-height: 1.7;
+}
+
+@media (max-width: 1280px) {
+    .gd-winner-row { grid-template-columns: 320px minmax(0, 1fr); }
+    .gd-tiles { grid-column: 1 / -1; grid-template-columns: repeat(4, 1fr); }
+}
+@media (max-width: 1100px) { .gd-main-sidebar { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 720px) {
+    .gd-winner-row { grid-template-columns: minmax(0, 1fr); }
+    .gd-tiles { grid-template-columns: 1fr 1fr; }
+    .gd-events-grid { grid-template-columns: 1fr; }
+    .gd-winner-name { font-size: 24px; }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+
+{# ─────────────────────────────────────────────────────────────
+   Game Detail — "The Battle Sheet"
+   Port of design 5 (blend of Battle Log + Box Score).
+
+   Required (currently shipped by the API):
+     game.gameId · createDate · gameFormatName · winType · gameTime
+     game.winningDeckId
+     game.players[] with: playerId, playerName, displayName, deckId, deckName,
+                          turnOrder, lifeTotal, poisonCounters
+
+   Optional — sections light up automatically when the API provides:
+     game.totalTurns          (int)
+     game.lifeByTurn          ({ playerId: [life per turn or null] })
+     game.turnLengths         ([minutes per turn])
+     game.commanderDamage     ({ receiverDeckId: { senderDeckId: dmg } })
+     game.combatDamage        (same shape, combat-only damage)
+     game.poisonDamage        (same shape, poison-only damage)
+                              all three built from gameDetails[].game.<field> [{targetDeckId, damage}]
+     game.events              ([ {turn, type, text, subtext, playerId} ]) — subtext is the elimination method line, if any
+     game.startingLife        (int) — used to reconcile true Life Gained
+     game.maxCommanderDamage  (int) — from the game's format; falls back to 21 (the standard EDH rule) when the format doesn't set one
+     game.damageByType        ({ labels: [...], series: [{damageTypeId, name, values}] }) — pod-wide damage dealt per turn, split by DamageTypes
+     p.commanderColors        (["W","U","B","R","G"])
+     p.damageDealt, p.damageTaken, p.biggestHit  — combined across commander+combat+poison
+     p.lifeDamageTaken        (int) — commander+combat only (excludes poison, which doesn't reduce life)
+     p.commanderDamage, p.combatDamage, p.poisonDamage  ([{targetDeckId, damage}]) — raw per-type pairs from GameDamageStats
+     p.eliminatedTurn, p.eliminationMethod, p.eliminationCardName
+     p.eliminatedByPlayerId, p.eliminatedByPlayerName, p.eliminatedByPlayerDisplayName, p.eliminatedByDeckName — derived from GameTurnDamage
+       (whoever dealt the most damage to this player on their elimination turn), not from GameDetails.EliminatedByID,
+       which is unused/unpopulated dead schema
+     winner.marginOfVictory   (int) — winner's final life total minus the runner-up's
+     winner.comebackMargin   (int) — winner's final life total minus their lowest point, if > 0
+     game.firstBlood          ({ turnNumber, deckId, deckName, playerName, playerDisplayName })
+     game.alphaStrike         ({ turnNumber, deckId, deckName, playerName, playerDisplayName, amount }) — biggest single-turn damage burst
+─────────────────────────────────────────────────────────────── #}
+
+<div class="page-container gd-page">
+    <a class="back-link" href="/games">← Back to Games</a>
+
+    {% if not game %}
+    <div class="card">
+        <div class="empty-state">
+            <div class="empty-state-icon">⚔️</div>
+            <div class="empty-state-text">Game #{{ game_id }} not found</div>
+        </div>
+    </div>
+    {% else %}
+
+    {# ── Pre-compute helpers ─────────────────────────── #}
+    {% set ordered_players = game.players | sort(attribute='turnOrder') %}
+    {% set winner_ns = namespace(p=none) %}
+    {% for p in game.players %}
+        {% if p.deckId == game.winningDeckId %}{% set winner_ns.p = p %}{% endif %}
+    {% endfor %}
+    {% set winner = winner_ns.p %}
+    {% set player_count = game.players | length %}
+    {% set total_dmg_dealt  = (game.players | selectattr('damageDealt') | sum(attribute='damageDealt',  start=0)) %}
+    {% set total_dmg_taken  = (game.players | selectattr('damageTaken') | sum(attribute='damageTaken',  start=0)) %}
+    {% set has_dmg = game.players | selectattr('damageDealt') | list | length %}
+    {% set turns = game.totalTurns | default(0) %}
+    {% set max_turn_len = (game.turnLengths | max) if game.turnLengths else 0 %}
+    {% set avg_turn_len = ((game.gameTime / turns) if (turns and game.gameTime) else 0) %}
+
+    {# ── Banner strip ────────────────────────────────── #}
+    <div class="gd-banner">
+        <span class="gd-banner-tag">Battle Sheet</span>
+        <span class="gd-banner-meta">{% if game.gameFormatName %}{{ game.gameFormatName }} · {% endif %}{{ player_count }}-player pod{% if game.createDate %} · {{ game.createDate }}{% endif %}</span>
+    </div>
+
+    {% if game_event %}<div style="margin:0 0 12px;">{{ event_chip('/events/' ~ game_event.tournamentId, game_event.name ~ (' · ' ~ game_event.where if game_event.where else '')) }}</div>{% endif %}
+
+    {# ── Title + standings ───────────────────────────── #}
+    <div class="gd-titleline">
+        <div>
+            <div class="gd-title">Game #{{ game.gameId }}</div>
+            <div class="gd-subtitle">Combat ledger · damage · timing · matchups</div>
+        </div>
+        <div class="gd-standings">
+            {% for p in ordered_players %}
+                {% set is_win = p.won %}
+                <span class="gd-standing-chip{% if is_win %} win{% endif %}">
+                    <span class="gd-standing-ring id-ring id-ring--round" style="--ring: {{ identity_ring(p.commanderColors | color_chars) }}"><span class="id-ring__inner">{{ loop.index }}</span></span>
+                    <span class="gd-standing-name">{{ p.displayName or p.playerName }}</span>
+                    {% if is_win %}<span class="gd-standing-stat">W{% if p.lifeTotal is not none %} · {{ p.lifeTotal }}{% endif %}</span>
+                    {%- elif p.eliminatedTurn %}<span class="gd-standing-stat ko">KO T{{ p.eliminatedTurn }}</span>
+                    {%- elif p.lifeTotal is not none %}<span class="gd-standing-stat">{{ p.lifeTotal }} life</span>
+                    {%- endif %}
+                </span>
+            {% endfor %}
+        </div>
+    </div>
+
+    {# ── Winner row: ringed art · winner panel · stat tiles ── #}
+    <div class="gd-winner-row">
+        {% if winner %}
+        {% set winner_colors = winner.commanderColors | color_chars %}
+        <div class="gd-winner-art id-ring" style="--ring: {{ identity_ring(winner_colors) }}">
+            <div class="id-ring__inner">
+                {% if winner.commanderArtUrl %}
+                <img class="gd-winner-art-img" src="{{ winner.commanderArtUrl }}" alt="" onerror="this.remove();">
+                {% endif %}
+                <div class="gd-winner-art-fade"></div>
+                <span class="gd-winner-art-label">Victor</span>
+                {% if winner.commanderArtist %}
+                <span class="gd-winner-art-credit">🎨 {{ winner.commanderArtist }}{% if winner.commanderSetCode %} · {{ winner.commanderSetCode | upper }}{% endif %}</span>
+                {% endif %}
+                {% if winner.hasCommander2 %}
+                <button type="button" class="cmdr-partner-badge" title="{{ winner.commander2Name or 'Partner commander' }}"
+                        aria-label="Show partner commander: {{ winner.commander2Name or 'partner commander' }}">⚭</button>
+                <div class="cmdr-partner-overlay" {% if winner.commander2ArtUrl %}style="background-image:url('{{ winner.commander2ArtUrl }}');"{% endif %}></div>
+                {% endif %}
+            </div>
+        </div>
+        <div class="card gd-winner-panel">
+            <div>
+                <div class="gd-winner-chips">
+                    <span class="gd-chip win">W</span>
+                    {% if turns %}<span class="gd-chip">Turn {{ turns }}</span>{% endif %}
+                    {% if game.winType %}<span class="gd-chip">{{ game.winType }}</span>{% endif %}
+                </div>
+                <div class="gd-winner-name">
+                    <a href="/players/{{ winner.playerId }}">{{ winner.displayName or winner.playerName }}</a>
+                </div>
+                <div class="gd-winner-deck">
+                    piloting <a href="/decks/{{ winner.deckId }}">{{ winner.deckName }}</a>
+                    {{ color_dots(winner_colors) }}
+                </div>
+            </div>
+            <div class="gd-winner-stats">
+                {% if winner.marginOfVictory is not none %}
+                <div class="gd-mini">
+                    <div class="gd-mini-value gold">{{ '+' if winner.marginOfVictory > 0 else '' }}{{ winner.marginOfVictory }}</div>
+                    <div class="gd-mini-label">Margin</div>
+                </div>
+                {% endif %}
+                {% if winner.lifeTotal is not none %}
+                <div class="gd-mini">
+                    <div class="gd-mini-value good">{{ winner.lifeTotal }}</div>
+                    <div class="gd-mini-label">Final life</div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="gd-tiles"{% if not winner %} style="grid-column:1 / -1;grid-template-columns:repeat(4,1fr);"{% endif %}>
+            {% if turns %}
+            <div class="card gd-tile">
+                <div class="gd-tile-value">{{ turns }}</div>
+                <div class="gd-mini-label gd-tile-label">Turns</div>
+            </div>
+            {% endif %}
+            {% if game.gameTime %}
+            <div class="card gd-tile">
+                <div class="gd-tile-value">{{ game.gameTime }}m</div>
+                <div class="gd-mini-label gd-tile-label">Duration</div>
+            </div>
+            {% elif max_turn_len %}
+            <div class="card gd-tile">
+                <div class="gd-tile-value">{{ max_turn_len }}m</div>
+                <div class="gd-mini-label gd-tile-label">Longest</div>
+            </div>
+            {% endif %}
+            {% if avg_turn_len %}
+            <div class="card gd-tile">
+                <div class="gd-tile-value">{{ "%.1f"|format(avg_turn_len) }}m</div>
+                <div class="gd-mini-label gd-tile-label">Avg / Turn</div>
+            </div>
+            {% endif %}
+            {% if total_dmg_dealt %}
+            <div class="card gd-tile">
+                <div class="gd-tile-value">{{ total_dmg_dealt }}</div>
+                <div class="gd-mini-label gd-tile-label">Total Dmg</div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if game.lifeByTurn or game.damageByType %}
+    {# Self-hosted (was the jsdelivr CDN) — when that request is blocked (ad blocker, firewall,
+       CDN hiccup) Chart is never defined and every `new Chart(...)` below throws silently,
+       leaving every chart on this page as a blank canvas. #}
+    <script src="/static/chart.umd.min.js?version=4.5.1"></script>
+    {% endif %}
+    <script>
+        /* One solid chart color per player: the first color of their deck's identity that no
+           earlier seat has taken, else a free seat color — so two decks sharing a lead color stay
+           distinguishable. Keyed by deckId. */
+        function gdPlayerColors(players) {
+            const sorted = [...players].sort((a, b) => (a.turnOrder ?? 9999) - (b.turnOrder ?? 9999));
+            const used = new Set(), out = {};
+            sorted.forEach(p => {
+                const mine = colorChars(p.commanderColors);
+                const c = mine.find(x => !used.has(x)) || ["U", "R", "G", "B", "W", "C"].find(x => !used.has(x)) || mine[0] || "C";
+                used.add(c);
+                out[String(p.deckId)] = SEAT_COLORS[c];
+            });
+            return out;
+        }
+        /* Chart.js draws on a canvas, where var() doesn't resolve — read the theme tokens. */
+        function gdChartTheme() {
+            const css = getComputedStyle(document.documentElement);
+            const v = name => css.getPropertyValue(name).trim();
+            const font = { family: "'Inter', sans-serif", size: 11 };
+            return {
+                gridColor: v('--border-muted'),
+                tickColor: v('--text-muted'),
+                surface: v('--surface'),
+                legendLabels: { color: v('--text-muted'), font, boxWidth: 14, padding: 16 },
+                tooltipBase: {
+                    backgroundColor: v('--surface'),
+                    titleColor: v('--gold'),
+                    bodyColor: v('--text'),
+                    footerColor: v('--gold'),
+                    borderColor: v('--border'),
+                    borderWidth: 1,
+                    titleFont: font,
+                    bodyFont: font,
+                },
+            };
+        }
+        // Shared look for every Chart.js chart on this page (Life Trajectory, Damage Tempo, …).
+        const GD_CHART_THEME = gdChartTheme();
+
+        // Light/dark toggle (layout.html setTheme): re-read the tokens and repaint every chart.
+        document.addEventListener('themechange', () => {
+            if (typeof Chart === 'undefined') return;
+            const t = gdChartTheme();
+            Object.values(Chart.instances).forEach(ch => {
+                const o = ch.options;
+                if (o.plugins && o.plugins.legend && o.plugins.legend.labels) o.plugins.legend.labels.color = t.tickColor;
+                if (o.plugins && o.plugins.tooltip) {
+                    const tt = o.plugins.tooltip, b = t.tooltipBase;
+                    tt.backgroundColor = b.backgroundColor; tt.titleColor = b.titleColor; tt.bodyColor = b.bodyColor;
+                    tt.footerColor = b.footerColor; tt.borderColor = b.borderColor;
+                }
+                Object.values(o.scales || {}).forEach(sc => {
+                    if (sc.grid && sc.grid.display !== false) sc.grid.color = t.gridColor;
+                    if (sc.ticks && typeof sc.ticks.color !== 'function') sc.ticks.color = t.tickColor;
+                    if (sc.title) sc.title.color = t.tickColor;
+                });
+                ch.data.datasets.forEach(ds => { if (ds._gapBorder) ds.borderColor = t.surface; });
+                ch.update('none');
+            });
+        });
+    </script>
+
+    {# ── Main stack: statline + life trajectory + damage by turn + turn duration, with Game Leaders sidebar ── #}
+    <div class="gd-main-sidebar">
+    <div class="gd-main-stack">
+
+    {# ── Main player statline table ──────────────────── #}
+    <div class="card gd-statline-card">
+        <div class="card-header">
+            <span class="card-title">Player Statline</span>
+            <span class="card-meta">damage · timing · outcome</span>
+        </div>
+        <div class="table-wrapper">
+            <table class="data-table gd-statline-table">
+                <colgroup><col style="width:22%;"><col style="width:30%;"><col span="6" style="width:58px;"></colgroup>
+                <thead>
+                    <tr>
+                        <th data-tip="Turn order within the pod">Player</th>
+                        <th>Deck</th>
+                        <th class="num" data-tip="Final life total minus starting life, plus life-affecting damage taken (commander + combat). Excludes non-combat life loss (paid costs, edicts), which isn't tracked and will understate this number. Falls back to per-turn life deltas when no damage stats are recorded.">Gain</th>
+                        <th class="num" data-tip="Total damage dealt across all opponents — commander + combat + poison">Dealt</th>
+                        <th class="num" data-tip="Total damage taken from all opponents — commander + combat + poison">Taken</th>
+                        <th class="num" data-tip="Dmg Dealt minus Dmg Received (net damage impact)">Diff</th>
+                        <th class="num" data-tip="Average duration per your turn">Avg</th>
+                        <th class="num" data-tip="Turn on which this player was eliminated">KO</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in ordered_players %}
+                        {% set is_win = p.won %}
+                        {% set dealt = p.damageDealt | default(0) %}
+                        {% set taken = p.damageTaken | default(0) %}
+                        {% set diff = dealt - taken %}
+                        {# Life Gained: reconciled from final life total + life-affecting damage taken
+                           (commander + combat; poison is excluded since it doesn't reduce life total).
+                           Falls back to summing per-turn life-total upticks for games with no GameDamageStats. #}
+                        {% if has_dmg and game.startingLife and p.lifeTotal is not none %}
+                            {% set gain = [0, (p.lifeTotal - game.startingLife) + (p.lifeDamageTaken | default(0))] | max %}
+                        {% elif game.lifeByTurn and game.turnActiveDeckIds %}
+                            {% set gain_ns = namespace(total=0) %}
+                            {% set lbt_p = game.lifeByTurn.get(p.deckId, []) %}
+                            {% for i in range(1, game.turnActiveDeckIds | length) %}
+                                {% if lbt_p | length > i and lbt_p[i] is not none and lbt_p[i-1] is not none and lbt_p[i] > lbt_p[i-1] %}
+                                    {% set gain_ns.total = gain_ns.total + (lbt_p[i] - lbt_p[i-1]) %}
+                                {% endif %}
+                            {% endfor %}
+                            {% set gain = gain_ns.total %}
+                        {% else %}
+                            {% set gain = none %}
+                        {% endif %}
+                        <tr class="{% if is_win %}winner-row{% endif %}" data-turnorder="{{ loop.index }}">
+                            <td>
+                                <div class="gd-player-cell">
+                                    <span class="bc-seat" style="--ring: {{ identity_ring(p.commanderColors | color_chars) }}">{{ loop.index }}</span>
+                                    <a href="/players/{{ p.playerId }}">{{ p.displayName or p.playerName }}</a>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="gd-deck-cell">
+                                    <span class="gd-ring-bar"></span>
+                                    <div style="min-width:0;">
+                                        <a class="gd-deck-name" href="/decks/{{ p.deckId }}" title="{{ p.deckName }}">{{ p.deckName }}</a>
+                                        {% if p.eliminationMethod or p.eliminatedByPlayerName %}
+                                        <div class="gd-deck-elim">{{ p.eliminationMethod or 'Eliminated' }}{% if p.eliminationCardName %} · {{ p.eliminationCardName }}{% endif %}{% if p.eliminatedByPlayerName %} · by {{ p.eliminatedByPlayerDisplayName or p.eliminatedByPlayerName }}{% endif %}</div>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="num gd-num {% if gain and gain > 0 %}win{% endif %}">{{ ('+' + gain | string) if (gain and gain > 0) else '—' }}</td>
+                            <td class="num gd-num {% if has_dmg and dealt > 0 %}gold{% endif %}">{{ dealt if has_dmg else '—' }}</td>
+                            <td class="num gd-num {% if has_dmg and taken > 0 %}lose{% endif %}">{{ taken if has_dmg else '—' }}</td>
+                            <td class="num gd-num {% if has_dmg and diff > 0 %}win{% elif has_dmg and diff < 0 %}lose{% endif %}">
+                                {% if has_dmg %}{{ '+' if diff > 0 else '' }}{{ diff }}{% else %}—{% endif %}
+                            </td>
+                            <td class="num gd-num soft">{% if p.avgTurnTime is defined and p.avgTurnTime %}{{ p.avgTurnTime }}m{% else %}—{% endif %}</td>
+                            <td class="num gd-num {% if p.eliminatedTurn %}lose{% endif %}">{{ ('T' ~ p.eliminatedTurn) if p.eliminatedTurn else '—' }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div style="font-size:10px;color:var(--text-subtle);padding:8px 16px 12px;">
+            Gain = life total reconciled against true damage taken · Dealt / Taken = commander + combat + poison · Diff = net · KO = turn eliminated
+        </div>
+    </div>
+
+    {# ── Event ledger (gated on game.events) ─────────── #}
+    {% if game.events %}
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">Event Ledger</span>
+            <span class="card-meta">{{ game.events | length }} entries · chronological</span>
+        </div>
+        <div class="gd-events-grid">
+            {% for e in game.events %}
+                {% set event_player_ns = namespace(pos=0) %}
+                {% for op in ordered_players %}{% if op.playerId == e.playerId %}{% set event_player_ns.pos = loop.index %}{% endif %}{% endfor %}
+                <div class="gd-event-row">
+                    <div class="gd-event-turn">T{{ "%02d"|format(e.turn) }}</div>
+                    <div class="gd-event-bar" data-turnorder="{{ event_player_ns.pos }}"></div>
+                    <div style="flex:1;min-width:0;">
+                        <div class="gd-event-text {{ e.type if e.type in ['victory', 'elimination'] else '' }}">{{ e.text }}</div>
+                        <div class="gd-event-type">{{ e.subtext if e.subtext else (e.type | replace('-', ' ')) }}</div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    {# ── Life trajectory chart (gated on game.lifeByTurn) ── #}
+    {% if game.lifeByTurn %}
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">Life Trajectory</span>
+            <span class="card-meta">{{ game.turnLabels | length }} turns · per-turn life totals</span>
+        </div>
+        <div class="chart-scroll gd-chart-body">
+            <div class="chart-scroll-inner" style="--chart-min-w:{{ (game.turnLabels | length) * 44 + 60 }}px;position:relative;height:220px;">
+                <canvas id="lifeTrajChart"></canvas>
+            </div>
+        </div>
+    </div>
+    <script>
+    (function() {
+        const lifeByTurn = {{ game.lifeByTurn | tojson }};
+        const turnLabels = {{ game.turnLabels | tojson }};
+        const turnActiveDeckIds = {{ game.turnActiveDeckIds | tojson }};
+        const players = {{ game.players | tojson }};
+        const winningDeckId = {{ game.winningDeckId | tojson }};
+
+        const deckPosColor = gdPlayerColors(players);
+
+        const playerMap = {};
+        const deckMap = {};
+        players.forEach(p => {
+            playerMap[String(p.playerId)] = p;
+            deckMap[String(p.deckId)] = p;
+        });
+
+        const deckColors = {};
+        players.forEach(p => { deckColors[p.deckId] = deckPosColor[p.deckId]; });
+
+        const datasets = Object.entries(lifeByTurn)
+            .sort(([pidA], [pidB]) => {
+                const a = playerMap[pidA] || deckMap[pidA] || {};
+                const b = playerMap[pidB] || deckMap[pidB] || {};
+                return (a.turnOrder || 0) - (b.turnOrder || 0);
+            })
+            .map(([pid, lifes]) => {
+                const p = playerMap[pid] || deckMap[pid] || {};
+                const color = deckPosColor[p.deckId] || SEAT_COLORS.C;
+                const elimIdx = (p.eliminatedTurn != null) ? p.eliminatedTurn : null;
+
+                const data = lifes.map((val, idx) =>
+                    (elimIdx !== null && idx > elimIdx) ? null : val
+                );
+                const pRadius = data.map((_, idx) =>
+                    (elimIdx !== null && idx === elimIdx) ? 7 : 3
+                );
+
+                return {
+                    label: p.deckName || p.displayName || p.playerName || `Player ${pid}`,
+                    data,
+                    borderColor: color,
+                    backgroundColor: color + '12',
+                    borderWidth: 2,
+                    tension: 0.3,
+                    pointRadius: pRadius,
+                    pointHoverRadius: pRadius.map(r => r + 2),
+                    pointStyle: data.map((_, idx) =>
+                        (elimIdx !== null && idx === elimIdx) ? 'line' : 'circle'
+                    ),
+                    pointRotation: data.map((_, idx) =>
+                        (elimIdx !== null && idx === elimIdx) ? 90 : 0
+                    ),
+                    pointBackgroundColor: data.map(() => color),
+                    pointBorderColor: data.map(() => color),
+                    pointBorderWidth: data.map((_, idx) =>
+                        (elimIdx !== null && idx === elimIdx) ? 2.5 : 1
+                    ),
+                    spanGaps: true,
+                    _elimIdx: elimIdx,
+                };
+            });
+
+        const { gridColor, tickColor } = GD_CHART_THEME;
+
+        new Chart(document.getElementById('lifeTrajChart'), {
+            type: 'line',
+            data: { labels: turnLabels, datasets },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: { align: 'start', labels: GD_CHART_THEME.legendLabels },
+                    tooltip: {
+                        ...GD_CHART_THEME.tooltipBase,
+                        filter: item => item.raw !== null,
+                        callbacks: {
+                            label: function(context) {
+                                const ds = context.dataset;
+                                const idx = context.dataIndex;
+                                const suffix = (ds._elimIdx !== null && idx === ds._elimIdx) ? ' — eliminated' : '';
+                                return `${ds.label}: ${context.raw}${suffix}`;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        ticks: {
+                            color: (ctx) => deckColors[turnActiveDeckIds[ctx.index]] || tickColor,
+                            font: { family: "'Inter', sans-serif", size: 9 },
+                            maxRotation: 45,
+                        },
+                        grid: { color: gridColor },
+                    },
+                    y: {
+                        ticks: { color: tickColor, font: { family: "'Inter', sans-serif", size: 10 } },
+                        grid: { color: gridColor },
+                        title: { display: true, text: 'Life Total', color: tickColor, font: { family: "'Inter', sans-serif", size: 10 } },
+                    }
+                }
+            }
+        });
+    })();
+    </script>
+    {% endif %}
+
+    {# ── Damage by Type (pod-wide, stacked by type, gated on game.damageByType) ── #}
+    {% if game.damageByType %}
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">Damage Tempo</span>
+            <span class="card-meta">{{ game.turnLabels | length }} turns · pod-wide damage dealt per turn, by type</span>
+        </div>
+        <div class="chart-scroll gd-chart-body">
+            <div class="chart-scroll-inner" style="--chart-min-w:{{ (game.turnLabels | length) * 36 + 60 }}px;position:relative;height:220px;">
+                <canvas id="damageByTypeChart"></canvas>
+            </div>
+        </div>
+    </div>
+    <script>
+    (function() {
+        const damageByType = {{ game.damageByType | tojson }};
+        const turnLabels = {{ game.turnLabels | tojson }};
+        const TYPE_COLORS = { 'Combat': '#d95926', 'Commander': '#9085e9', 'Poison': '#199e70' };
+        const FALLBACK_COLORS = ['#c98500', '#d55181', '#e66767'];
+        let fallbackIdx = 0;
+        const surfaceGap = GD_CHART_THEME.surface;
+
+        const datasets = damageByType.series.map(s => {
+            const color = TYPE_COLORS[s.name] || FALLBACK_COLORS[fallbackIdx++ % FALLBACK_COLORS.length];
+            return {
+                label: s.name,
+                data: s.values,
+                backgroundColor: color,
+                borderColor: surfaceGap,
+                _gapBorder: true,
+                borderWidth: 2,
+                borderRadius: 3,
+                stack: 'damage',
+            };
+        });
+
+        const { gridColor, tickColor } = GD_CHART_THEME;
+
+        new Chart(document.getElementById('damageByTypeChart'), {
+            type: 'bar',
+            data: { labels: turnLabels, datasets },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: { labels: GD_CHART_THEME.legendLabels },
+                    tooltip: {
+                        ...GD_CHART_THEME.tooltipBase,
+                        filter: item => item.raw > 0,
+                        callbacks: {
+                            footer: items => {
+                                const total = items.reduce((sum, item) => sum + (item.raw || 0), 0);
+                                return `Total: ${total}`;
+                            }
+                        },
+                        footerFont: { family: "'Inter', sans-serif", size: 10 },
+                    }
+                },
+                scales: {
+                    x: {
+                        stacked: true,
+                        ticks: { color: tickColor, font: { family: "'Inter', sans-serif", size: 9 }, maxRotation: 45 },
+                        grid: { display: false },
+                    },
+                    y: {
+                        stacked: true,
+                        ticks: { color: tickColor, font: { family: "'Inter', sans-serif", size: 10 } },
+                        grid: { color: gridColor },
+                        title: { display: true, text: 'Damage Dealt', color: tickColor, font: { family: "'Inter', sans-serif", size: 10 } },
+                    }
+                }
+            }
+        });
+    })();
+    </script>
+    {% endif %}
+
+    {# ── Duration by Turn (full-width, per-player color) ───────── #}
+    {% if game.turnLengths %}
+    {% set elim_turns = (game.events | selectattr('type', 'in', ['elimination','victory']) | map(attribute='turn') | list) if game.events else [] %}
+    <div class="card gd-turnduration-card">
+        <div class="card-header">
+            <span class="card-title">Turn Duration</span>
+            <span class="card-meta">avg {{ "%.1f"|format(avg_turn_len) }}m · per-turn length by player</span>
+        </div>
+        <div id="turnDurationLegend" style="display:flex;gap:16px;flex-wrap:wrap;justify-content:center;padding:12px 16px 0;"></div>
+        <div class="gd-td-plot">
+        <div class="gd-td-yaxis">
+            <div class="gd-td-yaxis-plot" id="turnDurationYAxis"><span class="gd-td-ytitle">Minutes</span></div>
+            <div class="gd-td-yaxis-spacer"></div>
+        </div>
+        <div class="chart-scroll gd-td-scroll gd-chart-body">
+        <div class="chart-scroll-inner" style="--chart-min-w:{{ (game.turnLengths | length) * 30 + 8 }}px;">
+        <div class="gd-td-bars" style="display:flex;align-items:flex-end;gap:1px;padding:0 4px;border-bottom:1px solid var(--border-muted);">
+            {% for m in game.turnLengths %}
+                {% set h_pct = ((m / max_turn_len) * 100) if max_turn_len else 0 %}
+                {% set is_elim = (loop.index in elim_turns) %}
+                {% set deck_id = game.turnActiveDeckIds[loop.index0] if game.turnActiveDeckIds else '' %}
+                <div class="turn-bar"
+                     data-deck="{{ deck_id }}"
+                     data-elim="{{ 'true' if is_elim else 'false' }}"
+                     data-turn="{{ loop.index }}"
+                     data-duration="{{ m }}"
+                     style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;cursor:crosshair;">
+                    <div style="height:{{ h_pct }}%;border-radius:3px 3px 0 0;min-height:2px;"></div>
+                </div>
+            {% endfor %}
+        </div>
+        <div id="turnDurationXAxis" style="display:flex;gap:1px;padding:0 4px;margin-top:4px;height:22px;"></div>
+        </div>
+        </div>
+        </div>
+    </div>
+    <script>
+    (function() {
+        const _tdPlayers = {{ game.players | tojson }};
+        const deckColor = gdPlayerColors(_tdPlayers);
+        const deckAbbr = {};
+        _tdPlayers.forEach(p => {
+            deckAbbr[String(p.deckId)] = (p.deckName || p.displayName || p.playerName || '').replace(/^the\s+/i, '').replace(/[^A-Za-z0-9\s]/g, '').slice(0, 4).trim().toUpperCase();
+        });
+
+        document.querySelectorAll('.turn-bar').forEach(bar => {
+            const elim  = bar.dataset.elim === 'true';
+            const color = elim ? 'var(--danger)' : (deckColor[bar.dataset.deck] || 'var(--gold)');
+            const inner = bar.querySelector('div');
+            if (inner) inner.style.background = color;
+            bar.dataset.abbr = deckAbbr[bar.dataset.deck] || '—';
+        });
+
+        // Y axis: round the scale up to a "nice" step so ticks land on whole values,
+        // then rescale every bar against that max so bars line up with the gridlines.
+        const durations = [...document.querySelectorAll('.turn-bar')].map(b => parseFloat(b.dataset.duration) || 0);
+        const maxDur = Math.max(0, ...durations);
+        if (maxDur > 0) {
+            const step = [0.5, 1, 2, 5, 10, 15, 20, 30, 60].find(s => maxDur / s <= 5) || Math.ceil(maxDur / 5);
+            const niceMax = Math.ceil(maxDur / step) * step;
+            document.querySelectorAll('.turn-bar').forEach(bar => {
+                const inner = bar.querySelector('div');
+                if (inner) inner.style.height = ((parseFloat(bar.dataset.duration) || 0) / niceMax * 100) + '%';
+            });
+            const yAxis = document.getElementById('turnDurationYAxis');
+            const barsEl = document.querySelector('.gd-td-bars');
+            for (let v = 0; v <= niceMax + 1e-9; v += step) {
+                const pct = (v / niceMax) * 100;
+                if (yAxis) {
+                    const t = document.createElement('span');
+                    t.className = 'gd-td-ytick';
+                    t.style.bottom = pct + '%';
+                    t.textContent = step < 1 ? v.toFixed(1) : String(Math.round(v));
+                    yAxis.appendChild(t);
+                }
+                if (barsEl && v > 0) {
+                    const g = document.createElement('div');
+                    g.className = 'gd-td-gridline';
+                    g.style.bottom = pct + '%';
+                    barsEl.appendChild(g);
+                }
+            }
+        }
+
+        const xAxis = document.getElementById('turnDurationXAxis');
+        if (xAxis) {
+            document.querySelectorAll('.turn-bar').forEach(bar => {
+                const lbl = document.createElement('div');
+                lbl.style.cssText = 'flex:1;min-width:0;text-align:center;overflow:hidden;line-height:1.3;';
+                lbl.innerHTML = `<div style="font-family:'Inter', sans-serif;font-size:8px;font-weight:700;color:var(--gold);">T${bar.dataset.turn}</div><div style="font-family:'Inter', sans-serif;font-size:7px;color:var(--text-muted);">${bar.dataset.abbr || ''}</div>`;
+                xAxis.appendChild(lbl);
+            });
+        }
+
+        const tip = document.createElement('div');
+        tip.style.cssText = 'position:fixed;display:none;pointer-events:none;z-index:200;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:8px;box-shadow:var(--elev-sm);padding:5px 10px;font-family:"Inter",sans-serif;font-size:11px;white-space:nowrap;';
+        document.body.appendChild(tip);
+
+        document.querySelectorAll('.turn-bar').forEach(bar => {
+            bar.addEventListener('mouseenter', () => {
+                const abbr = bar.dataset.abbr || '—';
+                const dur  = bar.dataset.duration;
+                tip.innerHTML = `<span style="color:var(--gold);font-weight:700;">T${bar.dataset.turn}</span><span style="color:var(--text-muted);margin:0 5px;">·</span><span>${abbr}</span><span style="color:var(--text-muted);margin:0 5px;">·</span><span style="color:var(--gold);">${dur}m</span>`;
+                tip.style.display = 'block';
+            });
+            bar.addEventListener('mousemove', e => {
+                tip.style.left = (e.clientX + 14) + 'px';
+                tip.style.top  = (e.clientY - 36) + 'px';
+            });
+            bar.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+        });
+
+        const legend = document.getElementById('turnDurationLegend');
+        if (legend) {
+            // Deck/player names are free-text and untrusted — build real nodes with textContent
+            // (not innerHTML/template-string interpolation) so a malicious name can't inject markup.
+            [..._tdPlayers].sort((a, b) => a.turnOrder - b.turnOrder).forEach(p => {
+                const c     = deckColor[String(p.deckId)];
+                const name  = p.deckName || p.displayName || p.playerName || '';
+                const s     = document.createElement('span');
+                s.style.cssText = 'display:flex;align-items:center;gap:5px;';
+                const swatch = document.createElement('span');
+                swatch.style.cssText = `width:10px;height:10px;background:${c};border-radius:50%;box-shadow:0 0 0 1.5px #000;flex-shrink:0;display:inline-block;`;
+                const label = document.createElement('span');
+                label.style.cssText = "font-family:'Inter', sans-serif;font-size:11px;color:var(--text-muted);";
+                label.textContent = name;
+                s.appendChild(swatch);
+                s.appendChild(label);
+                legend.appendChild(s);
+            });
+        }
+    })();
+    </script>
+    {% endif %}
+
+    </div>
+
+    {# ── Game Leaders sidebar — derived from per-player stats when present #}
+    {% if has_dmg %}
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">Game Leaders</span>
+            <span class="card-meta">superlatives</span>
+        </div>
+        {% set most_dealt  = game.players | sort(attribute='damageDealt', reverse=true) | first %}
+        {% set most_taken  = game.players | sort(attribute='damageTaken', reverse=true) | first %}
+        {% set biggest_hit = game.players | sort(attribute='biggestHit',  reverse=true) | first %}
+        {% set first_out_list = game.players | selectattr('eliminatedTurn') | sort(attribute='eliminatedTurn') | list %}
+        {% set first_out = first_out_list[0] if first_out_list else none %}
+        {% set players_with_avg = game.players | selectattr('avgTurnTime') | list %}
+        {% set shortest_avg = players_with_avg | sort(attribute='avgTurnTime') | first if players_with_avg else none %}
+        {% set longest_avg  = players_with_avg | sort(attribute='avgTurnTime', reverse=true) | first if players_with_avg else none %}
+        {% set lt_ns = namespace(max_len=0, max_idx=0, max_turn_num=0) %}
+        {% if game.turnLengths %}
+            {% for tl in game.turnLengths %}
+                {% if tl > lt_ns.max_len %}{% set lt_ns.max_len = tl %}{% set lt_ns.max_idx = loop.index0 %}{% set lt_ns.max_turn_num = loop.index %}{% endif %}
+            {% endfor %}
+        {% endif %}
+        {% set lt_deck_id = game.turnActiveDeckIds[lt_ns.max_idx] if (game.turnActiveDeckIds and lt_ns.max_len > 0) else none %}
+        {% set lt_p_ns = namespace(p=none) %}
+        {% for p in game.players %}{% if p.deckId == lt_deck_id %}{% set lt_p_ns.p = p %}{% endif %}{% endfor %}
+        {% set longest_turn_player = lt_p_ns.p %}
+        {# Commander damage dealt/received leaders #}
+        {% set cd_ns = namespace(best_p=none, best_val=0) %}
+        {% set cr_ns = namespace(best_p=none, best_val=0) %}
+        {% if game.commanderDamage %}
+            {% for p in game.players %}
+                {% set col_ns = namespace(total=0) %}
+                {% for receiver in game.players %}
+                    {% if receiver.deckId != p.deckId %}
+                        {% set _r = game.commanderDamage.get(receiver.deckId, {}) %}
+                        {% set col_ns.total = col_ns.total + _r.get(p.deckId, 0) %}
+                    {% endif %}
+                {% endfor %}
+                {% if col_ns.total > cd_ns.best_val %}{% set cd_ns.best_val = col_ns.total %}{% set cd_ns.best_p = p %}{% endif %}
+                {% set rcvd_row = game.commanderDamage.get(p.deckId, {}) %}
+                {% set rcvd_total = rcvd_row.values() | sum %}
+                {% if rcvd_total > cr_ns.best_val %}{% set cr_ns.best_val = rcvd_total %}{% set cr_ns.best_p = p %}{% endif %}
+            {% endfor %}
+        {% endif %}
+        {% set most_cmd_dealt = cd_ns.best_p %}
+        {% set most_cmd_dealt_val = cd_ns.best_val %}
+        {% set most_cmd_rcvd = cr_ns.best_p %}
+        {% set most_cmd_rcvd_val = cr_ns.best_val %}
+        {# Combat damage dealt/received leaders #}
+        {% set cbd_ns = namespace(best_p=none, best_val=0) %}
+        {% set cbr_ns = namespace(best_p=none, best_val=0) %}
+        {% if game.combatDamage %}
+            {% for p in game.players %}
+                {% set col_ns = namespace(total=0) %}
+                {% for receiver in game.players %}
+                    {% if receiver.deckId != p.deckId %}
+                        {% set _r = game.combatDamage.get(receiver.deckId, {}) %}
+                        {% set col_ns.total = col_ns.total + _r.get(p.deckId, 0) %}
+                    {% endif %}
+                {% endfor %}
+                {% if col_ns.total > cbd_ns.best_val %}{% set cbd_ns.best_val = col_ns.total %}{% set cbd_ns.best_p = p %}{% endif %}
+                {% set rcvd_row = game.combatDamage.get(p.deckId, {}) %}
+                {% set rcvd_total = rcvd_row.values() | sum %}
+                {% if rcvd_total > cbr_ns.best_val %}{% set cbr_ns.best_val = rcvd_total %}{% set cbr_ns.best_p = p %}{% endif %}
+            {% endfor %}
+        {% endif %}
+        {% set most_combat_dealt = cbd_ns.best_p %}
+        {% set most_combat_dealt_val = cbd_ns.best_val %}
+        {% set most_combat_rcvd = cbr_ns.best_p %}
+        {% set most_combat_rcvd_val = cbr_ns.best_val %}
+        {# Poison counters leader (end-of-game state) #}
+        {% set po_ns = namespace(best_p=none, best_val=0) %}
+        {% for p in game.players %}
+            {% if p.poisonCounters and p.poisonCounters > po_ns.best_val %}
+                {% set po_ns.best_val = p.poisonCounters %}{% set po_ns.best_p = p %}
+            {% endif %}
+        {% endfor %}
+        {% set most_poison = po_ns.best_p %}
+        {% set most_poison_val = po_ns.best_val %}
+        {# Poison damage dealt leader (pairwise, from GameDamageStats.PoisonDamage) #}
+        {% set pd_ns = namespace(best_p=none, best_val=0) %}
+        {% if game.poisonDamage %}
+            {% for p in game.players %}
+                {% set col_ns = namespace(total=0) %}
+                {% for receiver in game.players %}
+                    {% if receiver.deckId != p.deckId %}
+                        {% set _r = game.poisonDamage.get(receiver.deckId, {}) %}
+                        {% set col_ns.total = col_ns.total + _r.get(p.deckId, 0) %}
+                    {% endif %}
+                {% endfor %}
+                {% if col_ns.total > pd_ns.best_val %}{% set pd_ns.best_val = col_ns.total %}{% set pd_ns.best_p = p %}{% endif %}
+            {% endfor %}
+        {% endif %}
+        {% set most_poison_dmg_dealt = pd_ns.best_p %}
+        {% set most_poison_dmg_dealt_val = pd_ns.best_val %}
+        {# Look up sorted position for each leader #}
+        {% set _ns = namespace(md_pos=0, mt_pos=0, bh_pos=0, fo_pos=0, sa_pos=0, la_pos=0, lt_pos=0, cd_pos=0, cr_pos=0, cbd_pos=0, cbr_pos=0, po_pos=0, pdd_pos=0, win_pos=0, fb_pos=0, as_pos=0) %}
+        {% for op in ordered_players %}
+            {% if op.deckId == most_dealt.deckId %}{% set _ns.md_pos = loop.index %}{% endif %}
+            {% if op.deckId == most_taken.deckId %}{% set _ns.mt_pos = loop.index %}{% endif %}
+            {% if op.deckId == biggest_hit.deckId %}{% set _ns.bh_pos = loop.index %}{% endif %}
+            {% if first_out and op.deckId == first_out.deckId %}{% set _ns.fo_pos = loop.index %}{% endif %}
+            {% if shortest_avg and op.deckId == shortest_avg.deckId %}{% set _ns.sa_pos = loop.index %}{% endif %}
+            {% if longest_avg and op.deckId == longest_avg.deckId %}{% set _ns.la_pos = loop.index %}{% endif %}
+            {% if longest_turn_player and op.deckId == longest_turn_player.deckId %}{% set _ns.lt_pos = loop.index %}{% endif %}
+            {% if most_cmd_dealt and op.deckId == most_cmd_dealt.deckId %}{% set _ns.cd_pos = loop.index %}{% endif %}
+            {% if most_cmd_rcvd and op.deckId == most_cmd_rcvd.deckId %}{% set _ns.cr_pos = loop.index %}{% endif %}
+            {% if most_combat_dealt and op.deckId == most_combat_dealt.deckId %}{% set _ns.cbd_pos = loop.index %}{% endif %}
+            {% if most_combat_rcvd and op.deckId == most_combat_rcvd.deckId %}{% set _ns.cbr_pos = loop.index %}{% endif %}
+            {% if most_poison and op.deckId == most_poison.deckId %}{% set _ns.po_pos = loop.index %}{% endif %}
+            {% if most_poison_dmg_dealt and op.deckId == most_poison_dmg_dealt.deckId %}{% set _ns.pdd_pos = loop.index %}{% endif %}
+            {% if winner and op.deckId == winner.deckId %}{% set _ns.win_pos = loop.index %}{% endif %}
+            {% if game.firstBlood and op.deckId == game.firstBlood.deckId %}{% set _ns.fb_pos = loop.index %}{% endif %}
+            {% if game.alphaStrike and op.deckId == game.alphaStrike.deckId %}{% set _ns.as_pos = loop.index %}{% endif %}
+        {% endfor %}
+        <div class="gd-leaders">
+
+            {# ── Overall (combined commander + combat + poison) ── #}
+            <div class="gd-leaders-cat first">Overall</div>
+            <div class="gd-leader-row">
+                <div style="min-width:0;">
+                    <div class="gd-leader-label">Most Damage Dealt</div>
+                    <div class="gd-leader-name" data-deckname="{{ most_dealt.deckName }}" data-turnorder="{{ _ns.md_pos }}"><span class="gd-standing-swatch"></span>{{ most_dealt.deckName }}</div>
+                </div>
+                <div class="gd-leader-value">{{ most_dealt.damageDealt }}</div>
+            </div>
+            <div class="gd-leader-row">
+                <div style="min-width:0;">
+                    <div class="gd-leader-label">Most Damage Taken</div>
+                    <div class="gd-leader-name" data-deckname="{{ most_taken.deckName }}" data-turnorder="{{ _ns.mt_pos }}"><span class="gd-standing-swatch"></span>{{ most_taken.deckName }}</div>
+                </div>
+                <div class="gd-leader-value">{{ most_taken.damageTaken }}</div>
+            </div>
+            <div class="gd-leader-row">
+                <div style="min-width:0;">
+                    <div class="gd-leader-label">Biggest Single Hit</div>
+                    <div class="gd-leader-name" data-deckname="{{ biggest_hit.deckName }}" data-turnorder="{{ _ns.bh_pos }}"><span class="gd-standing-swatch"></span>{{ biggest_hit.deckName }}</div>
+                </div>
+                <div class="gd-leader-value">{{ biggest_hit.biggestHit }}</div>
+            </div>
+            {% if winner and winner.marginOfVictory is not none %}
+            <div class="gd-leader-row">
+                <div style="min-width:0;">
+                    <div class="gd-leader-label">Margin of Victory</div>
+                    <div class="gd-leader-name" data-deckname="{{ winner.deckName }}" data-turnorder="{{ _ns.win_pos }}"><span class="gd-standing-swatch"></span>{{ winner.deckName }}</div>
+                </div>
+                <div class="gd-leader-value">{{ '+' if winner.marginOfVictory > 0 else '' }}{{ winner.marginOfVictory }}</div>
+            </div>
+            {% endif %}
+            {% if winner and winner.comebackMargin and winner.comebackMargin > 0 %}
+            <div class="gd-leader-row">
+                <div style="min-width:0;">
+                    <div class="gd-leader-label">Biggest Comeback</div>
+                    <div class="gd-leader-name" data-deckname="{{ winner.deckName }}" data-turnorder="{{ _ns.win_pos }}"><span class="gd-standing-swatch"></span>{{ winner.deckName }}</div>
+                </div>
+                <div class="gd-leader-value">+{{ winner.comebackMargin }}</div>
+            </div>
+            {% endif %}
+
+            {# ── Combat ── #}
+            {% if game.combatDamage and (most_combat_dealt_val > 0 or most_combat_rcvd_val > 0) %}
+            <div class="gd-leaders-cat">Combat</div>
+            {% if most_combat_dealt and most_combat_dealt_val > 0 %}
+            <div class="gd-leader-row">
+                <div style="min-width:0;">
+                    <div class="gd-leader-label">Most Combat Dmg Dealt</div>
+                    <div class="gd-leader-name" data-deckname="{{ most_combat_dealt.deckName }}" data-turnorder="{{ _ns.cbd_pos }}"><span class="gd-standing-swatch"></span>{{ most_combat_dealt.deckName }}</div>
+                </div>
+                <div class="gd-leader-value">{{ most_combat_dealt_val }}</div>
+            </div>
+            {% endif %}
+            {% if most_combat_rcvd and most_combat_rcvd_val > 0 %}
+            <div class="gd-leader-row">
+                <div style="min-width:0;">
+                    <div class="gd-leader-label">Most Combat Dmg Rcvd</div>
+                    <div class="gd-leader-name" data-deckname="{{ most_combat_rcvd.deckName }}" data-turnorder="{{ _ns.cbr_pos }}"><span class="gd-standing-swatch"></span>{{ most_combat_rcvd.deckName }}</div>
+                </div>
+                <div class="gd-leader-value">{{ most_combat_rcvd_val }}</div>
+            </div>
+            {% endif %}
+            {% endif %}
+
+            {# ── Commander ── #}
+            {% if game.commanderDamage and (most_cmd_dealt_val > 0 or most_cmd_rcvd_val > 0) %}
+            <div class="gd-leaders-cat">Commander</div>
+            {% if most_cmd_dealt and most_cmd_dealt_val > 0 %}
+            <div class="gd-leader-row">
+                <div style="min-width:0;">
+                    <div class="gd-leader-label">Most Cmd Dmg Dealt</div>
+                    <div class="gd-leader-name" data-deckname="{{ most_cmd_dealt.deckName }}" data-turnorder="{{ _ns.cd_pos }}"><span class="gd-standing-swatch"></span>{{ most_cmd_dealt.deckName }}</div>
+                </div>
+                <div class="gd-leader-value">{{ most_cmd_dealt_val }}</div>
+            </div>
+            {% endif %}
+            {% if most_cmd_rcvd and most_cmd_rcvd_val > 0 %}
+            <div class="gd-leader-row">
+                <div style="min-width:0;">
+                    <div class="gd-leader-label">Most Cmd Dmg Rcvd</div>
+                    <div class="gd-leader-name" data-deckname="{{ most_cmd_rcvd.deckName }}" data-turnorder="{{ _ns.cr_pos }}"><span class="gd-standing-swatch"></span>{{ most_cmd_rcvd.deckName }}</div>
+                </div>
+                <div class="gd-leader-value">{{ most_cmd_rcvd_val }}</div>
+            </div>
+            {% endif %}
+            {% endif %}
+
+            {# ── Poison ── #}
+            {% if (most_poison and most_poison_val > 0) or (most_poison_dmg_dealt and most_poison_dmg_dealt_val > 0) %}
+            <div class="gd-leaders-cat">Poison</div>
+            {% if most_poison and most_poison_val > 0 %}
+            <div class="gd-leader-row">
+                <div style="min-width:0;">
+                    <div class="gd-leader-label">Most Poison Counters</div>
+                    <div class="gd-leader-name" data-deckname="{{ most_poison.deckName }}" data-turnorder="{{ _ns.po_pos }}"><span class="gd-standing-swatch"></span>{{ most_poison.deckName }}</div>
+                </div>
+                <div class="gd-leader-value">{{ most_poison_val }}</div>
+            </div>
+            {% endif %}
+            {% if most_poison_dmg_dealt and most_poison_dmg_dealt_val > 0 %}
+            <div class="gd-leader-row">
+                <div style="min-width:0;">
+                    <div class="gd-leader-label">Most Poison Dmg Dealt</div>
+                    <div class="gd-leader-name" data-deckname="{{ most_poison_dmg_dealt.deckName }}" data-turnorder="{{ _ns.pdd_pos }}"><span class="gd-standing-swatch"></span>{{ most_poison_dmg_dealt.deckName }}</div>
+                </div>
+                <div class="gd-leader-value">{{ most_poison_dmg_dealt_val }}</div>
+            </div>
+            {% endif %}
+            {% endif %}
+
+            {# ── Turns ── #}
+            {% if first_out or shortest_avg or longest_avg or (longest_turn_player and lt_ns.max_len > 0) or game.firstBlood or (game.alphaStrike and game.alphaStrike.amount > 0) %}
+            <div class="gd-leaders-cat">Turns</div>
+            {% if shortest_avg %}
+            <div class="gd-leader-row">
+                <div style="min-width:0;">
+                    <div class="gd-leader-label">Shortest Avg Turn</div>
+                    <div class="gd-leader-name" data-deckname="{{ shortest_avg.deckName }}" data-turnorder="{{ _ns.sa_pos }}"><span class="gd-standing-swatch"></span>{{ shortest_avg.deckName }}</div>
+                </div>
+                <div class="gd-leader-value">{{ shortest_avg.avgTurnTime }}m</div>
+            </div>
+            {% endif %}
+            {% if longest_avg %}
+            <div class="gd-leader-row">
+                <div style="min-width:0;">
+                    <div class="gd-leader-label">Longest Avg Turn</div>
+                    <div class="gd-leader-name" data-deckname="{{ longest_avg.deckName }}" data-turnorder="{{ _ns.la_pos }}"><span class="gd-standing-swatch"></span>{{ longest_avg.deckName }}</div>
+                </div>
+                <div class="gd-leader-value">{{ longest_avg.avgTurnTime }}m</div>
+            </div>
+            {% endif %}
+            {% if longest_turn_player and lt_ns.max_len > 0 %}
+            <div class="gd-leader-row">
+                <div style="min-width:0;">
+                    <div class="gd-leader-label">Longest Single Turn</div>
+                    <div class="gd-leader-name" data-deckname="{{ longest_turn_player.deckName }}" data-turnorder="{{ _ns.lt_pos }}"><span class="gd-standing-swatch"></span>{{ longest_turn_player.deckName }}</div>
+                </div>
+                <div class="gd-leader-value">T{{ lt_ns.max_turn_num }} · {{ lt_ns.max_len }}m</div>
+            </div>
+            {% endif %}
+            {% if first_out %}
+            <div class="gd-leader-row">
+                <div style="min-width:0;">
+                    <div class="gd-leader-label">First Eliminated</div>
+                    <div class="gd-leader-name" data-deckname="{{ first_out.deckName }}" data-turnorder="{{ _ns.fo_pos }}"><span class="gd-standing-swatch"></span>{{ first_out.deckName }}</div>
+                </div>
+                <div class="gd-leader-value">Turn {{ first_out.eliminatedTurn }}</div>
+            </div>
+            {% endif %}
+            {% if game.firstBlood %}
+            <div class="gd-leader-row">
+                <div style="min-width:0;">
+                    <div class="gd-leader-label">First Blood</div>
+                    <div class="gd-leader-name" data-deckname="{{ game.firstBlood.deckName }}" data-turnorder="{{ _ns.fb_pos }}"><span class="gd-standing-swatch"></span>{{ game.firstBlood.deckName }}</div>
+                </div>
+                <div class="gd-leader-value">Turn {{ game.firstBlood.turnNumber }}</div>
+            </div>
+            {% endif %}
+            {% if game.alphaStrike and game.alphaStrike.amount > 0 %}
+            <div class="gd-leader-row">
+                <div style="min-width:0;">
+                    <div class="gd-leader-label">Alpha Strike Turn</div>
+                    <div class="gd-leader-name" data-deckname="{{ game.alphaStrike.deckName }}" data-turnorder="{{ _ns.as_pos }}"><span class="gd-standing-swatch"></span>{{ game.alphaStrike.deckName }}</div>
+                </div>
+                <div class="gd-leader-value">T{{ game.alphaStrike.turnNumber }} · {{ game.alphaStrike.amount }}</div>
+            </div>
+            {% endif %}
+            {% endif %}
+
+        </div>
+    </div>
+    {% endif %}
+
+    </div>
+
+    {# ── Damage matrix macro (shared by Commander/Combat panels) ── #}
+    {% macro damage_matrix_card(title, matrix, ps, scale, lethal_threshold, footnote) %}
+        <div class="card" style="display:flex;flex-direction:column;">
+            <div class="card-header">
+                <span class="card-title">{{ title }}</span>
+                <span class="card-meta">dealer ▸ receiver</span>
+            </div>
+            <div class="gd-chart-body">
+            <div class="chart-scroll" style="flex:1;display:flex;">
+            <div class="gd-cmd-grid chart-scroll-inner" style="--cmd-cols:{{ ps | length }};--chart-min-w:{{ 130 + (ps | length) * 44 }}px;flex:1;align-content:stretch;align-items:center;">
+                <div></div>
+                {% for p in ps %}
+                <div class="gd-cmd-h" title="{{ p.deckName }}">{{ (p.deckName or p.displayName or p.playerName) | deck_abbr }}</div>
+                {% endfor %}
+                <div class="gd-cmd-h tkn" data-tip="Total {{ title|lower }} dealt by this player across all opponents" style="cursor:help;">DEALT</div>
+
+                {# matrix is {receiver: {dealer: damage}}; each row is a dealer, so look the cell up by its column's receiver. #}
+                {% for dealer in ps %}
+                    {% set dealt = namespace(total=0) %}
+                    {% if loop.index is odd %}
+                        {% set row_bg = 'var(--gold-band)' %}
+                    {% else %}
+                        {% set row_bg = 'transparent' %}
+                    {% endif %}
+                    <div class="gd-cmd-row-label" data-name="{{ dealer.deckName }}" data-turnorder="{{ loop.index }}" title="{{ dealer.deckName }}" style="background:{{ row_bg }};border-radius:2px;padding-left:8px;">
+                        <span class="gd-standing-swatch"></span>
+                        {{ (dealer.deckName or dealer.displayName or dealer.playerName) | deck_abbr }}
+                    </div>
+                    {% for receiver in ps %}
+                        {% if receiver.deckId == dealer.deckId %}
+                            <div class="gd-cmd-cell self" style="background:{{ row_bg }};">—</div>
+                        {% else %}
+                            {% set val = (matrix.get(receiver.deckId, {}) if matrix else {}).get(dealer.deckId, 0) %}
+                            {% set dealt.total = dealt.total + val %}
+                            {% set cell_class = 'lethal' if (lethal_threshold and val >= lethal_threshold) else ('zero' if val == 0 else '') %}
+                            {% set bg_alpha = 0.08 + (val / scale) * 0.5 if val > 0 else 0 %}
+                            <div class="gd-cmd-cell {{ cell_class }}"
+                                 style="background:{% if val > 0 and cell_class != 'lethal' %}rgba(255,87,34,{{ bg_alpha }}){% else %}{{ row_bg }}{% endif %};">
+                                {{ val }}
+                            </div>
+                        {% endif %}
+                    {% endfor %}
+                    <div class="gd-cmd-total">{{ dealt.total }}</div>
+                {% endfor %}
+
+            </div>
+            </div>
+            <div class="gd-cmd-foot">{{ footnote }}</div>
+            </div>
+        </div>
+    {% endmacro %}
+
+    {# ── Combat damage + commander damage + poison damage, side by side ── #}
+    {% if game.commanderDamage or game.combatDamage or game.poisonDamage %}
+    <div class="gd-damage-row">
+        {% set ps = game.players | sort(attribute='turnOrder') %}
+        {% set cmd_lethal = game.maxCommanderDamage %}
+
+        {% if game.combatDamage %}
+            {{ damage_matrix_card('Combat Damage', game.combatDamage, ps, 20, none,
+                                   'Red-shaded cells indicate combat damage dealt between players.') }}
+        {% endif %}
+
+        {% if game.commanderDamage %}
+            {{ damage_matrix_card('Commander Damage', game.commanderDamage, ps, cmd_lethal, cmd_lethal,
+                                   'Red-shaded cells indicate commander damage dealt. Bordered cells reached the lethal threshold (' ~ cmd_lethal ~ ').') }}
+        {% endif %}
+
+        {% if game.poisonDamage %}
+            {{ damage_matrix_card('Poison Damage', game.poisonDamage, ps, 10, 10,
+                                   'Red-shaded cells indicate poison counters dealt. Bordered cells reached the lethal threshold (10).') }}
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {# ── Note: life-trajectory chart needs per-turn data ── #}
+    {% if not game.lifeByTurn and not game.events and not game.commanderDamage and not game.combatDamage %}
+    <div class="card gd-data-stub">
+        Detailed combat ledger (life trajectory, event log, commander damage matrix) appears here
+        when the API surfaces per-turn data for this game.
+    </div>
+    {% endif %}
+
+    {% endif %}
+</div>
+
+<script>
+    /* Per-player accent = that player's deck identity ring, keyed by turn-order position
+       (the same position every [data-turnorder] element on this page carries). */
+    {% if game %}
+    const GD_SEAT_RINGS = { {% for p in game.players | sort(attribute='turnOrder') %}"{{ loop.index }}": {{ identity_ring(p.commanderColors | color_chars) | tojson }}{% if not loop.last %}, {% endif %}{% endfor %} };
+    const GD_SEAT_BARS = { {% for p in game.players | sort(attribute='turnOrder') %}"{{ loop.index }}": {{ identity_bar(p.commanderColors | color_chars) | tojson }}{% if not loop.last %}, {% endif %}{% endfor %} };
+    document.querySelectorAll('[data-turnorder]').forEach(el => {
+        const ring = GD_SEAT_RINGS[el.dataset.turnorder];
+        if (ring) el.style.setProperty('--seat-ring', ring);
+        const bar = GD_SEAT_BARS[el.dataset.turnorder];
+        if (bar) el.style.setProperty('--seat-bar', bar);
+    });
+    {% endif %}
+
+    /* Hide winner's deck-art layer if image fails to load */
+    document.querySelectorAll('.gd-winner-art-img').forEach(el => {
+        const m = (el.style.backgroundImage || '').match(/url\(['"]?([^'"]+)['"]?\)/);
+        if (!m) return;
+        const img = new Image();
+        img.onerror = () => { el.style.display = 'none'; };
+        img.src = m[1];
+    });
+
+    /* Column header tooltips — appended to body so overflow:hidden on the card won't clip */
+    (function() {
+        const tip = document.createElement('div');
+        tip.style.cssText = 'position:fixed;display:none;pointer-events:none;z-index:9999;background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:var(--elev-sm);padding:5px 10px;font-family:"Inter",sans-serif;font-size:10px;color:var(--text);white-space:normal;max-width:260px;line-height:1.5;';
+        document.body.appendChild(tip);
+
+        document.querySelectorAll('[data-tip]').forEach(th => {
+            th.addEventListener('mouseenter', () => {
+                tip.textContent = th.dataset.tip;
+                tip.style.display = 'block';
+            });
+            th.addEventListener('mousemove', e => {
+                const t = tip;
+                let x = e.clientX + 12;
+                let y = e.clientY - t.offsetHeight - 10;
+                if (x + t.offsetWidth > window.innerWidth - 8) x = e.clientX - t.offsetWidth - 12;
+                if (y < 8) y = e.clientY + 20;
+                t.style.left = x + 'px';
+                t.style.top  = y + 'px';
+            });
+            th.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+        });
+    })();
+</script>
+
+{% endblock content %}

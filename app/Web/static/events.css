@@ -1,0 +1,259 @@
+/* Event pages ("Events" in the UI): hero, podium or now-playing strip, group standings and rounds,
+   the playoff bracket, plus the small event chips and rows other pages show. Rendered by
+   macros/event.html from API/handlers/event_view.py. UntappedMTG LGS and UntappedMTG Central keep
+   identical copies of all three (docs/lgs_parity.md). Uses elderspell.css's tokens only. */
+
+.ev-page { display: grid; gap: 28px; }
+.ev-num { font-variant-numeric: tabular-nums; }
+.ev-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: var(--track-head); text-transform: uppercase; color: var(--text-muted); }
+.ev-eyebrow a { color: inherit; text-decoration: none; }
+.ev-eyebrow a:hover { color: var(--gold); }
+
+/* ── Hero ── */
+.ev-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: start; }
+.ev-title { margin: 4px 0 10px; font-size: 30px; font-weight: 800; letter-spacing: -0.4px; line-height: 1.1; text-wrap: balance; color: var(--text); }
+.ev-meta { display: flex; flex-wrap: wrap; gap: 6px; }
+.ev-chip {
+  font-size: 12px; font-weight: 600; color: var(--text-2);
+  border: 1px solid var(--border-muted); background: var(--surface-3);
+  padding: 4px 10px; border-radius: var(--radius-btn);
+}
+.ev-status { display: grid; justify-items: end; gap: 6px; text-align: right; }
+.ev-status-sub { font-size: 12.5px; color: var(--text-muted); max-width: 32ch; }
+.ev-pill {
+  font-size: 11px; font-weight: 800; letter-spacing: var(--track-head); text-transform: uppercase;
+  padding: 5px 12px; border-radius: var(--radius-btn); display: inline-flex; align-items: center; gap: 7px; white-space: nowrap;
+}
+.ev-pill--final { background: var(--gold-fill); color: var(--on-gold); }
+.ev-pill--live { background: var(--success-bg); color: var(--success); border: 1px solid var(--success); }
+.ev-pill--upcoming { background: var(--gold-glow); color: var(--gold); border: 1px solid var(--border); }
+.ev-pill--live::before, .ev-playing::before {
+  content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor;
+  animation: ev-pulse 1.6s ease-in-out infinite;
+}
+@keyframes ev-pulse { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .ev-pill--live::before, .ev-playing::before { animation: none; } }
+
+/* ── Podium / now playing ── */
+.ev-podium { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.ev-place {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; align-items: center;
+  padding: 12px; border-radius: var(--radius-lg); background: var(--surface); border: 1px solid var(--border-muted);
+}
+.ev-place--1 { border-color: var(--border-strong); background: var(--surface-lit); box-shadow: var(--elev-sm); }
+.ev-medal {
+  grid-row: span 2; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 11px; font-weight: 800; color: var(--on-gold); background: var(--surface-4);
+}
+.ev-medal--1 { background: var(--medal-gold); }
+.ev-medal--2 { background: var(--medal-silver); }
+.ev-medal--3 { background: var(--medal-bronze); }
+.ev-medal--4 { color: var(--text-2); }
+.ev-place-name { font-weight: 700; font-size: 14px; min-width: 0; color: var(--text); }
+.ev-place-sub { font-size: 12px; color: var(--text-muted); min-width: 0; }
+.ev-now {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 14px;
+  border-radius: var(--radius-lg); background: var(--success-bg); border: 1px solid var(--success);
+}
+.ev-now .ev-eyebrow { color: var(--success); }
+.ev-now-item { font-weight: 600; font-size: 13px; color: var(--text); }
+.ev-now-item span { color: var(--text-muted); font-weight: 500; }
+
+/* ── Sections ── */
+.ev-sec { display: grid; gap: 14px; min-width: 0; }
+.ev-sec-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.ev-sec-title { margin: 0; font-size: 13px; font-weight: 800; letter-spacing: var(--track-head); text-transform: uppercase; color: var(--gold); }
+.ev-sec-note { margin: 0; font-size: 12.5px; color: var(--text-muted); max-width: 76ch; }
+
+.ev-panel { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-lit); box-shadow: var(--elev-sm); overflow: hidden; }
+.ev-panel-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; background: var(--gold-band); border-bottom: 1px solid var(--border-muted); }
+.ev-tag { font-size: 11px; font-weight: 700; letter-spacing: var(--track-label); text-transform: uppercase; color: var(--text-muted); }
+.ev-scroll { overflow-x: auto; }
+.ev-table { width: 100%; border-collapse: collapse; }
+.ev-table th { font-size: 11px; font-weight: 700; letter-spacing: var(--track-label); text-transform: uppercase; color: var(--text-subtle); text-align: left; padding: 8px 14px; white-space: nowrap; }
+.ev-table td { padding: 10px 14px; border-top: 1px solid var(--hairline); vertical-align: middle; color: var(--text); }
+.ev-table .c { text-align: center; }
+.ev-table .r { text-align: right; }
+.ev-rank { font-weight: 800; color: var(--text-muted); width: 2.5em; white-space: nowrap; }
+.ev-adv .ev-rank { color: var(--gold); }
+.ev-tie { font-size: 10px; font-weight: 700; color: var(--warning); margin-left: 2px; }
+.ev-entrant { display: flex; align-items: center; gap: 10px; min-width: 200px; }
+.ev-entrant-text { display: grid; min-width: 0; }
+.ev-name { font-weight: 700; font-size: 14px; color: var(--text); text-decoration: none; }
+a.ev-name:hover, .ev-name a:hover { color: var(--gold); }
+.ev-name a { color: inherit; text-decoration: none; }
+.ev-players { font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere; }
+.ev-players a { color: inherit; text-decoration: none; }
+.ev-players a:hover { color: var(--gold); text-decoration: underline; }
+.ev-form { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; font-size: 11px; font-weight: 800; background: var(--surface-3); color: var(--text-subtle); }
+.ev-form--w { background: var(--success-bg); color: var(--success); }
+.ev-form--l { background: var(--danger-bg); color: var(--danger); }
+.ev-form--d { background: var(--warning-bg); color: var(--warning); }
+.ev-form--p { background: var(--gold-glow); color: var(--gold); }
+.ev-form--bye { background: transparent; color: var(--text-subtle); border: 1px dashed var(--border); }
+.ev-record { font-weight: 800; font-size: 15px; white-space: nowrap; }
+.ev-margin { color: var(--text-2); font-weight: 600; white-space: nowrap; }
+
+/* Identity pips: one per player, hard-edged arcs like the identity rings */
+.ev-pips { display: inline-flex; flex: none; }
+.ev-pip { width: 16px; height: 16px; border-radius: 50%; background: var(--surface-4); box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px rgba(0, 0, 0, 0.45); }
+.ev-pip + .ev-pip { margin-left: -4px; }
+.ev-pip--tbd { background: var(--surface-3); }
+
+/* ── Rounds ── */
+/* One row, so the group stage is only ever one round tall; a row wider than the screen scrolls
+   sideways (see Sideways rows) */
+.ev-rounds {
+  position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(260px, 1fr); gap: 16px;
+  overflow-x: auto; padding: 0 10px 14px 0; scrollbar-width: thin;
+}
+.ev-round { display: grid; gap: 10px; align-content: start; }
+.ev-round-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.ev-round-name { font-size: 12px; font-weight: 800; letter-spacing: var(--track-head); text-transform: uppercase; color: var(--text); }
+.ev-round-state { font-size: 12px; color: var(--text-muted); }
+.ev-round-state--live { color: var(--success); font-weight: 600; }
+.ev-bye { font-size: 12px; color: var(--text-muted); padding: 0 4px; }
+
+/* ── Match card ── */
+.ev-match { border: 1px solid var(--border-muted); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--elev-sm); overflow: hidden; }
+.ev-match--live { border-color: var(--success); }
+.ev-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 12px; }
+.ev-match--seeded .ev-row { grid-template-columns: auto auto minmax(0, 1fr) auto; }
+.ev-row + .ev-row { border-top: 1px solid var(--hairline); }
+.ev-seed { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; font-size: 11px; font-weight: 800; background: var(--surface-3); color: var(--text-muted); }
+.ev-row .ev-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ev-score { font-size: 18px; font-weight: 800; min-width: 2ch; text-align: right; color: var(--text-subtle); }
+.ev-row--win .ev-score { color: var(--gold); }
+.ev-row--loss .ev-name { color: var(--text-2); font-weight: 600; }
+.ev-row--tbd .ev-name { color: var(--text-subtle); font-weight: 600; font-style: italic; }
+.ev-wtag { font-size: 10px; font-weight: 800; letter-spacing: var(--track-label); padding: 1px 5px; border-radius: 4px; background: var(--gold-fill); color: var(--on-gold); }
+.ev-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 10px; padding: 7px 12px; font-size: 12px; color: var(--text-muted); background: var(--gold-band); border-top: 1px solid var(--hairline); }
+.ev-foot-links { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.ev-foot a { color: var(--gold); font-weight: 700; text-decoration: none; }
+.ev-foot a:hover { text-decoration: underline; }
+.ev-playing { display: inline-flex; align-items: center; gap: 6px; color: var(--success); font-weight: 700; font-size: 11px; letter-spacing: var(--track-label); text-transform: uppercase; }
+
+/* ── Bracket: one column per round, then the champion ──
+   The columns share one height, and each splits it into equal slots (1 in the final, 2 in the
+   semis, 4 in the quarters), so a match always sits halfway between the two that feed it. Each
+   slot draws its own elbow into the gap: the top of a pair bends down, the bottom bends up, and
+   they meet level with the next match, whose stub carries the line in. A line is dashed until a
+   winner has moved along it, then solid, and gold along the champion's road. On phones the
+   rounds scroll sideways one at a time (see Narrow screens). */
+.ev-bk {
+  --gap: 44px; --rounds: 2; --cols: 3;
+  position: relative; display: grid;
+  grid-template-columns: repeat(var(--rounds), minmax(210px, 1fr)) minmax(170px, 0.75fr);
+  column-gap: var(--gap); overflow-x: auto; padding: 0 12px 18px 0; scrollbar-width: thin;
+}
+.ev-bk-col { display: grid; grid-template-rows: 24px 1fr; row-gap: 6px; min-width: 0; }
+.ev-bhead { font-size: 11px; font-weight: 800; letter-spacing: var(--track-head); text-transform: uppercase; color: var(--text-muted); }
+.ev-bk-body { display: grid; grid-auto-rows: 1fr; }
+.ev-bk-slot { position: relative; display: grid; align-content: center; padding-block: 8px; min-width: 0; }
+.ev-bk-slot::before, .ev-bk-slot::after { position: absolute; border: 0 dashed var(--border); pointer-events: none; }
+.ev-bk-slot--up::after, .ev-bk-slot--down::after, .ev-bk-slot--solo::after, .ev-bk-slot--in::before { content: ""; }
+.ev-bk-slot--up::after {
+  top: calc(50% - 1px); bottom: 0; right: calc(var(--gap) / -2); width: calc(var(--gap) / 2);
+  border-top-width: 2px; border-right-width: 2px; border-top-right-radius: 10px;
+}
+.ev-bk-slot--down::after {
+  top: 0; bottom: calc(50% - 1px); right: calc(var(--gap) / -2); width: calc(var(--gap) / 2);
+  border-bottom-width: 2px; border-right-width: 2px; border-bottom-right-radius: 10px;
+}
+.ev-bk-slot--solo::after { top: calc(50% - 1px); right: calc(var(--gap) * -1); width: var(--gap); border-top-width: 2px; }
+.ev-bk-slot--in::before { top: calc(50% - 1px); left: calc(var(--gap) / -2); width: calc(var(--gap) / 2); border-top-width: 2px; }
+.ev-bk-slot--out-done::after, .ev-bk-slot--in-done::before { border-style: solid; border-color: var(--border-strong); }
+.ev-bk-slot--out-champ::after, .ev-bk-slot--in-champ::before { border-style: solid; border-color: var(--gold-edge); z-index: 1; }
+/* ── Sideways rows (.ev-swipe: the group rounds and the bracket) ──
+   Their round tabs show only when the row is wider than the screen: page_script() adds
+   .ev-tabs--on, marks the current round, and scrolls to a round when its tab is tapped. */
+.ev-tabs { display: none; position: relative; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.ev-tabs--on { display: flex; }
+.ev-tabs::-webkit-scrollbar { display: none; }
+.ev-tab {
+  font: inherit; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--radius-btn);
+  color: var(--text-muted); background: var(--surface-3); border: 1px solid var(--border-muted);
+}
+.ev-tab[aria-current="true"] { color: var(--gold); background: var(--gold-glow); border-color: var(--border); }
+.ev-tab--live::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--success); }
+.ev-champ {
+  align-self: center; display: grid; gap: 6px; justify-items: start; padding: 16px;
+  border-radius: var(--radius-lg); border: 1px solid var(--border-strong); background: var(--surface-lit); box-shadow: var(--elev);
+}
+.ev-champ--tbd { border-style: dashed; border-color: var(--border); box-shadow: none; background: var(--surface); }
+.ev-champ-label { font-size: 11px; font-weight: 800; letter-spacing: var(--track-head); text-transform: uppercase; color: var(--gold); }
+.ev-champ-name { font-size: 20px; font-weight: 800; line-height: 1.15; color: var(--text); }
+.ev-champ-sub { font-size: 12px; color: var(--text-muted); }
+.ev-champ--tbd .ev-champ-name { color: var(--text-subtle); font-style: italic; font-weight: 700; font-size: 16px; }
+
+/* ── Entrant list (an event that hasn't started) ── */
+.ev-entrants { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.ev-entrant-card { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: var(--radius-lg); background: var(--surface); border: 1px solid var(--border-muted); }
+.ev-empty { font-size: 13px; color: var(--text-muted); padding: 14px; border: 1px dashed var(--border); border-radius: var(--radius-lg); }
+
+/* ── Event lists and the chips/rows other pages show ── */
+.ev-list { display: grid; gap: 10px; }
+.ev-card {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 14px; align-items: center;
+  padding: 14px 16px; border-radius: var(--radius-lg); background: var(--surface); border: 1px solid var(--border-muted);
+  color: var(--text); text-decoration: none; box-shadow: var(--elev-sm);
+}
+a.ev-card:hover { border-color: var(--border-strong); }
+.ev-card--live { border-color: var(--success); }
+.ev-card-title { font-weight: 700; font-size: 15px; min-width: 0; }
+.ev-card-sub { font-size: 12.5px; color: var(--text-muted); min-width: 0; }
+.ev-card-side { grid-row: span 2; display: grid; justify-items: end; gap: 4px; text-align: right; }
+.ev-datetile {
+  grid-row: span 2; width: 40px; display: grid; justify-items: center; padding: 4px 0 5px;
+  border-radius: 8px; background: var(--surface-3); border: 1px solid var(--border-muted);
+  font-size: 16px; font-weight: 800; line-height: 1.05; color: var(--text);
+}
+.ev-datetile span { font-size: 9px; letter-spacing: var(--track-label); text-transform: uppercase; color: var(--gold); }
+.ev-evchip {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; text-decoration: none;
+  color: var(--gold); background: var(--gold-glow); border: 1px solid var(--border); border-radius: var(--radius-btn); padding: 4px 10px;
+}
+a.ev-evchip:hover { border-color: var(--border-strong); background: var(--gold-glow-md); }
+.ev-rowlist { display: grid; }
+.ev-rowitem { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; align-items: center; padding: 10px 0; color: var(--text); text-decoration: none; }
+.ev-rowitem + .ev-rowitem { border-top: 1px solid var(--hairline); }
+.ev-rowitem .ev-medal, .ev-rowitem .ev-datetile { width: 38px; height: 38px; }
+.ev-rowitem .ev-datetile { height: auto; }
+a.ev-rowitem:hover .ev-card-title { color: var(--gold); }
+
+/* ── TV view (LGS): the page alone, larger, for a screen across the room ── */
+.ev-tv .nav, .ev-tv .mhead, .ev-tv .qa, .ev-tv .ev-hide-tv { display: none !important; }
+.ev-tv .page-container { max-width: none; padding-top: 24px; }
+.ev-tv .ev-page { zoom: 1.25; }
+.ev-tv .ev-tabs { display: none !important; }
+
+/* ── Narrow screens ── */
+@media (max-width: 900px) {
+  .ev-podium { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .ev-hero { grid-template-columns: minmax(0, 1fr); }
+  .ev-status { justify-items: start; text-align: left; }
+  .ev-title { font-size: 24px; }
+  /* Sideways rows: each round takes most of the screen and snaps into place, and the next one
+     peeks in at the edge. Rows and their tabs run to the screen edges, past the page's 16px. */
+  .ev-swipe {
+    margin-inline: -16px; padding: 0 16px 16px; scroll-padding-inline: 16px;
+    scroll-snap-type: x mandatory; overscroll-behavior-x: contain;
+  }
+  .ev-swipe > * { scroll-snap-align: start; }
+  .ev-tabs { margin-inline: -16px; padding-inline: 16px; }
+  .ev-rounds { grid-auto-columns: calc(100% - 56px); }
+  .ev-bk { --gap: 28px; grid-template-columns: repeat(var(--cols), calc(100% - 56px)); }
+  .ev-bk-col { grid-template-rows: 1fr; }
+  .ev-bk-col > .ev-bhead { display: none; }
+  .ev-bk-slot { padding-block: 6px; }
+  .ev-card { grid-template-columns: auto minmax(0, 1fr); }
+  .ev-card > :not(.ev-datetile) { grid-column: 2; }
+  .ev-card .ev-datetile { grid-row: span 3; align-self: start; }
+  .ev-card-side { grid-row: auto; order: 1; justify-items: start; text-align: left; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+}
+@media (max-width: 460px) {
+  .ev-podium { grid-template-columns: minmax(0, 1fr); }
+}

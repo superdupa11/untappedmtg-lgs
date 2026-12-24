@@ -1,0 +1,38 @@
+# Host-level fail2ban config for mtg-stats-tracker's VPS. Install with docker/fail2ban/install.sh,
+# run as root ON THE VPS HOST — fail2ban needs direct access to the host's iptables/nftables to
+# actually ban anything, which a container can't do without privileges disproportionate to what
+# this buys you.
+
+[DEFAULT]
+# Ban escalates for repeat offenders (1h -> 6h -> 36h -> ... capped at a week) instead of a flat
+# bantime, so someone retrying after their first ban gets hit harder each time.
+bantime.increment = true
+bantime.factor = 6
+bantime.maxtime = 1w
+findtime = 10m
+bantime = 1h
+
+[sshd]
+# The single highest-value jail on any freshly-provisioned VPS — protects the SSH port itself,
+# entirely outside the Docker stack. fail2ban ships this disabled by default on most distros.
+enabled = true
+port = ssh
+maxretry = 5
+findtime = 10m
+bantime = 1h
+
+[npm-sensitive-paths]
+# Bans repeated 401/403/429s against the app's auth-sensitive endpoints, as reported in Nginx
+# Proxy Manager's access logs. NOT verified against a live NPM instance — written and reasoned
+# through without Docker available in this environment. NPM's log format is standard nginx
+# `combined`, but check a real log line against filter.d/npm-sensitive-paths.conf's regex after
+# your first deploy and adjust if the fields don't line up.
+enabled = true
+filter = npm-sensitive-paths
+# Adjust to wherever you actually clone this repo on the VPS — must match docker-compose.yml's
+# npm service's bind mount (./npm/data -> /data).
+logpath = /opt/mtg-stats-tracker/npm/data/logs/*_access.log
+port = http,https
+maxretry = 8
+findtime = 5m
+bantime = 1h

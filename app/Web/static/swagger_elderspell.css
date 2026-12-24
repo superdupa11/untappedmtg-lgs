@@ -1,0 +1,444 @@
+/* ================================================
+   UntappedMTG LGS — Swagger UI theme
+   Overrides fastapi-swagger-dark with the Upkeep "2b" tokens from elderspell.css
+   ================================================ */
+
+@import url('fonts.css');
+
+:root {
+    --background-color: var(--bg);
+    --tab-header-background-color: var(--surface);
+    --text-color: var(--text);
+    --url-base-color: var(--gold);
+    --url-hover-color: var(--primary-hover);
+    --white: #F9FAF4;
+    --blue: #0E68AB;
+    --green: #00733E;
+    --red: #D3202A;
+    --yellow: var(--gold);
+}
+
+body {
+    background: var(--page-bg) !important;
+    background-attachment: fixed !important;
+}
+
+.swagger-ui {
+    color: var(--text);
+    font-family: var(--font-ui);
+}
+
+/* ── Hide default Swagger topbar — site nav replaces it ── */
+.swagger-ui .topbar {
+    display: none !important;
+}
+
+/* ── Info / header ───────────────────────────── */
+.swagger-ui .info .title {
+    font-family: var(--font-ui) !important;
+    color: var(--gold) !important;
+    font-weight: 700;
+}
+
+.swagger-ui .info .title small {
+    background: var(--gold-glow);
+    border: 1px solid var(--border);
+    color: var(--gold);
+    font-family: var(--font-ui); font-variant-numeric: tabular-nums;
+    border-radius: 4px;
+    padding: 2px 6px;
+}
+
+.swagger-ui .info a,
+.swagger-ui .info a:visited {
+    color: var(--gold) !important;
+}
+
+.swagger-ui .info p,
+.swagger-ui .info li {
+    color: var(--text);
+    font-family: var(--font-ui);
+}
+
+/* ── Scheme container ────────────────────────── */
+.swagger-ui .scheme-container {
+    background: var(--surface);
+    border-bottom: 1px solid var(--gold-glow);
+    box-shadow: none;
+    padding: 12px 20px;
+}
+
+.swagger-ui .schemes > label,
+.swagger-ui .servers > label {
+    color: var(--text-muted);
+    font-family: var(--font-ui);
+    font-size: 12px;
+}
+
+/* ── Operation tag headers ───────────────────── */
+.swagger-ui .opblock-tag {
+    border-bottom: 1px solid rgba(255,215,0,0.18);
+    color: var(--text);
+    font-family: var(--font-ui);
+}
+
+.swagger-ui .opblock-tag:hover {
+    background: rgba(255,215,0,0.04);
+}
+
+.swagger-ui .opblock-tag a {
+    color: var(--gold) !important;
+    font-family: var(--font-ui);
+}
+
+.swagger-ui .opblock-tag small {
+    color: var(--text-muted);
+    font-family: var(--font-ui);
+}
+
+/* ── Operation blocks ────────────────────────── */
+.swagger-ui .opblock {
+    background: var(--surface);
+    border: 1px solid rgba(255,215,0,0.16);
+    border-radius: 4px;
+    margin-bottom: 4px;
+    box-shadow: none;
+}
+
+.swagger-ui .opblock .opblock-summary {
+    border-bottom: 1px solid rgba(255,215,0,0.1);
+}
+
+.swagger-ui .opblock .opblock-summary-description {
+    color: var(--text-2);
+    font-family: var(--font-ui);
+}
+
+.swagger-ui .opblock .opblock-summary-path,
+.swagger-ui .opblock .opblock-summary-path__deprecated {
+    font-family: var(--font-ui); font-variant-numeric: tabular-nums;
+    color: var(--text);
+}
+
+.swagger-ui .opblock .opblock-summary-method {
+    border-radius: 3px;
+    font-family: var(--font-ui); font-variant-numeric: tabular-nums;
+    font-size: 11px;
+    font-weight: 700;
+    min-width: 68px;
+    text-align: center;
+}
+
+/* GET — Blue (Island) */
+.swagger-ui .opblock.opblock-get {
+    border-color: rgba(14,104,171,0.4);
+    background: linear-gradient(rgba(14,104,171,0.22), rgba(14,104,171,0.22)), var(--surface-2);
+}
+.swagger-ui .opblock.opblock-get .opblock-summary-method { background: #0E68AB; }
+.swagger-ui .opblock.opblock-get .opblock-summary { border-color: rgba(14,104,171,0.3); }
+
+/* POST — Green (Forest) */
+.swagger-ui .opblock.opblock-post {
+    border-color: rgba(0,115,62,0.4);
+    background: linear-gradient(rgba(0,115,62,0.22), rgba(0,115,62,0.22)), var(--surface-2);
+}
+.swagger-ui .opblock.opblock-post .opblock-summary-method { background: #00733E; }
+.swagger-ui .opblock.opblock-post .opblock-summary { border-color: rgba(0,115,62,0.3); }
+
+/* DELETE — Red (Mountain) */
+.swagger-ui .opblock.opblock-delete {
+    border-color: rgba(211,32,42,0.4);
+    background: linear-gradient(rgba(211,32,42,0.22), rgba(211,32,42,0.22)), var(--surface-2);
+}
+.swagger-ui .opblock.opblock-delete .opblock-summary-method { background: #D3202A; }
+.swagger-ui .opblock.opblock-delete .opblock-summary { border-color: rgba(211,32,42,0.3); }
+
+/* PUT — White (Plains) */
+.swagger-ui .opblock.opblock-put {
+    border-color: rgba(249,250,244,0.3);
+    background: linear-gradient(rgba(249,250,244,0.1), rgba(249,250,244,0.1)), var(--surface-2);
+}
+.swagger-ui .opblock.opblock-put .opblock-summary-method { background: #F9FAF4; color: #150B00; }
+.swagger-ui .opblock.opblock-put .opblock-summary { border-color: rgba(249,250,244,0.22); }
+
+/* PATCH — Black (Swamp) */
+.swagger-ui .opblock.opblock-patch {
+    border-color: rgba(180,150,120,0.3);
+    background: linear-gradient(rgba(21,11,0,0.6), rgba(21,11,0,0.6)), var(--surface-2);
+}
+.swagger-ui .opblock.opblock-patch .opblock-summary-method { background: #150B00; border: 1px solid rgba(249,250,244,0.18); }
+.swagger-ui .opblock.opblock-patch .opblock-summary { border-color: rgba(180,150,120,0.2); }
+
+/* ── Expanded block body ─────────────────────── */
+.swagger-ui .opblock-body {
+    background: var(--surface);
+}
+
+.swagger-ui .opblock-description-wrapper p,
+.swagger-ui .opblock-external-docs-wrapper p,
+.swagger-ui .opblock-title_normal p {
+    color: var(--text-2);
+    font-family: var(--font-ui);
+}
+
+.swagger-ui .opblock-section-header {
+    background: var(--surface);
+    border-bottom: 1px solid rgba(255,215,0,0.1);
+}
+
+.swagger-ui .opblock-section-header label {
+    color: var(--text);
+    font-family: var(--font-ui);
+}
+
+/* ── Buttons ─────────────────────────────────── */
+.swagger-ui .btn {
+    background: transparent;
+    border: 1px solid rgba(255,215,0,0.35);
+    border-radius: 4px;
+    color: var(--gold);
+    font-family: var(--font-ui);
+    font-weight: 500;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.swagger-ui .btn:hover {
+    background: rgba(255,215,0,0.08);
+    border-color: rgba(255,215,0,0.55);
+}
+
+.swagger-ui .btn.execute {
+    background: var(--gold);
+    border-color: var(--gold);
+    color: var(--on-gold);
+    font-weight: 700;
+}
+
+.swagger-ui .btn.execute:hover {
+    background: var(--primary-hover);
+    border-color: var(--primary-hover);
+}
+
+.swagger-ui .btn.cancel {
+    border-color: rgba(255,87,34,0.4);
+    color: var(--danger);
+}
+
+.swagger-ui .btn.cancel:hover {
+    background: rgba(255,87,34,0.08);
+}
+
+/* ── Hide Authorize button — nav bar login is used instead ── */
+.swagger-ui .auth-wrapper,
+.swagger-ui .authorization__btn {
+    display: none !important;
+}
+
+/* ── Inputs / selects ────────────────────────── */
+.swagger-ui input[type=text],
+.swagger-ui input[type=password],
+.swagger-ui input[type=email],
+.swagger-ui input[type=search],
+.swagger-ui textarea,
+.swagger-ui select {
+    background: var(--surface) !important;
+    border: 1px solid var(--gold-glow-md) !important;
+    color: var(--text) !important;
+    font-family: var(--font-ui);
+    border-radius: 4px;
+}
+
+.swagger-ui input[type=text]:focus,
+.swagger-ui input[type=password]:focus,
+.swagger-ui textarea:focus {
+    border-color: rgba(255,215,0,0.5) !important;
+    outline: none;
+    box-shadow: 0 0 0 2px rgba(255,215,0,0.1);
+}
+
+/* ── Parameters ──────────────────────────────── */
+.swagger-ui .parameters-col_name .parameter__name {
+    color: var(--text);
+    font-family: var(--font-ui); font-variant-numeric: tabular-nums;
+}
+
+.swagger-ui .parameter__name.required::after {
+    color: var(--danger);
+}
+
+.swagger-ui .parameter__type {
+    color: rgba(255,215,0,0.8);
+    font-family: var(--font-ui); font-variant-numeric: tabular-nums;
+    font-size: 12px;
+}
+
+.swagger-ui .parameters-col_description p {
+    color: var(--text-2);
+}
+
+.swagger-ui table thead tr td,
+.swagger-ui table thead tr th {
+    color: var(--text-muted);
+    border-bottom: 1px solid var(--border-muted);
+    font-family: var(--font-ui);
+    font-weight: 600;
+}
+
+/* ── Responses ───────────────────────────────── */
+.swagger-ui .response-col_status {
+    color: var(--gold);
+    font-family: var(--font-ui); font-variant-numeric: tabular-nums;
+    font-weight: 600;
+}
+
+.swagger-ui .response-col_description .response-undocumented {
+    color: var(--text-subtle);
+}
+
+.swagger-ui .responses-inner h4,
+.swagger-ui .responses-inner h5 {
+    color: var(--text-2);
+    font-family: var(--font-ui);
+}
+
+/* ── Code / pre ──────────────────────────────── */
+.swagger-ui pre,
+.swagger-ui code {
+    background: var(--surface) !important;
+    color: var(--text) !important;
+    font-family: var(--font-ui); font-variant-numeric: tabular-nums !important;
+    border: 1px solid rgba(255,215,0,0.1) !important;
+    border-radius: 3px;
+}
+
+.swagger-ui .highlight-code {
+    background: var(--surface);
+}
+
+.swagger-ui .microlight {
+    background: var(--surface) !important;
+    font-family: var(--font-ui); font-variant-numeric: tabular-nums !important;
+}
+
+/* ── Models ──────────────────────────────────── */
+.swagger-ui section.models {
+    border: 1px solid rgba(255,215,0,0.18);
+    border-radius: 4px;
+}
+
+.swagger-ui section.models.is-open h4 {
+    border-bottom: 1px solid rgba(255,215,0,0.18);
+    color: var(--text);
+    font-family: var(--font-ui);
+}
+
+.swagger-ui .model-container {
+    background: var(--surface);
+    margin: 0 20px 15px;
+    border-radius: 4px;
+}
+
+.swagger-ui .model-box {
+    background: transparent;
+}
+
+.swagger-ui .model .property {
+    color: var(--text-2);
+    font-family: var(--font-ui); font-variant-numeric: tabular-nums;
+}
+
+.swagger-ui .model-title {
+    color: var(--text);
+    font-family: var(--font-ui);
+}
+
+.swagger-ui .prop-type {
+    color: #0E68AB;
+    font-family: var(--font-ui); font-variant-numeric: tabular-nums;
+}
+
+.swagger-ui .prop-format {
+    color: rgba(255,215,0,0.7);
+    font-family: var(--font-ui); font-variant-numeric: tabular-nums;
+}
+
+/* ── Tabs ────────────────────────────────────── */
+.swagger-ui .tab li {
+    color: var(--text-muted);
+    font-family: var(--font-ui);
+}
+
+.swagger-ui .tab li.active {
+    color: var(--gold);
+}
+
+.swagger-ui .tab li.active::after {
+    background: var(--gold);
+}
+
+/* ── Auth modal ──────────────────────────────── */
+.swagger-ui .dialog-ux .modal-ux {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.65), 0 0 24px rgba(255,215,0,0.08);
+    border-radius: 6px;
+}
+
+.swagger-ui .dialog-ux .modal-ux-header {
+    background: var(--surface);
+    border-bottom: 1px solid rgba(255,215,0,0.18);
+    border-radius: 6px 6px 0 0;
+    padding: 16px 20px;
+}
+
+.swagger-ui .dialog-ux .modal-ux-header h3 {
+    color: var(--gold);
+    font-family: var(--font-ui);
+    font-weight: 700;
+}
+
+.swagger-ui .dialog-ux .modal-ux-content {
+    padding: 20px;
+}
+
+.swagger-ui .dialog-ux .modal-ux-content p {
+    color: var(--text-2);
+    font-family: var(--font-ui);
+}
+
+/* ── SVG icons ───────────────────────────────── */
+.swagger-ui svg.arrow {
+    fill: var(--gold);
+}
+
+.swagger-ui .expand-methods svg,
+.swagger-ui .expand-operation svg {
+    fill: rgba(255,215,0,0.6);
+}
+
+/* ── Misc ────────────────────────────────────── */
+.swagger-ui .loading-container .loading::after {
+    border-color: var(--gold) transparent transparent;
+}
+
+.swagger-ui select option {
+    background: var(--surface);
+    color: var(--text);
+}
+
+.swagger-ui .servers select {
+    background: var(--surface);
+    border: 1px solid var(--gold-glow-md);
+    color: var(--text);
+}
+
+.swagger-ui .markdown p,
+.swagger-ui .markdown li {
+    color: var(--text);
+    font-family: var(--font-ui);
+}
+
+.swagger-ui .renderedMarkdown p a,
+.swagger-ui .markdown a {
+    color: var(--gold);
+}

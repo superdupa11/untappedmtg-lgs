@@ -1,0 +1,53 @@
+{# ── icon ──────────────────────────────────────────────────────────────────
+   Line icons for the admin pages, from the same 24px stroke set as layout.html's drawer and
+   quick-action bar, and the same set as Central's admin. admin.css's .admin-ico draws them in
+   the current text color.
+   Use: {% import "macros/admin.html" as adm %} … {{ adm.icon("orders", 18) }}
+#}
+{% set ICONS = {
+    "home": '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+    "central": '<circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2.2 2.3 3.3 5 3.3 8s-1.1 5.7-3.3 8c-2.2-2.3-3.3-5-3.3-8S9.8 6.3 12 4z"/>',
+    "formats": '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 12h.01M16 10h.01M16 14h.01"/>',
+    "layouts": '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/>',
+    "retention": '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5 6-5 1.4 0 2.6.3 3.6.9M20.5 15.5a3.5 3.5 0 1 1-1-2.5M20.5 10.5v2.6h-2.6"/>',
+    "users": '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5 6-5s6 1.7 6 5M17 11a3 3 0 1 0 0-6M21 20c0-2.6-1.6-4.2-4-4.7"/>',
+    "settings": '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+    "maintenance": '<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/>',
+    "logs": '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/>',
+    "docs": '<path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6"/>',
+    "external": '<path d="M14 5h5v5M19 5l-8 8M17 14v5H5V7h5"/>',
+    "chevron": '<path d="M9 6l6 6-6 6"/>',
+    "more": '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
+    "warning": '<path d="M12 4 2.5 20h19zM12 10v4M12 17h.01"/>',
+    "check": '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    "logout": '<path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/>',
+} %}
+
+{% macro icon(name, size=18) -%}
+<svg class="admin-ico" viewBox="0 0 24 24" width="{{ size }}" height="{{ size }}" aria-hidden="true">{{ ICONS[name] | safe }}</svg>
+{%- endmacro %}
+
+{# ── toggle ────────────────────────────────────────────────────────────────
+   A labelled on/off switch for a settings form. admin.js's syncToggle() keeps its label in step.
+#}
+{% macro toggle(id, off="Disabled", on="Enabled", checked=False, also="") -%}
+<div class="toggle-wrap">
+    <label class="toggle-switch">
+        <input type="checkbox" id="{{ id }}" data-on="{{ on }}" data-off="{{ off }}"{% if checked %} checked{% endif %} onchange="syncToggle(this){% if also %}; {{ also }}{% endif %}">
+        <span class="toggle-slider"></span>
+    </label>
+    <span class="toggle-label" id="{{ id }}-label">{{ on if checked else off }}</span>
+</div>
+{%- endmacro %}
+
+{# ── secret ────────────────────────────────────────────────────────────────
+   A password-style input with a show/hide button.
+#}
+{% macro secret(id, placeholder="", autocomplete="new-password") -%}
+<div class="input-with-toggle">
+    <input class="form-input" type="password" id="{{ id }}" placeholder="{{ placeholder }}" autocomplete="{{ autocomplete }}">
+    <button type="button" class="toggle-vis-btn" onclick="toggleVis('{{ id }}', this)" aria-label="Show or hide" title="Show or hide">
+        <svg class="admin-ico" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>
+    </button>
+</div>
+{%- endmacro %}

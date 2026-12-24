@@ -1,0 +1,232 @@
+{# Event pages ("Events" in the UI), from API/handlers/event_view.py's build_event(). UntappedMTG LGS
+   and UntappedMTG Central keep identical copies of this file, event_view.py and static/events.css
+   (docs/lgs_parity.md), so keep app-specific markup out: each app passes its own URLs in. #}
+{% from "macros/components.html" import identity_ring %}
+
+{% macro pips(entrant) -%}
+<span class="ev-pips" aria-hidden="true">{% for colors in entrant.pips %}<span class="ev-pip" style="background: {{ identity_ring(colors) }}"></span>{% endfor %}</span>
+{%- endmacro %}
+
+{% macro tbd_pips(has_teams) -%}
+<span class="ev-pips" aria-hidden="true"><span class="ev-pip ev-pip--tbd"></span>{% if has_teams %}<span class="ev-pip ev-pip--tbd"></span>{% endif %}</span>
+{%- endmacro %}
+
+{% macro players_line(entrant) -%}
+{%- if entrant.players %}<span class="ev-players">{% for p in entrant.players %}{% if p.url %}<a href="{{ p.url }}">{{ p.name }}</a>{% else %}{{ p.name }}{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}</span>{% endif -%}
+{%- endmacro %}
+
+{% macro entrant_name(entrant, tag='') -%}
+{%- if entrant.url %}<a class="ev-name" href="{{ entrant.url }}">{{ entrant.name }}{{ tag }}</a>{% else %}<span class="ev-name">{{ entrant.name }}{{ tag }}</span>{% endif -%}
+{%- endmacro %}
+
+{% macro entrant_cell(entrant) -%}
+<div class="ev-entrant">{{ pips(entrant) }}<div class="ev-entrant-text">{{ entrant_name(entrant) }}{{ players_line(entrant) }}</div></div>
+{%- endmacro %}
+
+{% macro match_card(m, has_teams) -%}
+<article class="ev-match{% if m.seeded %} ev-match--seeded{% endif %}{% if m.live %} ev-match--live{% endif %}" aria-label="{{ m.label }}">
+    {%- for r in m.rows %}
+    <div class="ev-row{% if not r.entrant %} ev-row--tbd{% elif r.result %} ev-row--{{ r.result }}{% endif %}">
+        {%- if m.seeded %}<span class="ev-seed ev-num">{{ r.seed if r.seed else '' }}</span>{% endif %}
+        {%- if r.entrant %}{{ pips(r.entrant) }}{% else %}{{ tbd_pips(has_teams) }}{% endif %}
+        <div class="ev-entrant-text">
+            {%- if r.entrant %}
+            <span class="ev-name">{% if r.entrant.url %}<a href="{{ r.entrant.url }}">{{ r.entrant.name }}</a>{% else %}{{ r.entrant.name }}{% endif %}{% if r.result == 'win' %} <span class="ev-wtag">WIN</span>{% endif %}</span>
+            {{- players_line(r.entrant) }}
+            {%- else %}<span class="ev-name">{{ r.placeholder }}</span>{% endif %}
+        </div>
+        <span class="ev-score ev-num"{% if m.scoreTitle %} title="{{ m.scoreTitle }}"{% endif %}>{{ r.score }}</span>
+    </div>
+    {%- endfor %}
+    <div class="ev-foot">
+        {%- if m.state == 'done' %}
+        <span class="ev-num">{{ m.time }}{% if m.drawn %} · Draw{% endif %}{% if m.timeCalled %} · Time called{% endif %}</span>
+        {%- elif m.state == 'live' %}
+        <span class="ev-playing">Playing now{% if m.progress %} · {{ m.progress }}{% endif %}</span>
+        {%- elif m.state == 'pending' %}
+        <span>{{ m.label }}</span>
+        {%- else %}
+        <span>{{ 'Scheduled' if m.state == 'sched' else '' }}</span>
+        {%- endif %}
+        {%- if m.links %}<span class="ev-foot-links">{% for l in m.links %}<a href="{{ l.url }}">{{ l.label }} ›</a>{% endfor %}</span>{% endif %}
+    </div>
+</article>
+{%- endmacro %}
+
+{# The tabs over a row that scrolls sideways (.ev-swipe, the very next element): one per round, plus
+   an optional last one (the bracket's Champion). Hidden until the row is wider than the screen;
+   page_script() then shows them and keeps them in step with the scroll. #}
+{% macro swipe_tabs(rounds, start, last_label='') -%}
+<div class="ev-tabs" aria-label="Rounds">
+    {%- for r in rounds %}<button type="button" class="ev-tab{% if r.live %} ev-tab--live{% endif %}" data-col="{{ loop.index0 }}" aria-current="{{ 'true' if loop.index0 == start else 'false' }}">{{ r.name }}</button>{% endfor -%}
+    {%- if last_label %}<button type="button" class="ev-tab" data-col="{{ rounds | length }}" aria-current="false">{{ last_label }}</button>{% endif -%}
+</div>
+{%- endmacro %}
+
+{# The page below the breadcrumb. Its root carries data-status, which the pages' polling reads to
+   stop once the event is no longer Live. #}
+{% macro body(ev, eyebrow='') -%}
+<div class="ev-page" id="eventBody" data-status="{{ ev.status }}">
+    <section class="ev-hero">
+        <div>
+            <div class="ev-eyebrow">{{ eyebrow }}</div>
+            <h1 class="ev-title">{{ ev.name }}</h1>
+            <div class="ev-meta">{% for c in ev.chips %}<span class="ev-chip">{{ c }}</span>{% endfor %}</div>
+        </div>
+        <div class="ev-status">
+            <span class="ev-pill ev-pill--{{ ev.pill.kind }}">{{ ev.pill.text }}</span>
+            {% if ev.sub %}<span class="ev-status-sub">{{ ev.sub }}</span>{% endif %}
+        </div>
+    </section>
+
+    {% if ev.podium %}
+    <div class="ev-podium">
+        {% for p in ev.podium %}
+        <div class="ev-place ev-place--{{ p.medal }}">
+            <span class="ev-medal ev-medal--{{ p.medal }} ev-num">{{ p.label }}</span>
+            <span class="ev-place-name">{{ p.entrant.name }}</span>
+            <span class="ev-place-sub">{{ p.sub }}</span>
+        </div>
+        {% endfor %}
+    </div>
+    {% elif ev.nowPlaying %}
+    <div class="ev-now">
+        <span class="ev-eyebrow">Now playing</span>
+        {% for n in ev.nowPlaying %}<span class="ev-now-item">{{ n.text }} <span>· {{ n.where }}</span></span>{% endfor %}
+    </div>
+    {% endif %}
+
+    {% if not ev.groupsStarted %}
+    <section class="ev-sec" aria-label="Entrants">
+        <div class="ev-sec-head"><h2 class="ev-sec-title">{{ ev.noun | capitalize }}s</h2></div>
+        {% if ev.entrants %}
+        <div class="ev-entrants">
+            {% for e in ev.entrants %}<div class="ev-entrant-card">{{ entrant_cell(e) }}</div>{% endfor %}
+        </div>
+        {% else %}
+        <div class="ev-empty">No {{ ev.noun }}s entered yet.</div>
+        {% endif %}
+    </section>
+    {% else %}
+    <section class="ev-sec" aria-label="Group stage">
+        <div class="ev-sec-head">
+            <h2 class="ev-sec-title">Group stage</h2>
+            <p class="ev-sec-note">{{ ev.groupNote }}</p>
+        </div>
+        {% for g in ev.groups %}
+        <div class="ev-panel">
+            <div class="ev-panel-head"><span class="ev-tag">{{ g.title }}</span><span class="ev-tag">{{ g.tag }}</span></div>
+            <div class="ev-scroll">
+                <table class="ev-table">
+                    <thead><tr>
+                        <th>#</th><th>{{ ev.noun | capitalize }}</th>
+                        {% for r in g.roundNumbers %}<th class="c">R{{ r }}</th>{% endfor %}
+                        {% if ev.showPoints %}<th class="r">Pts</th>{% endif %}
+                        <th class="r">Margin</th><th class="r">W–L{% if ev.showPoints %}–D{% endif %}</th>
+                    </tr></thead>
+                    <tbody>
+                        {% for row in g.rows %}
+                        <tr{% if row.advanced %} class="ev-adv"{% endif %}>
+                            <td class="ev-rank ev-num">{{ row.place if row.place else '–' }}{% if row.tied %}<span class="ev-tie" title="Tied: staff will break it">=</span>{% endif %}</td>
+                            <td>{{ entrant_cell(row.entrant) }}</td>
+                            {% for f in row.form %}<td class="c">{% if f.mark %}<span class="ev-form{% if f.kind %} ev-form--{{ f.kind }}{% endif %}"{% if f.title %} title="{{ f.title }}"{% endif %}>{{ f.mark }}</span>{% endif %}</td>{% endfor %}
+                            {% if ev.showPoints %}<td class="r ev-num">{{ row.points }}</td>{% endif %}
+                            <td class="r ev-margin ev-num">{{ row.margin }}</td>
+                            <td class="r ev-record ev-num">{{ row.record }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {{ swipe_tabs(g.rounds, g.roundStart) }}
+        <div class="ev-rounds ev-swipe" data-key="group-{{ g.number }}" data-start="{{ g.roundStart }}" tabindex="0" aria-label="{{ g.title if ev.groups | length > 1 else 'Group' }} rounds">
+            {% for r in g.rounds %}
+            <div class="ev-round">
+                <div class="ev-round-head">
+                    <span class="ev-round-name">{% if ev.groups | length > 1 %}{{ g.title }} · {% endif %}{{ r.name }}</span>
+                    <span class="ev-round-state{% if r.state.live %} ev-round-state--live{% endif %} ev-num">{{ r.state.text }}</span>
+                </div>
+                {% for m in r.matches %}{{ match_card(m, ev.hasTeams) }}{% endfor %}
+                {% for b in r.byes %}<div class="ev-bye">Bye: {{ b.name }}</div>{% endfor %}
+            </div>
+            {% endfor %}
+        </div>
+        {% endfor %}
+    </section>
+    {% endif %}
+
+    <section class="ev-sec" aria-label="Playoff">
+        <div class="ev-sec-head">
+            <h2 class="ev-sec-title">Playoff</h2>
+            <p class="ev-sec-note">{{ ev.playoffNote }}</p>
+        </div>
+        {{ swipe_tabs(ev.bracket, ev.bracketStart, 'Champion') }}
+        {# One column per round, then the champion. A slot's classes draw its lines (events.css). #}
+        <div class="ev-bk ev-swipe" style="--rounds: {{ ev.bracket | length }}; --cols: {{ ev.bracket | length + 1 }}" data-key="bracket" data-start="{{ ev.bracketStart }}" tabindex="0" aria-label="Playoff bracket">
+            {% for r in ev.bracket %}
+            {%- set ri = loop.index0 %}{% set last = loop.last %}
+            <div class="ev-bk-col">
+                <div class="ev-bhead">{{ r.name }}</div>
+                <div class="ev-bk-body">
+                    {%- for m in r.matches %}
+                    <div class="ev-bk-slot {{ 'ev-bk-slot--solo' if last else ('ev-bk-slot--up' if loop.index is odd else 'ev-bk-slot--down') }}
+                        {%- if ri %} ev-bk-slot--in{% endif %}{% if m.lineOut %} ev-bk-slot--out-{{ m.lineOut }}{% endif %}{% if m.lineIn %} ev-bk-slot--in-{{ m.lineIn }}{% endif %}">{{ match_card(m, ev.hasTeams) }}</div>
+                    {%- endfor %}
+                </div>
+            </div>
+            {% endfor %}
+            <div class="ev-bk-col">
+                <div class="ev-bhead">&nbsp;</div>
+                <div class="ev-bk-body"><div class="ev-bk-slot">
+                    {% if ev.champion %}
+                    <div class="ev-champ">
+                        <span class="ev-champ-label">Champion</span>
+                        {{ pips(ev.champion) }}
+                        <span class="ev-champ-name">{{ ev.champion.name }}</span>
+                        {{ players_line(ev.champion) }}
+                        {% if ev.championNote %}<span class="ev-champ-sub">{{ ev.championNote }}</span>{% endif %}
+                    </div>
+                    {% else %}
+                    <div class="ev-champ ev-champ--tbd">
+                        <span class="ev-champ-label">Champion</span>
+                        <span class="ev-champ-name">{{ 'Not decided' if ev.status == 'Complete' else 'To be decided' }}</span>
+                    </div>
+                    {% endif %}
+                </div></div>
+            </div>
+        </div>
+    </section>
+</div>
+{%- endmacro %}
+
+{# One event in a list. item: url, name, live, month, day, sub, pill {text, kind}, side (optional line). #}
+{% macro event_card(item) -%}
+<a class="ev-card{% if item.live %} ev-card--live{% endif %}" href="{{ item.url }}">
+    <span class="ev-datetile ev-num"><span>{{ item.month }}</span>{{ item.day }}</span>
+    <span class="ev-card-title">{{ item.name }}</span>
+    <span class="ev-card-side">
+        <span class="ev-pill ev-pill--{{ item.pill.kind }}">{{ item.pill.text }}</span>
+        {% if item.side %}<span class="ev-card-sub">{{ item.side }}</span>{% endif %}
+    </span>
+    <span class="ev-card-sub">{{ item.sub }}</span>
+</a>
+{%- endmacro %}
+
+{# The chip a game's page shows above its results: the event and where in it. #}
+{% macro event_chip(url, text) -%}
+<a class="ev-evchip" href="{{ url }}">{{ text }} ›</a>
+{%- endmacro %}
+
+{# The script both apps' event pages end with.
+   Sideways rows (.ev-swipe: the group rounds and the bracket): when a row is wider than the screen,
+   its round tabs show, follow the scroll, and scroll to a round when tapped. Each row opens on its
+   data-start column, the round being played. Listeners sit on the document, so they keep working
+   after the polling swaps the page.
+   The polling: while the event is Live, fetch the page again every `seconds` and swap in its
+   #eventBody. A row the viewer scrolled away from its start stays where they left it; a row still on
+   its start follows the play to the new start, so a screen nobody touches keeps up. Stops when the
+   event leaves Live, and waits while the tab is hidden. #}
+{% macro page_script(seconds) -%}
+<script src="/static/event_page.js?version={{ asset_version('event_page.js') }}" data-every="{{ seconds | int }}"></script>
+{%- endmacro %}

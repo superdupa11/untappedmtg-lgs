@@ -1,0 +1,53 @@
+<nav class="nav">
+    <a class="nav-brand" href="/home">
+        <div class="nav-brand-icon" aria-hidden="true">✦</div>
+        <span class="nav-brand-text">UntappedMTG LGS</span>
+    </a>
+    <div class="nav-links">
+        <a class="nav-link" href="/home">Home</a>
+        <a class="nav-link" href="/players">Players</a>
+        <a class="nav-link" href="/decks">Decks</a>
+        <a class="nav-link" href="/games">Games</a>
+        <a class="nav-link" href="/leaderboard">Leaderboard</a>
+        <a class="nav-link" href="/tools">Tools</a>
+        <a class="nav-link active" href="/docs">API</a>
+        <a class="nav-link" href="/admin" data-admin-only style="display:none">Admin</a>
+    </div>
+    <div class="nav-actions">
+        <div id="navAuth">
+            <button class="nav-login-btn" onclick="openLogin()">Login</button>
+        </div>
+        <button class="hamburger" onclick="toggleMobile()">☰</button>
+    </div>
+</nav>
+<div class="mobile-nav" id="mobileNav">
+    <a href="/home">Home</a>
+    <a href="/players">Players</a>
+    <a href="/decks">Decks</a>
+    <a href="/games">Games</a>
+    <a href="/leaderboard">Leaderboard</a>
+    <a href="/tools">Tools</a>
+    <a href="/docs">API</a>
+    <a href="/admin" data-admin-only style="display:none">Admin</a>
+</div>
+<!-- Only ✕ closes the sign-in pop-up, as in layout.html: a stray click outside shouldn't lose the form. -->
+<div class="modal-overlay" id="loginModal">
+    <div class="modal">
+        <button class="modal-close" onclick="closeLogin()">✕</button>
+        <div class="modal-title">Sign In</div>
+        <div class="modal-subtitle">Access your MTG stats tracker</div>
+        <form id="loginForm" onsubmit="handleLogin(event)">
+            <div class="form-group">
+                <label class="form-label">Username</label>
+                <input class="form-input" type="text" id="loginUsername" placeholder="your username" required autocomplete="username">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Password</label>
+                <input class="form-input" type="password" id="loginPassword" placeholder="••••••••" required autocomplete="current-password">
+            </div>
+            <div id="loginError" style="color:var(--danger);font-size:13px;margin-bottom:12px;display:none;"></div>
+            <button type="submit" class="submit-btn" id="loginSubmit">Sign In</button>
+        </form>
+    </div>
+</div>
+<div class="toast-container" id="toastContainer"></div>

@@ -1,0 +1,146 @@
+{# ── seat_hex ──────────────────────────────────────────────────────────────
+   Upkeep seat tint for one color letter (W, U, B, R, G, C). These are ring/dot/bar
+   colors, not mana-symbol colors (those are the --pip-* tokens). layout.html's
+   SEAT_COLORS is the JS copy for client-rendered rows — keep the two in sync.
+#}
+{% macro seat_hex(c) -%}
+{{ {'W':'#f2f0e8','U':'#2196f3','B':'#4a4a4a','R':'#f44336','G':'#4caf50','C':'#9e9e9e'}.get(c, '#9e9e9e') }}
+{%- endmacro %}
+
+
+{# ── identity_ring ─────────────────────────────────────────────────────────
+   The CSS value for an .id-ring's --ring: one color is solid, two or more split the
+   ring into equal hard-edged arcs, clockwise from 12 o'clock, none falls back to the
+   gold hairline.
+   colors: list of color letters in WUBRG order (pass `code | color_chars`).
+   Use: <div class="id-ring" style="--ring: {{ identity_ring(colors) }}">
+#}
+{% macro identity_ring(colors) -%}
+{%- if not colors -%}var(--border)
+{%- elif colors | length == 1 -%}{{ seat_hex(colors[0]) }}
+{%- else -%}{%- set arc = 360 // (colors | length) -%}conic-gradient({% for c in colors %}{{ seat_hex(c) }} {{ arc * loop.index0 }}deg {{ arc * loop.index }}deg{% if not loop.last %}, {% endif %}{% endfor %})
+{%- endif -%}
+{%- endmacro %}
+
+
+{# ── identity_bar ──────────────────────────────────────────────────────────
+   identity_ring for thin vertical bars, where arcs turn to mush: the same colors as
+   equal hard-edged bands, top to bottom.
+#}
+{% macro identity_bar(colors) -%}
+{%- if not colors -%}var(--border)
+{%- elif colors | length == 1 -%}{{ seat_hex(colors[0]) }}
+{%- else -%}{%- set band = 100 / (colors | length) -%}linear-gradient(to bottom{% for c in colors %}, {{ seat_hex(c) }} {{ '%.2f' | format(band * loop.index0) }}% {{ '%.2f' | format(band * loop.index) }}%{% endfor %})
+{%- endif -%}
+{%- endmacro %}
+
+
+{# ── identity_glow ─────────────────────────────────────────────────────────
+   No-art fallback behind initials: a radial glow of the ring's first color
+   (gold when there are no colors).
+#}
+{% macro identity_glow(colors) -%}
+{%- set c = seat_hex(colors[0]) if colors else '#ffd700' -%}
+radial-gradient(circle at 50% 40%, {{ c }}55 0%, {{ c }}18 45%, var(--art-inner) 80%)
+{%- endmacro %}
+
+
+{# ── color_dots ────────────────────────────────────────────────────────────
+   Small seat-colored dots (namebars, under names). Renders nothing for no colors.
+   colors: list of color letters; size: dot diameter in px.
+#}
+{% macro color_dots(colors, size=10) -%}
+{%- if colors %}<span class="cdots" style="--cdot:{{ size }}px">{% for c in colors %}<span class="cdot" style="background:{{ seat_hex(c) }}"></span>{% endfor %}</span>{% endif -%}
+{%- endmacro %}
+
+
+{# ── mana_pip ──────────────────────────────────────────────────────────────
+   Renders a single color-identity chip: the mtg-mana-sprite icon for W/U/B/R/G,
+   or a lettered fallback chip for colorless (C), since the sprite has no
+   colorless symbol.
+   code: color letter (W, U, B, R, G, C)
+   css_class: the page's own chip class(es) that carry sizing/spacing (e.g.
+              "mana-pip", "mana-pip lg", "cx-pip", "cx-pip sm")
+#}
+{% macro mana_pip(code, css_class='mana-pip') %}
+<span class="{{ css_class }} {{ code }}">{% if code in ['W','U','B','R','G'] %}<svg class="mana-pip-icon"><use href="#mtg-mana-{{ code|lower }}"></use></svg>{% else %}{{ code }}{% endif %}</span>
+{%- endmacro %}
+
+
+{# ── pagination ────────────────────────────────────────────────────────────
+   Numbered pagination (current page ±2, with ellipsis gaps and a jump to the
+   first/last page). Links carry data-page-link so dynamicFilterFetch()
+   (layout.html) can intercept clicks and swap results in without a full page
+   reload.
+   page: current page (1-indexed)
+   total_pages: total page count
+   base_url: e.g. "/games"
+   qs: pre-built query-string fragment for the active filters, starting with
+       "&" (no leading "?") — appended after "?page=N"
+#}
+{% macro pagination(page, total_pages, base_url, qs='') %}
+{% if total_pages > 1 %}
+<div class="pagination">
+    {% if page > 1 %}
+    <a class="pagination-btn" href="{{ base_url }}?page={{ page - 1 }}{{ qs }}" data-page-link>← Prev</a>
+    {% else %}
+    <span class="pagination-btn pagination-btn--disabled">← Prev</span>
+    {% endif %}
+
+    {% set left = [2, page - 2] | max %}
+    {% set right = [total_pages - 1, page + 2] | min %}
+    <a class="pagination-btn{% if page == 1 %} active{% endif %}" href="{{ base_url }}?page=1{{ qs }}" data-page-link>1</a>
+    {% if left > 2 %}<span class="pagination-ellipsis">…</span>{% endif %}
+    {% for p in range(left, right + 1) %}
+    <a class="pagination-btn{% if page == p %} active{% endif %}" href="{{ base_url }}?page={{ p }}{{ qs }}" data-page-link>{{ p }}</a>
+    {% endfor %}
+    {% if right < total_pages - 1 %}<span class="pagination-ellipsis">…</span>{% endif %}
+    <a class="pagination-btn{% if page == total_pages %} active{% endif %}" href="{{ base_url }}?page={{ total_pages }}{{ qs }}" data-page-link>{{ total_pages }}</a>
+
+    {% if page < total_pages %}
+    <a class="pagination-btn" href="{{ base_url }}?page={{ page + 1 }}{{ qs }}" data-page-link>Next →</a>
+    {% else %}
+    <span class="pagination-btn pagination-btn--disabled">Next →</span>
+    {% endif %}
+</div>
+{% endif %}
+{% endmacro %}
+
+
+{# ── favorite_card_position ────────────────────────────────────────────────
+   The "X% Y%" CSS position string for a player's chosen Profile Card art
+   focal point (object-position on avatar <img>s, background-position on the
+   Planeswalker .pw-art box) — dead center when the player never set one.
+   player: the player dict (favoriteCardArtFocusX/Y may be absent or NULL)
+#}
+{% macro favorite_card_position(player) -%}
+{{ player.get('favoriteCardArtFocusX') if player.get('favoriteCardArtFocusX') is not none else 50 }}% {{ player.get('favoriteCardArtFocusY') if player.get('favoriteCardArtFocusY') is not none else 50 }}%
+{%- endmacro %}
+
+{# ── favorite_card_art_url ─────────────────────────────────────────────────
+   The art_crop URL for a player's Profile Card art, via the local Scryfall
+   image cache. favoriteCardFace is 'back' when the player picked the back of a
+   reversible card; absent/NULL means front.
+   player: the player dict (favoriteCardScryfallId must be set)
+#}
+{% macro favorite_card_art_url(player) -%}
+/api/scryfall-cache/image/{{ player.get('favoriteCardScryfallId') }}?size=art_crop&face={{ 'back' if player.get('favoriteCardFace') == 'back' else 'front' }}
+{%- endmacro %}
+
+
+{# ── stat_card ─────────────────────────────────────────────────────────────
+   Renders a .stat-card.
+   value:  the large number/text to display
+   label:  the small label beneath
+   href:   optional — wraps the card in an <a> tag if provided
+#}
+{% macro stat_card(value, label, href=none) %}
+{% if href %}
+<a class="stat-card" href="{{ href }}" style="text-decoration:none;color:inherit;">
+{% else %}
+<div class="stat-card">
+{% endif %}
+    <div class="stat-card-value">{{ value }}</div>
+    <div class="stat-card-label">{{ label }}</div>
+{% if href %}</a>{% else %}</div>{% endif %}
+{% endmacro %}

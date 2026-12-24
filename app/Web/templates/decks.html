@@ -1,0 +1,501 @@
+{% extends "layout.html" %}
+
+{% block styles %}
+<style>
+/* Format chip list gets its own capped scroll container so a
+   growing set of house-rule formats doesn't push the whole filter panel taller — this
+   applies on both the mobile drawer and the desktop sidebar, since it's the same DOM node
+   (see mountFilterPanel() in mobile-shell.js). */
+#deckFormatChips { max-height: 140px; overflow-y: auto; padding-right: 4px; }
+
+/* ── Partner-commander flip card (desktop grid + mobile grid) ──────────────
+   Decks with a second (Partner) commander get a small flip badge on the art;
+   clicking it rotates the art zone 180° to reveal the partner's art/name on
+   the back, instead of the hover-only reveal used elsewhere in the app. Only
+   this page uses these classes, so it doesn't touch the shared
+   .cmdr-partner-badge/.cmdr-partner-overlay mechanism (layout.html) that
+   other pages still rely on. On the desktop card the flip wrapper takes the
+   creature card's art-window geometry (CREATURE DECK CARD in elderspell.css)
+   and both faces fill it. */
+.v3-art-flip, .art-flip {
+    position: relative; flex-shrink: 0; perspective: 1200px;
+}
+.v3-art-flip { width: 85%; align-self: center; margin-top: 6px; aspect-ratio: 626 / 457; }
+.art-flip { width: 100%; aspect-ratio: 7/5; }
+.v3-art-flip-inner, .art-flip-inner {
+    position: relative; width: 100%; height: 100%;
+    transition: transform .5s cubic-bezier(.4,.2,.2,1); transform-style: preserve-3d;
+}
+.v3-art-flip.flipped .v3-art-flip-inner, .art-flip.flipped .art-flip-inner { transform: rotateY(180deg); }
+.v3-art-flip .v3-art, .art-flip .art {
+    position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+}
+.v3-art-back, .art-flip .art-back {
+    transform: rotateY(180deg);
+    display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px;
+}
+.v3-partner-name {
+    font-weight: 800; font-size: 10px; letter-spacing: var(--track-label); text-transform: uppercase; color: #fff;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.9); text-align: center; padding: 0 6px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%;
+}
+.cmdr-flip-badge {
+    position: absolute; top: 6px; right: 6px; z-index: 6;
+    width: 22px; height: 22px; padding: 0; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    background: #000; border: 1.5px solid var(--gold-fill);
+    color: #fff; font-size: 12px; line-height: 1; cursor: pointer;
+    transition: transform .12s ease;
+}
+.cmdr-flip-badge:hover, .cmdr-flip-badge:focus-visible { transform: scale(1.08); }
+
+/* A deck card grows into the portrait on its detail page (same view-transition-name on both
+   cards, deck_detail.html opts in too). Pages that don't opt in keep normal navigation. */
+@media (prefers-reduced-motion: no-preference) {
+    @view-transition { navigation: auto; }
+}
+</style>
+<script>
+/* Back from a deck's page, every card is its own view-transition layer, painted over the one
+   shrinking back into the grid. Lift that deck's layer on top (deck_detail.html does the same on
+   the way in). Needs the Navigation API to know the deck; without it the card still morphs. */
+addEventListener('pagereveal', e => {
+    const from = e.viewTransition && window.navigation?.activation?.from?.url;
+    const deck = from && new URL(from).pathname.match(/^\/decks\/(\d+)$/);
+    if (!deck) return;
+    const style = document.createElement('style');
+    style.textContent = `::view-transition-group(deck-${deck[1]}) { z-index: 1; }`;
+    document.head.append(style);
+});
+</script>
+{% endblock %}
+
+{% block page_title %}Decks{% endblock %}
+{% block filter_title %}Filter Decks{% endblock %}
+
+{% block quick_actions %}
+<button class="qab" onclick="openSheet('searchSheet')" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>Search</button>
+<button class="qab {% if filter_players or filter_decks or filter_format_ids or filter_colors or show_all %}on{% endif %}" style="position:relative" onclick="openDrawer(2)" aria-label="Filters"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Filters{% if filter_players or filter_decks or filter_format_ids or filter_colors or show_all %}<span class="dot"></span>{% endif %}</button>
+<button class="qab primary" onclick="location.href='/decks/create'" aria-label="New Deck"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+<button class="qab {% if mine %}mine-on{% endif %}" data-mine onclick="toggleMine()" aria-label="Only my stuff" aria-pressed="{{ 'true' if mine else 'false' }}"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c0-3.6 3.1-5.5 7-5.5s7 1.9 7 5.5"/></svg><span class="qab-label">Mine</span></button>
+<button class="qab" onclick="openSheet('moreSheet')" aria-label="More"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>More</button>
+{% endblock %}
+
+{% block more_actions %}
+<button class="mitem" onclick="location.href='/games/create'"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Log a Game</button>
+<button class="mitem" onclick="chipSelectOne(document.querySelector('#deckSortChips [data-value=winrate]'));applyDeckFilters();closeShell()"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Sort: Win Rate</button>
+<button class="mitem" onclick="bumpToast('List view is not available yet');closeShell()"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="12" height="16" rx="2"/><path d="M8 21h10a2 2 0 0 0 2-2V8"/></svg>Switch to list view</button>
+<button class="mitem" onclick="const pid=localStorage.getItem('authPlayerId'); closeShell(); if(pid) location.href='/players/'+pid+'/edit'; else openLogin();"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c0-3.6 3.1-5.5 7-5.5s7 1.9 7 5.5"/></svg>Edit Profile</button>
+{% endblock %}
+
+{% block filters %}
+<div class="fgroup">
+    <div class="fgroup-t">Sort</div>
+    <div class="chips" id="deckSortChips">
+        <button type="button" class="chip {% if filter_sort == 'winrate' %}on{% endif %}" data-value="winrate" onclick="chipSelectOne(this);applyDeckFilters()">Win Rate</button>
+        <button type="button" class="chip {% if not filter_sort or filter_sort == 'name' %}on{% endif %}" data-value="name" onclick="chipSelectOne(this);applyDeckFilters()">Name A–Z</button>
+        <button type="button" class="chip {% if filter_sort == 'owner' %}on{% endif %}" data-value="owner" onclick="chipSelectOne(this);applyDeckFilters()">Owner</button>
+        <button type="button" class="chip {% if filter_sort == 'games' %}on{% endif %}" data-value="games" onclick="chipSelectOne(this);applyDeckFilters()">Games</button>
+    </div>
+</div>
+<div class="fgroup">
+    <div class="fgroup-t">Color Identity</div>
+    <div class="mana-chips" id="deckColorChips">
+        {% for c in ['W','U','B','R','G'] %}
+        <button type="button" class="mchip {% if c in filter_colors %}on{% endif %}" data-value="{{ c }}" aria-label="{{ c }}" onclick="chipToggle(this);applyDeckFilters()"><svg viewBox="0 0 48 48"><use href="#mtg-mana-{{ c|lower }}"></use></svg></button>
+        {% endfor %}
+        <button type="button" class="chip {% if 'C' in filter_colors %}on{% endif %}" data-value="C" onclick="chipToggle(this);applyDeckFilters()">C</button>
+    </div>
+</div>
+<div class="fgroup">
+    <div class="fgroup-t">Format</div>
+    <div class="chips" id="deckFormatChips">
+        {% for fmt in formats %}
+        <button type="button" class="chip {% if fmt.gameFormatId in filter_format_ids %}on{% endif %}" data-value="{{ fmt.gameFormatId }}" onclick="chipToggle(this);applyDeckFilters()">{{ fmt.gameFormatName }}</button>
+        {% else %}
+        <div class="filter-empty">—</div>
+        {% endfor %}
+    </div>
+</div>
+<div class="fgroup">
+    <div class="fgroup-t">Player</div>
+    <div class="filter-chip-row" id="playerChips"></div>
+    <div class="ac-wrapper">
+        <input class="form-input" type="text" id="filterPlayer" placeholder="Add player…" autocomplete="off">
+        <div class="ac-dropdown" id="playerDropdown"></div>
+    </div>
+</div>
+<div class="fgroup">
+    <div class="fgroup-t">Deck</div>
+    <div class="filter-chip-row" id="deckChips"></div>
+    <div class="ac-wrapper">
+        <input class="form-input" type="text" id="filterDeck" placeholder="Add deck…" autocomplete="off">
+        <div class="ac-dropdown" id="deckDropdown"></div>
+    </div>
+</div>
+<div class="fgroup" style="border:none">
+    <div class="fgroup-t">Status</div>
+    <div class="chips" id="deckStatusChips">
+        <button type="button" class="chip {% if not show_all %}on{% endif %}" data-value="active" onclick="chipSelectOne(this);applyDeckFilters()">Active</button>
+        <button type="button" class="chip {% if show_all %}on{% endif %}" data-value="inactive" onclick="chipSelectOne(this);applyDeckFilters()">Include inactive</button>
+    </div>
+</div>
+<button type="button" class="fapply" id="deckApplyBtn" onclick="closeShell()">Show {{ total_decks }} Deck{% if total_decks != 1 %}s{% endif %}</button>
+{% endblock %}
+
+{% block content %}
+{% from "macros/components.html" import pagination, identity_ring, color_dots %}
+<div class="page-container">
+    <div class="page-header">
+        <div>
+            <div class="page-title">Decks</div>
+            <div class="page-subtitle" id="decksResultsCount">{{ total_decks }} {% if not show_all %}active {% endif %}deck{% if total_decks != 1 %}s{% endif %}</div>
+        </div>
+        <a class="btn btn-primary desktop-shell-only" href="/decks/create" data-auth-only style="display:none">+ New Deck</a>
+    </div>
+
+    <div class="filter-layout">
+        <aside id="filterPanelDesktopSlot" class="filter-panel desktop-shell-only"></aside>
+
+        <main>
+            <div id="deckResultsArea">
+    {% set deck_qs %}{% if show_all %}&all=1{% endif %}{% for p in filter_players %}&player_id={{ p.id }}{% endfor %}{% for d in filter_decks %}&deck_id={{ d.id }}{% endfor %}{% for f in filter_format_ids %}&format_id={{ f }}{% endfor %}{% for c in filter_colors %}&color={{ c }}{% endfor %}{% if filter_sort and filter_sort != "name" %}&sort={{ filter_sort }}{% endif %}{% endset %}
+
+    <div class="fstrip mobile-shell-only" id="deckFstrip">
+        {% if filter_mine %}<span class="ftag">Mine: {{ filter_mine.label }} <button type="button" onclick="toggleMine()">✕</button></span>{% endif %}
+        {% if filter_sort and filter_sort != 'name' %}<span class="ftag">Sort: {{ {'winrate':'Win Rate','owner':'Owner','games':'Games'}[filter_sort] }} <button type="button" onclick="chipSelectOne(document.querySelector('#deckSortChips [data-value=name]'));applyDeckFilters()">✕</button></span>{% endif %}
+        {% for fid in filter_format_ids %}{% set fmt = (formats | selectattr('gameFormatId','equalto',fid) | first) %}<span class="ftag">{{ fmt.gameFormatName if fmt else fid }} <button type="button" onclick="chipToggle(document.querySelector('#deckFormatChips [data-value=&quot;{{ fid }}&quot;]'));applyDeckFilters()">✕</button></span>{% endfor %}
+        {% for c in filter_colors %}<span class="ftag">{{ {'W':'White','U':'Blue','B':'Black','R':'Red','G':'Green','C':'Colorless'}[c] }} <button type="button" onclick="chipToggle(document.querySelector('#deckColorChips [data-value={{ c }}]'));applyDeckFilters()">✕</button></span>{% endfor %}
+        {% for p in filter_players %}{% if not filter_mine or p.id != filter_mine.id %}<span class="ftag">{{ p.label }} <button type="button" onclick="removeSelectedPlayer({{ p.id }})">✕</button></span>{% endif %}{% endfor %}
+        {% for d in filter_decks %}<span class="ftag">{{ d.label }} <button type="button" onclick="removeSelectedDeck({{ d.id }})">✕</button></span>{% endfor %}
+        {% if show_all %}<span class="ftag">Include inactive <button type="button" onclick="chipSelectOne(document.querySelector('#deckStatusChips [data-value=active]'));applyDeckFilters()">✕</button></span>{% endif %}
+    </div>
+
+    <div class="mgrid mobile-shell-only" id="deckMobileGrid">
+        {% for deck in decks %}
+        {% set colors = deck.colorIdentity | color_chars %}
+        {# Same creature card as Central's phone grid: name + colors, art window, owner line, text box #}
+        <a class="dcard-m id-ring" href="/decks/{{ deck.deckId }}" style="--ring: {{ identity_ring(colors) }}; view-transition-name: deck-{{ deck.deckId }}" data-recent='{{ {"type": "deck", "label": deck.name, "url": "/decks/" ~ deck.deckId} | tojson }}'>
+          <div class="id-ring__inner">
+            <div class="dcard-m-head">
+                <div class="dcard-m-n" title="{{ deck.name }}">{{ deck.name }}</div>
+                {{ color_dots(colors, 10) }}
+            </div>
+            <div class="dcard-m-art">
+                {% if deck.hasCommander2 %}
+                <div class="art-flip">
+                    <div class="art-flip-inner">
+                        {% if deck.commanderArtUrl %}<img class="art" src="{{ deck.commanderArtUrl }}" alt="" loading="lazy" onerror="this.remove();">{% endif %}
+                        <div class="art art-back" {% if deck.commander2ArtUrl %}style="background-image:url('{{ deck.commander2ArtUrl }}');"{% endif %}>
+                            <span class="v3-partner-name">{{ deck.commander2Name or 'Partner Commander' }}</span>
+                        </div>
+                    </div>
+                    <button type="button" class="cmdr-flip-badge" title="Flip to see partner commander" onclick="flipDeckCard(event, this)"
+                            aria-label="Flip card to show partner commander: {{ deck.commander2Name or 'partner commander' }}">⚭</button>
+                </div>
+                {% elif deck.commanderArtUrl %}
+                <img src="{{ deck.commanderArtUrl }}" alt="" loading="lazy" onerror="this.remove();">
+                {% endif %}
+            </div>
+            <div class="dcard-m-o">{{ deck.ownerDisplayName or deck.ownerName }}{% if deck.gameFormatCode %} · {{ deck.gameFormatCode }}{% endif %}</div>
+            <div class="dcard-m-text">
+                <p class="dcard-m-desc{% if not deck.description %} dcard-m-desc--empty{% endif %}">{{ deck.description or 'No description provided.' }}</p>
+                <div class="dcard-m-stats">
+                    <div class="dcard-m-stat dcard-m-stat--wr"><b>{{ deck.winRate if deck.winRate else '—' }}</b><span>Win %</span></div>
+                    <div class="dcard-m-stat"><b>{{ deck.winCount if deck.winCount is defined and deck.winCount != None else '—' }}</b><span>Wins</span></div>
+                    <div class="dcard-m-stat"><b>{{ deck.gamesCount if deck.gamesCount is defined and deck.gamesCount != None else '—' }}</b><span>Games</span></div>
+                </div>
+            </div>
+          </div>
+        </a>
+        {% endfor %}
+    </div>
+    {% if decks %}
+    <div class="mobile-shell-only">{{ pagination(page, total_pages, '/decks', deck_qs) }}</div>
+    {% elif filter_players or filter_decks or filter_format_ids or filter_colors %}
+    <div class="card mobile-shell-only">
+        <div class="empty-state">
+            <div class="empty-state-icon">🔍</div>
+            <div class="empty-state-text">No decks match the selected filters</div>
+        </div>
+    </div>
+    {% else %}
+    <div class="card mobile-shell-only">
+        <div class="empty-state">
+            <div class="empty-state-icon">🃏</div>
+            <div class="empty-state-text">No decks found — <a href="/decks/create">create one</a></div>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="desktop-shell-only">
+    {% if decks %}
+    <div class="deck-grid" id="deckGrid">
+        {% for deck in decks %}
+        {% set colors = deck.colorIdentity | color_chars %}
+        <a class="deck-card-v3 id-ring" href="/decks/{{ deck.deckId }}" data-owner="{{ deck.ownerName | lower }}" data-name="{{ deck.name | lower }}" style="--ring: {{ identity_ring(colors) }}; view-transition-name: deck-{{ deck.deckId }}">
+          <div class="id-ring__inner">
+
+            {# ── Gold namebar with color dots ── #}
+            <div class="v3-foil-header">
+                <div class="v3-deck-name" title="{{ deck.name }}">{{ deck.name }}</div>
+                {% if not deck.active %}
+                <span class="v3-inactive">Inactive</span>
+                {% else %}
+                {{ color_dots(colors) }}
+                {% endif %}
+            </div>
+
+            {# ── Art (flips to reveal partner commander) ── #}
+            <div class="v3-art-flip">
+                <div class="v3-art-flip-inner">
+                    <div class="v3-art" {% if deck.commanderArtUrl %}style="background-image:url('{{ deck.commanderArtUrl }}');"{% endif %}>
+                        <div class="deck-card-placeholder">
+                            <svg viewBox="0 0 160 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                                <rect x="6" y="6" width="148" height="88" rx="3" fill="none" stroke="currentColor" stroke-width="7"/>
+                                <circle cx="120" cy="30" r="60" fill="currentColor"/>
+                                <polygon points="14,88 62,36 110,88" fill="currentColor"/>
+                                <polygon points="70,88 108,50 146,88" fill="currentColor"/>
+                            </svg>
+                            <span>Image Not Set</span>
+                        </div>
+                        {% if deck.commanderArtist %}
+                        <span class="v3-art-credit">🎨 {{ deck.commanderArtist }}</span>
+                        {% endif %}
+                    </div>
+                    {% if deck.hasCommander2 %}
+                    <div class="v3-art v3-art-back" {% if deck.commander2ArtUrl %}style="background-image:url('{{ deck.commander2ArtUrl }}');"{% endif %}>
+                        <span class="v3-partner-name">{{ deck.commander2Name or 'Partner Commander' }}</span>
+                    </div>
+                    {% endif %}
+                </div>
+                {% if deck.hasCommander2 %}
+                <button type="button" class="cmdr-flip-badge" title="Flip to see partner commander" onclick="flipDeckCard(event, this)"
+                        aria-label="Flip card to show partner commander: {{ deck.commander2Name or 'partner commander' }}">⚭</button>
+                {% endif %}
+            </div>
+
+            {# ── Card Body ── #}
+            <div class="v3-body">
+                <div class="v3-type-row">
+                    <span class="v3-type">{{ deck.gameFormatCode or 'Deck' }}</span>
+                    {% if deck.commanderSetCode %}<span class="v3-set">{{ deck.commanderSetCode | upper }}</span>{% endif %}
+                </div>
+
+                {# Flavor / description: as many whole lines as fit, then the stats #}
+                <p class="v3-flavor{% if not deck.description %} v3-flavor--empty{% endif %}">{{ deck.description or 'No description provided.' }}</p>
+
+                {# Stats row — always shown with real data or placeholder dashes #}
+                <div class="v3-stat-row">
+                    <div class="v3-stat-box">
+                        <div class="v3-stat-val">{{ deck.winRate if deck.winRate else '—' }}</div>
+                        <div class="v3-stat-lbl">Win Rate</div>
+                    </div>
+                    <div class="v3-stat-box">
+                        <div class="v3-stat-val">{{ deck.winCount if deck.winCount is defined and deck.winCount != None else '—' }}</div>
+                        <div class="v3-stat-lbl">Wins</div>
+                    </div>
+                    <div class="v3-stat-box">
+                        <div class="v3-stat-val">{{ deck.gamesCount if deck.gamesCount is defined and deck.gamesCount != None else '—' }}</div>
+                        <div class="v3-stat-lbl">Games</div>
+                    </div>
+                </div>
+            </div>
+
+            {# ── Footer ── #}
+            <div class="v3-footer">
+                <span class="v3-owner">✦ {{ deck.ownerDisplayName }}</span>
+                <div style="display:flex;align-items:center;gap:3px;flex-shrink:0;">
+                    <span class="v3-instance">{{ colors | color_name }}</span>
+                    <span class="archidekt-btn" style="width:20px;height:20px;display:none"
+                          title="Edit Deck"
+                          data-edit-control data-owner-player-id="{{ deck.ownerId }}"
+                          onclick="event.preventDefault();event.stopPropagation();window.location.href='/decks/{{ deck.deckId }}/edit';">
+                        <svg viewBox="0 0 16 16" fill="currentColor" style="width:10px;height:10px;color:#fff;">
+                            <path d="M12.854.146a.5.5 0 0 0-.707 0L10.5 1.793 14.207 5.5l1.647-1.646a.5.5 0 0 0 0-.708zm.646 6.061L9.793 2.5 3.293 9H3.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.207l6.5-6.5zm-7.468 7.468A.5.5 0 0 1 6 13.5V13h-.5a.5.5 0 0 1-.5-.5V12h-.5a.5.5 0 0 1-.5-.5V11h-.5a.5.5 0 0 1-.5-.5V10h-.5a.499.499 0 0 1-.175-.032l-.179.178a.5.5 0 0 0-.11.168l-2 5a.5.5 0 0 0 .65.65l5-2a.5.5 0 0 0 .168-.11l.178-.178z"/>
+                        </svg>
+                    </span>
+                    {% if deck.archidektId and deck.archidektId != 1 %}
+                    <span class="archidekt-btn" style="width:20px;height:20px;"
+                          title="View on Archidekt"
+                          onclick="event.preventDefault();event.stopPropagation();window.open('https://archidekt.com/decks/{{ deck.archidektId }}','_blank');">
+                        <img src="/static/archidekt-favicon.ico" alt="Archidekt" style="width:12px;height:12px;">
+                    </span>
+                    {% else %}
+                    <span class="archidekt-btn archidekt-btn-disabled" style="width:20px;height:20px;" title="No Archidekt link">
+                        <img src="/static/archidekt-favicon.ico" alt="Archidekt" style="width:12px;height:12px;">
+                    </span>
+                    {% endif %}
+                    <span class="archidekt-btn" style="width:20px;height:20px;display:none"
+                          title="Delete Deck"
+                          data-admin-only
+                          data-deck-id="{{ deck.deckId }}" data-deck-name="{{ deck.name }}"
+                          onclick="deleteDeck(this.dataset.deckId, this.dataset.deckName, event);">
+                        <svg viewBox="0 0 16 16" fill="currentColor" style="width:10px;height:10px;color:#fff;">
+                            <path d="M5.5 5.5a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6z"/>
+                            <path fill-rule="evenodd" d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1v1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4H4.118zM2.5 3V2h11v1h-11z"/>
+                        </svg>
+                    </span>
+                </div>
+            </div>
+          </div>
+        </a>
+        {% endfor %}
+    </div>
+
+    {{ pagination(page, total_pages, '/decks', deck_qs) }}
+
+    {% elif filter_players or filter_decks or filter_format_ids or filter_colors %}
+    <div class="card">
+        <div class="empty-state">
+            <div class="empty-state-icon">🔍</div>
+            <div class="empty-state-text">No decks match the selected filters</div>
+        </div>
+    </div>
+
+    {% else %}
+    <div class="card">
+        <div class="empty-state">
+            <div class="empty-state-icon">🃏</div>
+            <div class="empty-state-text">No decks found — <a href="/decks/create">create one</a></div>
+        </div>
+    </div>
+    {% endif %}
+    </div>
+            </div>
+        </main>
+    </div>
+</div>
+
+<script>
+function applyDeckEditControls() {
+    const token = localStorage.getItem("authToken");
+    const authed = token && !isTokenExpired(token);
+    const roleId = parseInt(localStorage.getItem("authRoleId") || "0", 10);
+    const myPlayerId = parseInt(localStorage.getItem("authPlayerId") || "0", 10);
+    const isAdmin = roleId === 1;
+    document.querySelectorAll("[data-edit-control]").forEach(el => {
+        const ownerPlayerId = parseInt(el.dataset.ownerPlayerId || "0", 10);
+        el.style.display = (authed && (isAdmin || (myPlayerId && myPlayerId === ownerPlayerId))) ? "" : "none";
+    });
+}
+document.addEventListener("DOMContentLoaded", applyDeckEditControls);
+document.addEventListener("authChanged", applyDeckEditControls);
+
+function initDeckImageFallback() {
+document.querySelectorAll('.v3-art').forEach(wrap => {
+    const bg = wrap.style.backgroundImage;
+    const match = bg && bg.match(/url\(['"]?([^'"]+)['"]?\)/);
+    if (!match) return;
+    const img = new Image();
+    img.onload = () => {
+        const ph = wrap.querySelector('.deck-card-placeholder');
+        if (ph) ph.style.display = 'none';
+    };
+    img.src = match[1];
+});
+}
+document.addEventListener("DOMContentLoaded", initDeckImageFallback);
+
+function flipDeckCard(e, btn) {
+    e.preventDefault();
+    e.stopPropagation();
+    btn.closest('.v3-art-flip, .art-flip')?.classList.toggle('flipped');
+}
+
+/* ── Player/Deck chip multi-select (see makeChipAutocomplete in layout.html) ── */
+const PLAYERS = {{ all_players | tojson }};
+const DECKS   = {{ all_decks   | tojson }};
+
+let selectedPlayers = {{ filter_players | tojson }}.map(p => ({ id: p.id, label: p.label }));
+let selectedDecks   = {{ filter_decks   | tojson }}.map(d => ({ id: d.id, label: d.label }));
+
+/* Deferred to DOMContentLoaded: makeChipAutocomplete() lives in layout.html's trailing
+   <script>, which renders after this page's own content block — calling it at top level
+   here would throw ReferenceError since this script runs before that one exists. */
+document.addEventListener('DOMContentLoaded', () => {
+    makeChipAutocomplete(
+        document.getElementById('filterPlayer'),
+        document.getElementById('playerDropdown'),
+        document.getElementById('playerChips'),
+        PLAYERS,
+        p => p.displayName || p.playerName,
+        null,
+        p => p.playerId,
+        selectedPlayers,
+        applyDeckFilters
+    );
+
+    makeChipAutocomplete(
+        document.getElementById('filterDeck'),
+        document.getElementById('deckDropdown'),
+        document.getElementById('deckChips'),
+        DECKS,
+        d => d.name,
+        d => d.ownerDisplayName || d.ownerName || '',
+        d => d.deckId,
+        selectedDecks,
+        applyDeckFilters
+    );
+});
+
+/* ── Dynamic filtering (no full page reload — see dynamicFilterFetch in layout.html) ──
+   Filter groups are chip buttons (see chipToggle/chipSelectOne/chipGroupValues in
+   mobile-shell.js) instead of checkboxes/selects — the same markup serves both the mobile
+   drawer and the desktop sidebar (mountFilterPanel() reparents the one DOM node between
+   them), so there's only ever one selection to read. */
+const DECK_SWAP_SELECTORS = ['#deckResultsArea', '#decksResultsCount', '#deckFstrip', '#deckApplyBtn'];
+
+function removeSelectedPlayer(id) {
+    document.querySelector(`#playerChips .filter-chip[data-id="${id}"] .filter-chip-remove`)?.click();
+}
+function removeSelectedDeck(id) {
+    document.querySelector(`#deckChips .filter-chip[data-id="${id}"] .filter-chip-remove`)?.click();
+}
+
+let mine = {{ 'true' if mine else 'false' }};
+window.onMineToggled = function (next) {
+    mine = next;
+    applyDeckFilters();
+};
+
+function applyDeckFilters() {
+    const params = new URLSearchParams();
+    if (chipGroupValues('deckStatusChips').includes('inactive')) params.set('all', '1');
+    selectedPlayers.forEach(p => params.append('player_id', p.id));
+    selectedDecks.forEach(d => params.append('deck_id', d.id));
+    chipGroupValues('deckFormatChips').forEach(v => params.append('format_id', v));
+    chipGroupValues('deckColorChips').forEach(v => params.append('color', v));
+    const sort = chipGroupValues('deckSortChips')[0] || 'name';
+    if (sort !== 'name') params.set('sort', sort);
+    params.set('mine', mine ? '1' : '0');
+
+    const qs = params.toString();
+    dynamicFilterFetch('/decks' + (qs ? '?' + qs : ''), DECK_SWAP_SELECTORS, () => {
+        applyDeckEditControls();
+        initDeckImageFallback();
+    });
+}
+
+function clearDeckFilters() {
+    chipSelectOne(document.querySelector('#deckStatusChips [data-value="active"]'));
+    chipSelectOne(document.querySelector('#deckSortChips [data-value="name"]'));
+    selectedPlayers.length = 0;
+    selectedDecks.length = 0;
+    document.getElementById('playerChips').innerHTML = '';
+    document.getElementById('deckChips').innerHTML = '';
+    document.getElementById('filterPlayer').value = '';
+    document.getElementById('filterDeck').value = '';
+    applyDeckFilters();
+}
+window.clearPageFilters = clearDeckFilters;
+
+document.addEventListener('DOMContentLoaded', () => {
+    bindDynamicPagination(DECK_SWAP_SELECTORS, () => {
+        applyDeckEditControls();
+        initDeckImageFallback();
+    });
+});
+</script>
+
+{% endblock content %}

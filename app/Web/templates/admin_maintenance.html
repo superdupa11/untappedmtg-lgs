@@ -1,0 +1,141 @@
+{% extends "admin_base.html" %}
+{% import "macros/admin.html" as adm %}
+
+{% set FREQUENCIES = [(1, "Every hour"), (2, "Every 2 hours"), (3, "Every 3 hours"), (4, "Every 4 hours"),
+                      (6, "Every 6 hours"), (8, "Every 8 hours"), (12, "Every 12 hours"), (24, "Every 24 hours")] %}
+
+{% block admin_title %}Maintenance{% endblock %}
+{% block admin_subtitle %}Card data, deck sync and index rebuilds{% endblock %}
+
+{% block admin_content %}
+<div class="admin-stack">
+    <div class="card">
+        <div class="card-header"><h2 class="card-title">Scryfall Card Data</h2></div>
+        <div class="admin-card-body">
+            <div class="admin-note admin-intro">Scryfall's bulk card file, for prices, legality and card search, and the card images this server keeps so pages don't wait on Scryfall.</div>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label" for="scry-frequency">Refresh Frequency</label>
+                    <select class="form-select" id="scry-frequency">
+                        {% for hours, label in FREQUENCIES %}<option value="{{ hours }}"{% if hours == 24 %} selected{% endif %}>{{ label }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="scry-time">Time of Day</label>
+                    <input class="form-input" type="time" id="scry-time" value="04:00">
+                    <div class="admin-note">The container's time zone.</div>
+                </div>
+            </div>
+            <div class="admin-actions">
+                <button class="btn btn-primary btn-sm" onclick="saveScryfallConfig()">Save Refresh Schedule</button>
+                <span id="scry-status" class="admin-status"></span>
+            </div>
+            <div class="admin-actions">
+                <button class="btn btn-secondary btn-sm" onclick="startJob('/api/admin/scryfall/bulk-refresh', 'scry-refresh-status', 'Scryfall bulk refresh started')">Refresh Now</button>
+                <span id="scry-refresh-status" class="admin-status"></span>
+            </div>
+            <div class="admin-actions">
+                <button class="btn btn-secondary btn-sm" onclick="startJob('/api/admin/scryfall/warm-images', 'scry-warm-status', 'Image cache warm started')">Warm Image Cache Now</button>
+                <span id="scry-warm-status" class="admin-status"></span>
+            </div>
+            <div class="admin-actions">
+                <button class="btn btn-secondary btn-sm" onclick="startJob('/api/admin/scryfall/warm-broad-art', 'scry-broad-warm-status', 'Broad art cache warm started')">Warm Broad Art Cache Now</button>
+                <span id="scry-broad-warm-status" class="admin-status"></span>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header"><h2 class="card-title">Archidekt Sync</h2></div>
+        <div class="admin-card-body">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label" for="archidekt-enabled">Scheduled Sync</label>
+                    {{ adm.toggle("archidekt-enabled") }}
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="archidekt-active-only">Active Decks Only</label>
+                    {{ adm.toggle("archidekt-active-only", off="No", on="Yes", checked=True) }}
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="archidekt-frequency">Refresh Frequency</label>
+                    <select class="form-select" id="archidekt-frequency">
+                        {% for hours, label in FREQUENCIES %}<option value="{{ hours }}"{% if hours == 24 %} selected{% endif %}>{{ label }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="archidekt-time">Time of Day</label>
+                    <input class="form-input" type="time" id="archidekt-time" value="05:00">
+                    <div class="admin-note">The container's time zone.</div>
+                </div>
+            </div>
+            <div class="admin-actions">
+                <button class="btn btn-primary btn-sm" onclick="saveArchidektConfig()">Save Refresh Schedule</button>
+                <span id="archidekt-status" class="admin-status"></span>
+            </div>
+            <div class="admin-actions">
+                <button class="btn btn-secondary btn-sm" onclick="startJob('/api/admin/archidekt/sync-now', 'archidekt-sync-status', 'Archidekt sync started')">Sync Now</button>
+                <span id="archidekt-sync-status" class="admin-status"></span>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header"><h2 class="card-title">Refresh Linked Decks</h2></div>
+        <div class="admin-card-body">
+            <div class="admin-note admin-intro">
+                Pulls the newest card lists from UntappedMTG Central (when this store syncs with it), then
+                reads the current cost and card list from Archidekt for every player's deck that has an
+                Archidekt ID and no list from Central. Central reads its lists from Archidekt once a day
+                itself. It runs in the background and can take a few minutes for a large library.
+            </div>
+            <div class="admin-actions">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="startJob('/api/archidekt/sync', 'refresh-decks-status', 'Archidekt refresh started')">Start Refresh</button>
+                <span id="refresh-decks-status" class="admin-status"></span>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header"><h2 class="card-title">Index Rebuild</h2></div>
+        <div class="admin-card-body">
+            <div class="admin-note admin-intro">
+                Runs <code>ALTER INDEX ALL ... REBUILD</code> against every table, unconditionally, not just
+                the fragmented ones. Each table is briefly locked while its indexes rebuild, so pick a quiet hour.
+            </div>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label" for="idxmaint-enabled">Scheduled Rebuild</label>
+                    {{ adm.toggle("idxmaint-enabled") }}
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="idxmaint-frequency">Rebuild Frequency</label>
+                    <select class="form-select" id="idxmaint-frequency">
+                        <option value="24">Every 24 hours</option>
+                        <option value="72">Every 3 days</option>
+                        <option value="168" selected>Every week</option>
+                        <option value="336">Every 2 weeks</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="idxmaint-time">Time of Day</label>
+                    <input class="form-input" type="time" id="idxmaint-time" value="02:30">
+                    <div class="admin-note">The container's time zone.</div>
+                </div>
+            </div>
+            <div class="admin-actions">
+                <button class="btn btn-primary btn-sm" onclick="saveIndexMaintenanceConfig()">Save Rebuild Schedule</button>
+                <span id="idxmaint-status" class="admin-status"></span>
+            </div>
+            <div class="admin-actions">
+                <button class="btn btn-secondary btn-sm" onclick="startJob('/api/admin/index-maintenance/rebuild-now', 'idxmaint-rebuild-status', 'Index rebuild started')">Rebuild Now</button>
+                <span id="idxmaint-rebuild-status" class="admin-status"></span>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block admin_scripts %}
+<script src="/static/admin_maintenance.js?version={{ asset_version('admin_maintenance.js') }}"></script>
+{% endblock %}

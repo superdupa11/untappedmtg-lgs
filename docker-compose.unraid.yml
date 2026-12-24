@@ -1,0 +1,79 @@
+# Override for running the LGS on an Unraid server, from a checkout of this repo. Put this line in
+# that checkout's .env, so every `docker compose` there includes both files:
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.unraid.yml
+#
+# Run it from the CLI. Unraid's Compose Manager passes its own -f flags and would drop this file.
+#
+# What it changes from the base stack:
+# - No npm or Watchtower. Unraid's own Nginx Proxy Manager keeps fronting the app, which gets a LAN
+#   IP on br0 (APP_LAN_IP). Update the app by pulling or building its image and running
+#   `docker compose up -d`.
+# - Postgres is published on the Unraid LAN IP only, so the dev tools (migrate.py, setup.py,
+#   test_setup.py) can reach it from another machine. They log in as lgs_migrator.
+# - The test database, mtgapi_test, lives on the same server, and db-backup dumps both nightly.
+# - Data lives in bind mounts under Unraid's shares instead of named volumes. The app mounts its
+#   whole App_Files directory, so Config/config.ini supplies every setting except
+#   the database's, which the base file forces.
+# - The app gets only SQL_INFO_PASSWORD from .env, not the whole file. The superuser and migrator
+#   passwords stay out of the app, and nothing in .env can override config.ini by accident.
+#
+# Required in .env (mode 600). Nothing else goes in it:
+#   COMPOSE_FILE           as above
+#   COMPOSE_PROJECT_NAME   e.g. untappedmtg-lgs
+#   POSTGRES_PASSWORD      the superuser, used only by db-init and db-backup
+#   SQL_INFO_PASSWORD      lgs_app, the app's login
+#   DB_MIGRATOR_PASSWORD   lgs_migrator, the dev tools' [SQL-Deploy] admin_password
+#   TZ                     the store's zone, e.g. America/Chicago
+#   UNRAID_LAN_IP          the address Postgres listens on, e.g. 192.168.1.10
+#   APP_LAN_IP             the app's br0 address, e.g. 192.168.1.20 (one nothing else uses)
+#   PG_DATA_DIR            e.g. /mnt/user/appdata/untappedmtg-lgs/postgres
+#   APP_FILES_DIR          e.g. /mnt/user/appdata/untappedmtg-lgs/app_files
+#   BACKUP_DIR             e.g. /mnt/user/backups/untappedmtg-lgs, ideally on another disk
+
+services:
+  db:
+    ports:
+      # LAN only. Never 0.0.0.0.
+      - "${UNRAID_LAN_IP:?set UNRAID_LAN_IP in .env}:5432:5432"
+    volumes: !override
+      - ${PG_DATA_DIR:?set PG_DATA_DIR in .env}:/var/lib/postgresql
+
+  db-init:
+    environment:
+      DATABASES: ${SQL_INFO_DATABASE:-mtgapi} mtgapi_test
+
+  db-backup:
+    environment:
+      DATABASES: ${SQL_INFO_DATABASE:-mtgapi} mtgapi_test
+    volumes: !override
+      - ${BACKUP_DIR:?set BACKUP_DIR in .env}:/backups
+
+  app:
+    # No Watchtower here (see above).
+    labels: !reset []
+    env_file: !reset []
+    environment:
+      SQL_INFO_PASSWORD: ${SQL_INFO_PASSWORD:?set SQL_INFO_PASSWORD in .env}
+    volumes: !override
+      - ${APP_FILES_DIR:?set APP_FILES_DIR in .env}:/app/App_Files
+    # Replaces the base file's list: no `proxy` network, which only exists to reach the base file's
+    # npm, and npm doesn't run here.
+    networks: !override
+      internal: {}
+      br0:
+        ipv4_address: ${APP_LAN_IP:?set APP_LAN_IP in .env}
+        # Default route through br0, so replies to clients off the LAN leave the way requests came
+        # in, rather than through the stack's bridge network.
+        gw_priority: 1
+
+  npm:
+    # Never started here: no service activates this profile.
+    profiles: [vps]
+
+  watchtower:
+    profiles: [vps]
+
+networks:
+  br0:
+    external: true

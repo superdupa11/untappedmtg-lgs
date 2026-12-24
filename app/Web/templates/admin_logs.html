@@ -1,0 +1,21 @@
+{% extends "admin_base.html" %}
+
+{% block admin_title %}Server Logs{% endblock %}
+{% block admin_subtitle %}Today's log, newest at the bottom{% endblock %}
+
+{% block admin_content %}
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title" id="logFilename">Today</h2>
+        <div class="admin-actions">
+            <span class="card-meta" id="logMeta"></span>
+            <button class="btn btn-secondary btn-sm" onclick="loadTodayLog()">Refresh</button>
+        </div>
+    </div>
+    <pre class="log-viewer" id="logContent">Loading today's log…</pre>
+</div>
+{% endblock %}
+
+{% block admin_scripts %}
+<script src="/static/admin_logs.js?version={{ asset_version('admin_logs.js') }}"></script>
+{% endblock %}

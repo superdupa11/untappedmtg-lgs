@@ -1,0 +1,10 @@
+{% extends "admin_base.html" %}
+
+{% block admin_title %}API Docs{% endblock %}
+
+{% block admin_content %}
+<a class="btn btn-secondary btn-full admin-mobile-only" href="/docs" target="_blank" rel="noopener" style="margin-bottom:14px;">Open in a new tab</a>
+<div class="card" style="padding:0;overflow:hidden;">
+    <iframe src="/docs?embed=1" style="width:100%;height:78vh;border:none;display:block;" title="API Documentation"></iframe>
+</div>
+{% endblock %}

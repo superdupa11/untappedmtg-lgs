@@ -1,0 +1,102 @@
+{% extends "layout.html" %}
+
+{% block title %}New Event · {{ store_brand() }}{% endblock %}
+{% block page_title %}New Event{% endblock %}
+
+{% block content %}
+<div class="page-container narrow">
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">New Event</h1>
+            <p class="page-subtitle">A round robin, then a single-elimination playoff for the top 2, 4 or 8. You add entrants next.</p>
+        </div>
+        <a class="btn btn-secondary" href="/events">Cancel</a>
+    </div>
+
+    {% if not formats %}
+    <div class="ev-empty">Events need a two-sided format: a duel, or two teams. Add one on the <a href="/game-formats">Game Formats</a> page.</div>
+    {% else %}
+    <form class="card" id="newEventForm" onsubmit="createEvent(event)">
+        <div class="form-group">
+            <label class="form-label" for="evName">Name</label>
+            <input class="form-input" id="evName" maxlength="100" required placeholder="e.g. Foundations 2HG Sealed">
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="evDate">Date</label>
+            <input class="form-input" id="evDate" type="date" value="{{ today }}" required>
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="evFormat">Format</label>
+            <select class="form-select" id="evFormat" onchange="formatChanged()">
+                {% for f in formats %}<option value="{{ f.gameFormatId }}" data-teams="{{ 1 if f.hasTeams else 0 }}">{{ f.name }}{% if f.hasTeams %} (teams of {{ f.teamSize }}){% endif %}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="evBestOf">Match length</label>
+            <select class="form-select" id="evBestOf">
+                <option value="1">Best of 1</option>
+                <option value="3">Best of 3</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="evGroups">Groups</label>
+            <select class="form-select" id="evGroups">
+                <option value="1">One group: everyone plays everyone</option>
+                <option value="2">2 groups</option>
+                <option value="3">3 groups</option>
+                <option value="4">4 groups</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="evTop">Playoff</label>
+            <select class="form-select" id="evTop">
+                <option value="2">Top 2 advance: a final</option>
+                <option value="4" selected>Top 4 advance: semifinals, then a final</option>
+                <option value="8">Top 8 advance: quarterfinals first</option>
+            </select>
+        </div>
+        <button class="btn btn-primary" type="submit" id="evCreateBtn">Create event</button>
+    </form>
+    {% endif %}
+</div>
+
+<script>
+    // Two-Headed Giant runs best of 1 and 1v1 drafts best of 3, so the format sets the default.
+    function formatChanged() {
+        const opt = document.getElementById("evFormat").selectedOptions[0];
+        document.getElementById("evBestOf").value = opt && opt.dataset.teams === "1" ? "1" : "3";
+    }
+    (function () {
+        const sel = document.getElementById("evFormat");
+        if (!sel) return;
+        const twoHg = [...sel.options].find(o => /two.?headed/i.test(o.textContent));
+        if (twoHg) sel.value = twoHg.value;
+        formatChanged();
+    })();
+
+    async function createEvent(e) {
+        e.preventDefault();
+        const btn = document.getElementById("evCreateBtn");
+        btn.disabled = true;
+        try {
+            const res = await fetch("/api/events", {
+                method: "POST", headers: authHeaders(),
+                body: JSON.stringify({
+                    name: document.getElementById("evName").value.trim(),
+                    startDate: document.getElementById("evDate").value,
+                    gameFormatId: Number(document.getElementById("evFormat").value),
+                    bestOf: Number(document.getElementById("evBestOf").value),
+                    groupCount: Number(document.getElementById("evGroups").value),
+                    playoffSize: Number(document.getElementById("evTop").value),
+                }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Couldn't create the event");
+            location.href = `/events/${data.tournamentId}/manage`;
+        } catch (err) {
+            toast(err.message, "error");
+            btn.disabled = false;
+        }
+    }
+</script>
+{% endblock %}

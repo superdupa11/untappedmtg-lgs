@@ -1,0 +1,520 @@
+{% extends "layout.html" %}
+{% block content %}
+
+<div class="page-container narrow">
+    <a class="back-link" href="/players">← Back to Players</a>
+
+    <div class="page-header">
+        <div>
+            <div class="page-title">Edit Player</div>
+            <div class="page-subtitle">{{ player.playerName }}</div>
+        </div>
+    </div>
+
+    <div class="card" style="padding:28px;">
+        <form id="editForm" onsubmit="submitEdit(event)">
+
+            <div class="form-group">
+                <label class="form-label">Player Name</label>
+                <input class="form-input" type="text" id="playerName" value="{{ player.playerName }}" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Real Name</label>
+                <div style="font-size:12px;color:var(--text-muted);margin-bottom:6px;">
+                    Shown alongside your Display Name on this store's own pages, e.g. "Sam (CardShark)" — never shown on the cross-store Central site.
+                </div>
+                <input class="form-input" type="text" id="realName" value="{{ player.realName or '' }}" placeholder="Your real name">
+            </div>
+
+            {% if player.username %}
+            <div class="form-group">
+                <label class="form-label">Display Name</label>
+                <div style="font-size:12px;color:var(--text-muted);margin-bottom:6px;">
+                    Your public handle — shown on this store's pages and on Central. Must be unique.
+                </div>
+                {% if own_profile %}
+                <input class="form-input" type="text" id="usernameField" value="{{ player.username }}" maxlength="50">
+                {% else %}
+                <input class="form-input" type="text" value="{{ player.username }}" disabled>
+                <div style="font-size:12px;color:var(--text-muted);margin-top:6px;">Only the player can change this.</div>
+                {% endif %}
+                <div id="usernameError" style="color:var(--danger);font-size:13px;margin-top:6px;display:none;"></div>
+            </div>
+            {% endif %}
+
+            <div class="form-group">
+                <label class="form-label">Status</label>
+                <div style="display:flex; gap:12px; margin-top:4px;">
+                    <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+                        <input type="radio" name="active" value="true" {% if player.active %}checked{% endif %}> Active
+                    </label>
+                    <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+                        <input type="radio" name="active" value="false" {% if not player.active %}checked{% endif %}> Inactive
+                    </label>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Player Profile Card</label>
+                <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">
+                    Pick a favorite card — it becomes your circle avatar and your "Planeswalker" player card art.
+                </div>
+                <div style="position:relative;">
+                    <input class="form-input" type="text" id="favCardQuery" placeholder="Search for a card…"
+                           value="{{ player.favoriteCardName or '' }}" oninput="debouncedFavCardSearch()" autocomplete="off">
+                    <div id="favCardDropdown" style="display:none;position:fixed;background:var(--surface);border:1px solid var(--border-strong);border-radius:8px;max-height:220px;overflow-y:auto;z-index:1000;box-shadow:0 8px 24px rgba(0,0,0,.6);"></div>
+                </div>
+                <div id="favCardError" style="color:var(--danger);font-size:13px;margin-top:6px;display:none;"></div>
+
+                <!-- Art / printing picker -->
+                <div id="favArtSelectorWrap" style="display:none;margin-top:14px;">
+                    <div style="font-size:12px;color:var(--text-muted);margin-bottom:6px;">Choose the artwork:</div>
+                    <div id="favArtLoading" style="font-size:12px;color:var(--text-muted);">Loading artwork…</div>
+                    <div id="favArtSelector" style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;"></div>
+                </div>
+
+                <!-- Focal point + live previews -->
+                <div id="favFocusWrap" style="display:none;margin-top:16px;">
+                    <div style="font-size:12px;color:var(--text-muted);margin-bottom:6px;">Click the art to set what's centered in your circle avatar:</div>
+                    <div style="display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap;">
+                        <div id="favFocusImgWrap" onclick="setFavCardFocus(event)"
+                             style="position:relative;width:220px;height:160px;border-radius:6px;overflow:hidden;cursor:crosshair;border:1px solid var(--border);flex-shrink:0;">
+                            <img id="favFocusImg" src="" alt="" style="width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;">
+                            <div id="favFocusMarker" style="position:absolute;width:16px;height:16px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.5),0 1px 4px rgba(0,0,0,.6);transform:translate(-50%,-50%);pointer-events:none;"></div>
+                        </div>
+                        <div style="display:flex;gap:16px;align-items:center;">
+                            <div style="text-align:center;">
+                                <div id="favAvatarPreview" style="width:64px;height:64px;border-radius:50%;background-size:cover;border:1px solid var(--border);"></div>
+                                <div style="font-size:10px;color:var(--text-muted);margin-top:4px;">Avatar</div>
+                            </div>
+                            <div style="text-align:center;">
+                                <div id="favPwPreview" style="width:70px;height:96px;border-radius:4px;background-size:cover;border:1px solid var(--border);"></div>
+                                <div style="font-size:10px;color:var(--text-muted);margin-top:4px;">Planeswalker card</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="favCardPreview" style="display:{% if player.favoriteCardScryfallId %}flex{% else %}none{% endif %};align-items:center;gap:10px;margin-top:10px;">
+                    <span id="favCardName" style="font-size:14px;font-weight:500;">{{ player.favoriteCardName or '' }}</span>
+                    <button type="button" onclick="clearFavCard()" title="Clear" style="background:none;border:none;color:#e05555;cursor:pointer;font-size:16px;line-height:1;">&#x2715;</button>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Favorite Color(s)</label>
+                <select class="form-select" id="favoriteColorIdentityId">
+                    <option value="">— None —</option>
+                    {% for ci in color_identities %}
+                    <option value="{{ ci.identityId }}"
+                            data-code="{{ ci.identityCode }}"
+                            {% if ci.identityId == player.favoriteColorIdentityId %}selected{% endif %}>
+                        {{ ci.identityCode }} — {{ ci.identityName }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            {% if player.username %}
+            <div class="form-group">
+                <label class="form-label">Emails</label>
+                <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+                    <input type="checkbox" id="optionalEmails" {% if optional_emails %}checked{% endif %}>
+                    Email me when a card on my wishlist comes in stock
+                </label>
+                <div style="font-size:12px;color:var(--text-muted);margin-top:6px;">
+                    This store's wishlist alerts only. UntappedMTG Central and other stores have their own setting. Sign-up codes and order emails always come.
+                </div>
+            </div>
+            {% endif %}
+
+            <div style="display:flex; gap:12px; margin-top:8px;">
+                <button type="submit" class="btn btn-primary">Save Changes</button>
+                <a href="/players/{{ player.playerId }}" class="btn btn-secondary">Cancel</a>
+            </div>
+
+        </form>
+    </div>
+
+    <div class="card" id="linkPlayerCard" style="padding:28px;margin-top:20px;display:none;">
+        <div style="font-family:var(--font-heading);font-size:16px;font-weight:600;color:var(--gold);margin-bottom:4px;">Link to My Account</div>
+
+        <div id="linkedPlayerView" style="display:none;">
+            <div style="font-size:13px;color:var(--text-muted);margin-bottom:16px;">Your account is linked to this player record:</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;background:var(--gold-glow);border:1px solid var(--border);border-radius:8px;margin-bottom:16px;">
+                <span id="linkedPlayerName" style="font-weight:500;"></span>
+            </div>
+            <div style="font-size:12px;color:var(--text-muted);margin-bottom:12px;">To link a different player record, unlink this one first.</div>
+            <button class="btn btn-secondary" onclick="unlinkPlayer()">Unlink Account</button>
+        </div>
+
+        <div id="claimPlayerView" style="display:none;">
+            <div style="font-size:13px;color:var(--text-muted);margin-bottom:20px;">Already in the system? Select your player to link your account.</div>
+            <div class="form-group">
+                <label class="form-label">Select Player</label>
+                <select class="form-select" id="claimPlayerSelect">
+                    <option value="">Loading…</option>
+                </select>
+            </div>
+            <button class="btn btn-primary" onclick="claimPlayer()">Link to My Account</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let favoriteCard = {
+        name: {{ player.favoriteCardName | tojson }},
+        scryfallId: {{ player.favoriteCardScryfallId | tojson }},
+        focusX: {{ player.get('favoriteCardArtFocusX') | tojson }} ?? 50,
+        focusY: {{ player.get('favoriteCardArtFocusY') | tojson }} ?? 50,
+        artist: {{ player.get('favoriteCardArtist') | tojson }},
+        setCode: {{ player.get('favoriteCardSetCode') | tojson }},
+        face: {{ player.get('favoriteCardFace') | tojson }} || 'front',
+    };
+    let favCardSearchTimer = null;
+
+    function debouncedFavCardSearch() {
+        clearTimeout(favCardSearchTimer);
+        const q = document.getElementById('favCardQuery').value.trim();
+        if (q.length < 2) {
+            document.getElementById('favCardDropdown').style.display = 'none';
+            document.getElementById('favCardError').style.display = 'none';
+            return;
+        }
+        favCardSearchTimer = setTimeout(searchFavCard, 350);
+    }
+
+    async function searchFavCard() {
+        const q = document.getElementById('favCardQuery').value.trim();
+        if (!q) return;
+        const errEl = document.getElementById('favCardError');
+        const dropdown = document.getElementById('favCardDropdown');
+        errEl.style.display = 'none';
+        try {
+            const res = await fetch(`https://api.scryfall.com/cards/search?q=name:*${encodeURIComponent(q)}*&order=name&unique=cards`);
+            if (!res.ok) {
+                dropdown.style.display = 'none';
+                errEl.textContent = 'No cards found';
+                errEl.style.display = 'block';
+                return;
+            }
+            const data = await res.json();
+            const cards = (data.data || []).slice(0, 12);
+            if (cards.length === 0) {
+                dropdown.style.display = 'none';
+                errEl.textContent = 'No cards found';
+                errEl.style.display = 'block';
+                return;
+            }
+            dropdown.innerHTML = cards.map((c, i) =>
+                `<div data-idx="${i}" onclick="selectFavCard(${i})" style="padding:10px 14px;cursor:pointer;font-size:14px;border-bottom:1px solid var(--border);"
+                    onmouseover="this.style.background='var(--surface-3)'" onmouseout="this.style.background=''">
+                    <span style="font-weight:500;">${c.name}</span>
+                    <span style="color:var(--text-secondary);font-size:12px;margin-left:8px;">${c.type_line || ''}</span>
+                </div>`
+            ).join('');
+            dropdown._cards = cards;
+            const rect = document.getElementById('favCardQuery').getBoundingClientRect();
+            dropdown.style.top = (rect.bottom + 4) + 'px';
+            dropdown.style.left = rect.left + 'px';
+            dropdown.style.width = rect.width + 'px';
+            dropdown.style.display = 'block';
+        } catch (err) {
+            dropdown.style.display = 'none';
+            errEl.textContent = 'Search failed — check your connection';
+            errEl.style.display = 'block';
+        }
+    }
+
+    function selectFavCard(idx) {
+        const dropdown = document.getElementById('favCardDropdown');
+        const card = dropdown._cards[idx];
+        dropdown.style.display = 'none';
+        document.getElementById('favCardQuery').value = card.name;
+        favoriteCard = { name: card.name, scryfallId: card.id, focusX: 50, focusY: 50, artist: card.artist || null, setCode: card.set || null, face: 'front' };
+        document.getElementById('favCardName').textContent = card.name;
+        document.getElementById('favCardPreview').style.display = 'flex';
+        loadFavArtPrints(card);
+    }
+
+    async function loadFavArtPrints(card, preselectId) {
+        const wrap = document.getElementById('favArtSelectorWrap');
+        const grid = document.getElementById('favArtSelector');
+        const loading = document.getElementById('favArtLoading');
+        wrap.style.display = 'block';
+        grid.innerHTML = '';
+        loading.style.display = 'block';
+        try {
+            const res = await fetch(card.prints_search_uri + '&order=released');
+            const data = await res.json();
+            loading.style.display = 'none';
+            const prints = artOptions(data.data || []);
+            if (prints.length === 0) {
+                wrap.style.display = 'none';
+                applyFavArt(card.id);
+                return;
+            }
+            grid.innerHTML = prints.map((p, i) =>
+                `<div id="favArt_${i}" onclick="selectFavArt(${i})" title="${p.set_name} (${p.released_at ? p.released_at.slice(0,4) : ''})${p._face === 'back' ? ' — back' : ''}"
+                    style="cursor:pointer;border-radius:6px;overflow:hidden;border:2px solid transparent;flex-shrink:0;transition:border-color .15s,transform .15s;"
+                    onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform=''">
+                    <img src="/api/scryfall-cache/image/${p.id}?size=art_crop&face=${p._face}" style="width:72px;height:52px;object-fit:cover;display:block;">
+                </div>`
+            ).join('');
+            grid._prints = prints;
+            const idx = preselectId ? prints.findIndex(p => p.id === preselectId && p._face === (favoriteCard.face || 'front')) : -1;
+            selectFavArt(idx >= 0 ? idx : 0, !preselectId);
+        } catch {
+            loading.textContent = 'Could not load artwork';
+        }
+    }
+
+    function selectFavArt(idx, resetFocus = true) {
+        const grid = document.getElementById('favArtSelector');
+        const print = grid._prints[idx];
+        grid.querySelectorAll('[id^="favArt_"]').forEach(el => el.style.borderColor = 'transparent');
+        document.getElementById(`favArt_${idx}`).style.borderColor = 'var(--gold-edge)';
+        favoriteCard.scryfallId = print.id;
+        favoriteCard.artist = print.artist || null;
+        favoriteCard.setCode = print.set || null;
+        favoriteCard.face = print._face;
+        if (resetFocus) { favoriteCard.focusX = 50; favoriteCard.focusY = 50; }
+        applyFavArt(print.id, print._face);
+    }
+
+    // One art option per print, except reversible cards (e.g. Secret Lair double-sided reprints),
+    // whose two faces are the same card with different illustrations - those get a tile per face.
+    // Each option has the chosen face's image_uris/artist flattened onto it, so the save path can
+    // read selectedPrint.image_uris/artist without caring which face was picked. Transform/MDFC
+    // backs are a different card, so those only offer the front face.
+    function artOptions(prints) {
+        const options = [];
+        for (const p of prints) {
+            const faces = p.card_faces || [];
+            if (p.image_uris?.art_crop) {
+                options.push({ ...p, _face: "front" });
+            } else if (faces[0]?.image_uris?.art_crop) {
+                const faceCount = p.layout === "reversible_card" ? Math.min(faces.length, 2) : 1;
+                for (let f = 0; f < faceCount; f++) {
+                    if (!faces[f]?.image_uris?.art_crop) continue;
+                    options.push({ ...p, image_uris: faces[f].image_uris, artist: faces[f].artist || p.artist,
+                                   _face: f === 0 ? "front" : "back" });
+                }
+            }
+        }
+        return options;
+    }
+
+    // Uses the same art_crop image (/api/scryfall-cache/image/{id}?size=art_crop) that the
+    // avatar/Planeswalker art actually render with, so the clicked focal point lines up with
+    // what players will actually see - just the illustration, not the full card+text.
+    function applyFavArt(scryfallId, face = 'front') {
+        document.getElementById('favFocusWrap').style.display = scryfallId ? 'block' : 'none';
+        if (!scryfallId) return;
+        document.getElementById('favFocusImg').src = `/api/scryfall-cache/image/${scryfallId}?size=art_crop&face=${face}`;
+        updateFavFocusPreview();
+    }
+
+    function setFavCardFocus(e) {
+        const wrap = document.getElementById('favFocusImgWrap');
+        const rect = wrap.getBoundingClientRect();
+        favoriteCard.focusX = Math.min(100, Math.max(0, Math.round(((e.clientX - rect.left) / rect.width) * 1000) / 10));
+        favoriteCard.focusY = Math.min(100, Math.max(0, Math.round(((e.clientY - rect.top) / rect.height) * 1000) / 10));
+        updateFavFocusPreview();
+    }
+
+    function updateFavFocusPreview() {
+        const pos = `${favoriteCard.focusX}% ${favoriteCard.focusY}%`;
+        document.getElementById('favFocusMarker').style.left = favoriteCard.focusX + '%';
+        document.getElementById('favFocusMarker').style.top = favoriteCard.focusY + '%';
+        const imgUrl = document.getElementById('favFocusImg').src;
+        document.getElementById('favAvatarPreview').style.backgroundImage = `url('${imgUrl}')`;
+        document.getElementById('favAvatarPreview').style.backgroundPosition = pos;
+        document.getElementById('favPwPreview').style.backgroundImage = `url('${imgUrl}')`;
+        document.getElementById('favPwPreview').style.backgroundPosition = pos;
+    }
+
+    function clearFavCard() {
+        favoriteCard = { name: null, scryfallId: null, focusX: 50, focusY: 50, artist: null, setCode: null };
+        document.getElementById('favCardQuery').value = '';
+        document.getElementById('favCardPreview').style.display = 'none';
+        document.getElementById('favArtSelectorWrap').style.display = 'none';
+        document.getElementById('favFocusWrap').style.display = 'none';
+    }
+
+    document.addEventListener('click', (e) => {
+        if (!e.target.closest('#favCardQuery') && !e.target.closest('#favCardDropdown')) {
+            document.getElementById('favCardDropdown').style.display = 'none';
+        }
+    });
+
+    async function submitEdit(e) {
+        e.preventDefault();
+        const name = document.getElementById('playerName').value.trim();
+        const activeVal = document.querySelector('input[name="active"]:checked').value === 'true';
+
+        const usernameEl = document.getElementById('usernameField');
+        const errEl = document.getElementById('usernameError');
+        if (errEl) errEl.style.display = 'none';
+        if (usernameEl) {
+            const newUsername = usernameEl.value.trim();
+            if (newUsername && newUsername !== usernameEl.defaultValue) {
+                try {
+                    const res = await fetch('/api/users/me', {
+                        method: 'PATCH',
+                        headers: authHeaders(),
+                        body: JSON.stringify({ username: newUsername }),
+                    });
+                    if (!res.ok) {
+                        const data = await res.json().catch(() => ({}));
+                        errEl.textContent = data.detail || 'Failed to update display name';
+                        errEl.style.display = 'block';
+                        return;
+                    }
+                    // Saved: a retry after a later error shouldn't send it again.
+                    usernameEl.defaultValue = newUsername;
+                    localStorage.setItem('authUser', newUsername);
+                } catch {
+                    errEl.textContent = 'Failed to update display name';
+                    errEl.style.display = 'block';
+                    return;
+                }
+            }
+        }
+
+        const payload = { playerName: name, active: activeVal, realName: document.getElementById('realName').value.trim() };
+        if (favoriteCard.name) payload.favoriteCardName = favoriteCard.name;
+        if (favoriteCard.scryfallId) payload.favoriteCardScryfallId = favoriteCard.scryfallId;
+        if (favoriteCard.scryfallId) {
+            payload.favoriteCardArtFocusX = favoriteCard.focusX;
+            payload.favoriteCardArtFocusY = favoriteCard.focusY;
+            payload.favoriteCardArtist = favoriteCard.artist || '';
+            payload.favoriteCardSetCode = favoriteCard.setCode || '';
+            // Always sent - the PATCH proc treats NULL as "no change", so omitting it would leave
+            // a previous 'back' in place after switching to a front-face print.
+            payload.favoriteCardFace = favoriteCard.face || 'front';
+        }
+        const colorRaw = document.getElementById('favoriteColorIdentityId').value;
+        if (colorRaw) payload.favoriteColorIdentityId = parseInt(colorRaw, 10);
+        const optionalEmailsEl = document.getElementById('optionalEmails');
+        if (optionalEmailsEl) payload.optionalEmails = optionalEmailsEl.checked;
+
+        try {
+            const res = await fetch('/api/players/{{ player.playerId }}', {
+                method: 'PATCH',
+                headers: authHeaders(),
+                body: JSON.stringify(payload)
+            });
+            if (!res.ok) {
+                if (res.status === 401) { toast('Please sign in first', 'error'); return; }
+                throw new Error('Update failed');
+            }
+            toast('Player updated', 'success');
+            setTimeout(() => window.location.href = '/players/{{ player.playerId }}', 800);
+        } catch (err) {
+            toast(err.message || 'Failed to update player', 'error');
+        }
+    }
+
+    async function loadClaimCard() {
+        const token = localStorage.getItem("authToken");
+        if (!token || isTokenExpired(token)) return;
+
+        const myPlayerId = parseInt(localStorage.getItem("authPlayerId") || "0", 10);
+        if (myPlayerId) {
+            let playerName = `Player #${myPlayerId}`;
+            try {
+                const res = await fetch(`/api/players/${myPlayerId}`, { headers: authHeaders() });
+                if (res.ok) playerName = (await res.json()).playerName;
+            } catch { /* fall back to the placeholder name above */ }
+            document.getElementById("linkedPlayerName").textContent = playerName;
+            document.getElementById("linkedPlayerView").style.display = "";
+            document.getElementById("claimPlayerView").style.display = "none";
+            document.getElementById("linkPlayerCard").style.display = "";
+            return;
+        }
+
+        try {
+            const res = await fetch("/api/auth/unlinked-players");
+            const players = await res.json();
+            if (!players.length) return;
+
+            const select = document.getElementById("claimPlayerSelect");
+            select.innerHTML = '<option value="">— Select a player —</option>';
+            players.forEach(p => {
+                const opt = document.createElement("option");
+                opt.value = p.playerId;
+                opt.textContent = p.playerName;
+                if (p.playerId === {{ player.playerId }}) opt.selected = true;
+                select.appendChild(opt);
+            });
+
+            document.getElementById("linkedPlayerView").style.display = "none";
+            document.getElementById("claimPlayerView").style.display = "";
+            document.getElementById("linkPlayerCard").style.display = "";
+        } catch { /* silent */ }
+    }
+
+    async function claimPlayer() {
+        const playerId = parseInt(document.getElementById("claimPlayerSelect").value);
+        if (!playerId) { toast("Please select a player", "error"); return; }
+        try {
+            const res = await fetch("/api/auth/claim-player", {
+                method: "POST",
+                headers: authHeaders(),
+                body: JSON.stringify({ player_id: playerId }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || "Failed to link player");
+            localStorage.setItem("authPlayerId", String(playerId));
+            toast("Player linked to your account!", "success");
+            setTimeout(() => window.location.href = `/players/${playerId}/edit`, 900);
+        } catch (err) {
+            toast(err.message, "error");
+        }
+    }
+
+    async function unlinkPlayer() {
+        if (!confirm("Unlink your account from this player? You can link to a different player afterward.")) return;
+        try {
+            const res = await fetch("/api/auth/unlink-player", {
+                method: "POST",
+                headers: authHeaders(),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || "Failed to unlink player");
+            localStorage.removeItem("authPlayerId");
+            toast("Account unlinked", "success");
+            loadClaimCard();
+        } catch (err) {
+            toast(err.message, "error");
+        }
+    }
+
+    function checkEditAccess() {
+        const token = localStorage.getItem("authToken");
+        if (!token || isTokenExpired(token)) {
+            window.location.href = "/players/{{ player.playerId }}";
+            return;
+        }
+        const roleId = parseInt(localStorage.getItem("authRoleId") || "0", 10);
+        const myPlayerId = parseInt(localStorage.getItem("authPlayerId") || "0", 10);
+        if (roleId !== 1 && myPlayerId !== {{ player.playerId }}) {
+            window.location.href = "/players/{{ player.playerId }}";
+        }
+    }
+    async function loadExistingFavCardArt() {
+        if (!favoriteCard.scryfallId) return;
+        try {
+            const res = await fetch(`https://api.scryfall.com/cards/${favoriteCard.scryfallId}`);
+            if (!res.ok) return;
+            const card = await res.json();
+            await loadFavArtPrints(card, favoriteCard.scryfallId);
+        } catch { /* preview image is cosmetic only */ }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => { checkEditAccess(); loadClaimCard(); loadExistingFavCardArt(); });
+</script>
+
+{% endblock content %}

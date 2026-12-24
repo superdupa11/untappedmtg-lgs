@@ -1,0 +1,32 @@
+{% extends "admin_base.html" %}
+{% import "macros/admin.html" as adm %}
+
+{% block admin_title %}Users{% endblock %}
+{% block admin_subtitle %}Loading…{% endblock %}
+
+{% block admin_content %}
+<div class="card admin-cards-wrap">
+    <div class="table-wrapper">
+        <table class="data-table admin-cards">
+            <thead>
+                <tr>
+                    <th>Username</th>
+                    <th>Email</th>
+                    <th>Player</th>
+                    <th>Status</th>
+                    <th style="width:220px;">Role</th>
+                </tr>
+            </thead>
+            <tbody id="usersTableBody"></tbody>
+        </table>
+    </div>
+    <div id="usersEmpty" class="empty-state" style="display:none;">
+        <div class="empty-state-icon">{{ adm.icon("users", 36) }}</div>
+        <div class="empty-state-text">No users yet</div>
+    </div>
+</div>
+{% endblock %}
+
+{% block admin_scripts %}
+<script src="/static/admin_users.js?version={{ asset_version('admin_users.js') }}"></script>
+{% endblock %}

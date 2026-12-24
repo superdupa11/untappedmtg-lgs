@@ -1,0 +1,321 @@
+{% extends "layout.html" %}
+{% from "macros/game_card.html" import render as game_card %}
+{% from "macros/components.html" import favorite_card_position, favorite_card_art_url, identity_ring, identity_glow, color_dots %}
+
+{% block page_title %}Home{% endblock %}
+
+{% block quick_actions %}
+<button class="qab" onclick="openSheet('searchSheet')" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>Search</button>
+<button class="qab" onclick="location.href='/decks'" aria-label="Decks"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="12" height="16" rx="2"/><path d="M8 21h10a2 2 0 0 0 2-2V8"/></svg>Decks</button>
+<button class="qab primary" onclick="location.href='/games/create'" aria-label="Log Game"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+<button class="qab {% if mine %}mine-on{% endif %}" data-mine onclick="toggleMine()" aria-label="Only my stuff" aria-pressed="{{ 'true' if mine else 'false' }}"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c0-3.6 3.1-5.5 7-5.5s7 1.9 7 5.5"/></svg><span class="qab-label">Mine</span></button>
+<button class="qab" onclick="openSheet('moreSheet')" aria-label="More"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>More</button>
+{% endblock %}
+
+{% block more_actions %}
+<button class="mitem" onclick="location.href='/games'"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 12h.01M16 10h.01M16 14h.01"/></svg>Games</button>
+<button class="mitem" onclick="location.href='/players'"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5 6-5s6 1.7 6 5M17 11a3 3 0 1 0 0-6M21 20c0-2.6-1.6-4.2-4-4.7"/></svg>Players</button>
+<button class="mitem" onclick="location.href='/leaderboard'"><svg viewBox="0 0 24 24"><path d="M6 20V11M12 20V5M18 20v-6"/></svg>Leaderboard</button>
+<button class="mitem" onclick="const pid=localStorage.getItem('authPlayerId'); closeShell(); if(pid) location.href='/players/'+pid+'/edit'; else openLogin();"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c0-3.6 3.1-5.5 7-5.5s7 1.9 7 5.5"/></svg>Edit Profile</button>
+{% endblock %}
+
+{% block content %}
+<div class="page-container">
+
+    <!-- 1. Welcome banner: greeting, then the store's details in one panel -->
+    <div class="hero-you mb-4">
+        <div class="hero-greet">
+            <div class="you-av">{{ viewer_name[:2].upper() }}</div>
+            <div class="hero-greet-text">
+                <div class="hero-eyebrow">Welcome back</div>
+                <div class="hero-name">{{ viewer_name }}</div>
+            </div>
+        </div>
+        <div class="hero-store">
+            <div class="hero-store-id">
+                <span class="lbl">Your Store</span>
+                <span class="hero-store-name store-name">{{ store_name }}</span>
+            </div>
+            <div class="hero-meta">
+                <span class="item"><span class="lbl">Hours Today</span><span class="val">Not set yet</span></span>
+                <span class="item"><span class="lbl">Tonight</span><span class="val">{% if tonight_event %}<a href="{{ tonight_event.url }}" style="color:inherit;">{{ tonight_event.name }}</a>{% else %}No event tonight{% endif %}</span></span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Upcoming Events -->
+    <div class="mb-section">
+        <div class="section-header mb-4">
+            <div>
+                <div class="section-title">Upcoming Events</div>
+            </div>
+            <a class="btn btn-secondary btn-sm" href="/events">All events</a>
+        </div>
+        <div class="events-strip">
+            {% for e in events_strip %}
+            <a class="event-chip" href="{{ e.url }}" style="text-decoration:none;">
+                <span class="when">{% if e.live %}Live now{% elif e.startDate %}{{ e.startDate.strftime('%a') }} · {{ e.month }} {{ e.day }}{% else %}Date to come{% endif %}</span>
+                <span class="what">{{ e.name }}</span>
+                <span class="sub">{{ e.sub.split(' · ', 1)[1] if ' · ' in e.sub else e.sub }}</span>
+            </a>
+            {% else %}
+            <div class="event-chip tbd">
+                <span class="when">Nothing scheduled</span>
+                <span class="what">No upcoming events</span>
+                <span class="sub">Staff add them on the Events page</span>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- 3. Personal stat strip -->
+    {% if my_stats %}
+    <div class="rank-strip mb-section desktop-shell-only">
+        <div class="rank-cell">
+            <div class="v">{{ my_stats.elo if my_stats.elo is not none else '—' }}</div>
+            <div class="l">{% if my_stats.rank %}Your ELO · #{{ my_stats.rank }} of {{ my_stats.ofTotal }}{% else %}Your ELO · Unranked{% endif %}</div>
+        </div>
+        <div class="rank-cell">
+            <div class="v">{% if my_stats.winRate30d is not none %}{{ '%.0f' | format(my_stats.winRate30d) }}%{% else %}—{% endif %}</div>
+            <div class="l">Win rate · last 30 days</div>
+        </div>
+        <div class="rank-cell">
+            <div class="v">{{ my_stats.winStreak if my_stats.winStreak is not none else '—' }}</div>
+            <div class="l">Win streak</div>
+        </div>
+        <div class="rank-cell">
+            <div class="v">{{ my_stats.gamesLogged if my_stats.gamesLogged is not none else '—' }}</div>
+            <div class="l">Games logged</div>
+        </div>
+    </div>
+    <div class="mstats mb-section mobile-shell-only">
+        <div class="mstat"><div class="v">{{ my_stats.gamesLogged if my_stats.gamesLogged is not none else '—' }}</div><div class="l">Games logged</div></div>
+        <div class="mstat"><div class="v">{% if my_stats.winRateAllTime is not none %}{{ '%.0f' | format(my_stats.winRateAllTime) }}%{% else %}—{% endif %}</div><div class="l">Your win rate</div></div>
+        <div class="mstat"><div class="v">{{ my_stats.deckCount if my_stats.deckCount is not none else '—' }}</div><div class="l">Your decks</div></div>
+        <div class="mstat"><div class="v">{% if my_stats.rank %}#{{ my_stats.rank }}{% else %}—{% endif %}</div><div class="l">Store rank</div></div>
+    </div>
+    {% else %}
+    <div class="mb-section" style="font-size:13px;color:var(--text-muted);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:14px 18px;">
+        Your account isn't linked to a Player yet — ask an admin to link it to see your personal stats.
+    </div>
+    {% endif %}
+
+    <!-- Mobile: condensed Recent Games / Deck Leaderboard rowcards — the desktop equivalents
+         further down this page (Your Recent Games battle-grid, Decks to Beat deck-card-v3
+         grid) are hidden on mobile via .desktop-shell-only to avoid showing the same data
+         twice at very different sizes. -->
+    <div class="mobile-shell-only">
+        <div class="sechead"><h3 style="font-size:13px;font-weight:800;letter-spacing:var(--track-head);text-transform:uppercase;color:var(--gold);margin:0">Recent Games</h3><a href="/games" style="font-size:11px;color:var(--text-muted)">View all</a></div>
+        {% for game in my_recent_games[:3] %}
+        <a class="rowcard" href="/games/{{ game.gameId }}" data-recent='{{ {"type": "game", "label": "Game #" ~ game.gameId, "url": "/games/" ~ game.gameId} | tojson }}'>
+            <div class="art" {% if game.winnerCommanderArtUrl %}style="background-image:url('{{ game.winnerCommanderArtUrl }}');"{% endif %}></div>
+            <div class="body">
+                <div class="t">{{ (game.players | selectattr('deckId','equalto',game.winningDeckId) | map(attribute='deckName') | first) or ('Game #' ~ game.gameId) }}</div>
+                <div class="s">{% set my_row = (game.players | selectattr('playerId','equalto', current_user.player_id) | first) if current_user.player_id else none %}{% if my_row and my_row.won %}Won{% elif my_row %}Lost{% else %}Played{% endif %} · {{ game.players | length }} players{% if game.gameTime %} · {{ game.gameTime }}{% endif %}{% if game.createDate %} · {{ game.createDate }}{% endif %}</div>
+            </div>
+        </a>
+        {% else %}
+        <div class="card"><div class="empty-state"><div class="empty-state-icon">⚔️</div><div class="empty-state-text">No games logged yet — <a href="/games/create">log your first game</a>.</div></div></div>
+        {% endfor %}
+
+        {% if deck_lb and deck_lb.winRate %}
+        <div class="sechead"><h3 style="font-size:13px;font-weight:800;letter-spacing:var(--track-head);text-transform:uppercase;color:var(--gold);margin:0">Deck Leaderboard</h3><a href="/deck-leaderboard" style="font-size:11px;color:var(--text-muted)">Browse all</a></div>
+        {% for d in deck_lb.winRate[:3] %}
+        <a class="rowcard" href="/decks/{{ d.deckId }}" data-recent='{{ {"type": "deck", "label": d.name, "url": "/decks/" ~ d.deckId} | tojson }}'>
+            <div class="art" {% if d.commanderArtUrl %}style="background-image:url('{{ d.commanderArtUrl }}');"{% endif %}></div>
+            <div class="body">
+                <div class="t">{{ loop.index }} · {{ d.name }}</div>
+                <div class="s">{{ d.ownerDisplayName or d.ownerName }} · {{ d.gamesCount }} games</div>
+            </div>
+            <span class="wr">{{ d.winRate }}</span>
+        </a>
+        {% endfor %}
+        {% endif %}
+    </div>
+
+    <div class="section-divider desktop-shell-only"><span class="section-divider-label">The Playgroup</span></div>
+
+    <!-- 4. Who You're Chasing -->
+    {% if elo_players %}
+    <div class="mb-section desktop-shell-only">
+        <div class="section-header mb-4">
+            <div>
+                <div class="section-title">Who You're Chasing</div>
+                <div class="section-subtitle">Store ELO leaders</div>
+            </div>
+            <a class="btn btn-secondary btn-sm" href="/leaderboard">View all</a>
+        </div>
+        <div class="deck-grid" style="grid-template-columns:repeat(5,1fr);">
+            {% for p in elo_players[:5] %}
+            {% set fav_colors = p.favoriteColorIdentity | color_chars %}
+            <a href="/players/{{ p.playerId }}" class="pw-card id-ring" data-name="{{ p.playerName | lower }}" style="text-decoration:none;color:var(--text);--ring: {{ identity_ring(fav_colors) }};">
+                <div class="pw-inner id-ring__inner">
+                    <div class="pw-namebar">
+                        <span class="pw-card-name" title="{{ p.displayName or p.playerName }}">{{ p.displayName or p.playerName }}</span>
+                        {{ color_dots(fav_colors) }}
+                    </div>
+                    <div style="flex:1;min-height:0;">
+                        <div class="pw-art{% if p.favoriteCardScryfallId %} pw-art--img{% endif %}"
+                             style="--glow: {{ identity_glow(fav_colors) }};{% if p.favoriteCardScryfallId %}background-image:url('{{ favorite_card_art_url(p) }}');background-position:{{ favorite_card_position(p) }};{% endif %}">
+                            <span class="pw-initials u-outline">{{ (p.displayName or p.playerName)[:2].upper() }}</span>
+                            {% if p.favoriteCardScryfallId and p.favoriteCardArtist %}
+                            <span class="pw-art-credit">🎨 {{ p.favoriteCardArtist }}{% if p.favoriteCardSetCode %} · {{ p.favoriteCardSetCode | upper }}{% endif %}</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="pw-typeline">
+                        <span class="pw-type-text">Legendary Planeswalker</span>
+                        <span class="pw-set-icon">✦</span>
+                    </div>
+                    <div class="pw-textbox" style="align-items:center;justify-content:center;padding:10px 11px;">
+                        <div style="text-align:center;">
+                            <div style="font-size:28px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--gold);line-height:1;">{{ p.elo }}</div>
+                            <div style="font-size:9px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:var(--track-label);margin-top:4px;">ELO Rating</div>
+                            <div style="font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text-2);margin-top:6px;line-height:1;">{{ p.gamesPlayed }}</div>
+                            <div style="font-size:8px;font-weight:700;color:var(--text-subtle);text-transform:uppercase;letter-spacing:var(--track-label);margin-top:2px;">Games Played</div>
+                        </div>
+                    </div>
+                    <div class="pw-footer">
+                        <div class="pw-footer-game">
+                            <span class="pw-footer-date">#{{ loop.index }} in ELO</span>
+                        </div>
+                    </div>
+                </div>
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- 5. Decks to Beat -->
+    {% if deck_lb and deck_lb.winRate %}
+    <div class="mb-section desktop-shell-only">
+        <div class="section-header mb-4">
+            <div>
+                <div class="section-title">Decks to Beat</div>
+                <div class="section-subtitle">Highest win rate in store play</div>
+            </div>
+            <a class="btn btn-secondary btn-sm" href="/deck-leaderboard">Browse all</a>
+        </div>
+        <div class="deck-grid" style="grid-template-columns:repeat(5,1fr);">
+            {% for d in deck_lb.winRate[:5] %}
+            {% set colors = d.colorIdentity | color_chars %}
+            <a class="deck-card-v3 id-ring" href="/decks/{{ d.deckId }}" style="--ring: {{ identity_ring(colors) }}">
+              <div class="id-ring__inner">
+                <div class="v3-foil-header">
+                    <div class="v3-deck-name" title="{{ d.name }}">{{ d.name }}</div>
+                    {{ color_dots(colors) }}
+                </div>
+                <div class="v3-art" {% if d.commanderArtUrl %}style="background-image:url('{{ d.commanderArtUrl }}');"{% endif %}>
+                    <div class="deck-card-placeholder">
+                        <svg viewBox="0 0 160 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                            <rect x="6" y="6" width="148" height="88" rx="3" fill="none" stroke="currentColor" stroke-width="7"/>
+                            <circle cx="120" cy="30" r="60" fill="currentColor"/>
+                            <polygon points="14,88 62,36 110,88" fill="currentColor"/>
+                            <polygon points="70,88 108,50 146,88" fill="currentColor"/>
+                        </svg>
+                        <span>Card Art</span>
+                    </div>
+                    {% if d.hasCommander2 %}
+                    <button type="button" class="cmdr-partner-badge" title="{{ d.commander2Name or 'Partner commander' }}"
+                            aria-label="Show partner commander: {{ d.commander2Name or 'partner commander' }}">⚭</button>
+                    <div class="cmdr-partner-overlay" {% if d.commander2ArtUrl %}style="background-image:url('{{ d.commander2ArtUrl }}');"{% endif %}></div>
+                    {% endif %}
+                    {% if d.commanderArtist %}
+                    <span class="v3-art-credit">🎨 {{ d.commanderArtist }}</span>
+                    {% endif %}
+                </div>
+                <div class="v3-body">
+                    <div class="v3-type-row">
+                        <span class="v3-type">{{ d.gameFormatCode or 'Deck' }}</span>
+                        {% if d.commanderSetCode %}<span class="v3-set">{{ d.commanderSetCode | upper }}</span>{% endif %}
+                    </div>
+                    <div class="v3-hero">
+                        <div style="text-align:center;">
+                            <div class="v3-big">{{ d.winRate }}</div>
+                            <div class="v3-big-lbl">Win Rate</div>
+                        </div>
+                        <div class="v3-stat-row" style="width:100%;">
+                            <div class="v3-stat-box">
+                                <div class="v3-stat-val">{{ d.winCount }}</div>
+                                <div class="v3-stat-lbl">Wins</div>
+                            </div>
+                            <div class="v3-stat-box">
+                                <div class="v3-stat-val">{{ d.gamesCount }}</div>
+                                <div class="v3-stat-lbl">Games</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="v3-footer">
+                    <span class="v3-owner">✦ {{ d.ownerDisplayName or d.ownerName or d.name }}</span>
+                    <span class="v3-instance">{{ colors | color_name }}</span>
+                </div>
+              </div>
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- 6. Your Recent Games -->
+    <div class="desktop-shell-only">
+        <div class="section-header mb-4">
+            <div>
+                <div class="section-title">Your Recent Games</div>
+                <div class="section-subtitle">Sessions you played in</div>
+            </div>
+            <a class="btn btn-secondary btn-sm" href="/games">View all</a>
+        </div>
+        {% if my_recent_games %}
+        <div class="battle-grid">
+            {% for game in my_recent_games %}
+            {{ game_card(game) }}
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="card">
+            <div class="empty-state">
+                <div class="empty-state-icon">⚔️</div>
+                <div class="empty-state-text">No games logged yet — <a href="/games/create">log your first game</a>.</div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+</div>
+
+<script>
+    function toggleCard(scene) {
+        scene.querySelector('.flip-card').classList.toggle('flipped');
+    }
+
+    // Hide initials on player Planeswalker cards once their art loads
+    document.querySelectorAll('.pw-card[data-name]').forEach(card => {
+        const art = card.querySelector('.pw-art');
+        const initials = card.querySelector('.pw-initials');
+        if (art && art.style.backgroundImage) {
+            const match = art.style.backgroundImage.match(/url\(['"]?([^'"]+)['"]?\)/);
+            if (match) {
+                const img = new Image();
+                img.onload = () => { if (initials) initials.style.display = 'none'; };
+                img.src = match[1];
+            }
+        }
+    });
+
+    // Hide art placeholders for decks that have images
+    document.querySelectorAll('.v3-art').forEach(wrap => {
+        const bg = wrap.style.backgroundImage;
+        const match = bg && bg.match(/url\(['"]?([^'"]+)['"]?\)/);
+        if (!match) return;
+        const img = new Image();
+        img.onload = () => {
+            const placeholder = wrap.querySelector('.deck-card-placeholder');
+            if (placeholder) placeholder.style.display = 'none';
+        };
+        img.src = match[1];
+    });
+</script>
+
+{% endblock content %}

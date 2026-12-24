@@ -1,0 +1,47 @@
+# Every version is pinned, dependencies of dependencies included, to the set the app is developed and
+# tested with (the local .venv), so each image build installs exactly these. Bump them deliberately,
+# after testing. opencv-python and matplotlib were dropped: nothing in app/ imports them (Tududi 477).
+fastapi==0.129.1
+uvicorn==0.41.0
+starlette==0.52.1
+pydantic==2.14.2
+Jinja2==3.1.6
+python-multipart==0.0.33
+psycopg[binary,pool]==3.3.6
+passlib==1.7.4
+bcrypt==4.3.0
+python-jose==3.5.0
+cryptography==50.0.2
+slowapi==0.1.10
+requests==2.34.2
+mailtrap==3.0.0
+qrcode[pil]==8.2
+pillow==13.0.0
+termcolor==3.3.0
+
+# Pulled in by the packages above.
+annotated-doc==0.0.5
+annotated-types==0.8.0
+anyio==4.16.0
+certifi==2026.10.23
+cffi==2.1.1
+charset-normalizer==3.5.2
+click==8.5.0
+Deprecated==3.0.1
+ecdsa==0.19.2
+h11==0.16.0
+idna==3.20
+limits==5.8.0
+MarkupSafe==3.0.4
+packaging==26.3
+pyasn1==0.6.5
+pycparser==3.12
+psycopg-binary==3.3.6
+psycopg-pool==3.3.3
+pydantic_core==2.50.2
+rsa==4.9.1
+six==1.17.0
+typing_extensions==4.16.0
+typing-inspection==0.4.4
+urllib3==2.8.0
+wrapt==2.5.2

@@ -1,0 +1,110 @@
+{% extends "admin_base.html" %}
+{% import "macros/admin.html" as adm %}
+
+{% block admin_title %}Settings{% endblock %}
+{% block admin_subtitle %}The database, the server, logging and the sign-in key{% endblock %}
+
+{% block admin_content %}
+<div class="admin-stack">
+    <div class="card">
+        <div class="card-header"><h2 class="card-title">SQL Connection</h2></div>
+        <div class="admin-card-body">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label" for="sql-server">Server IP / Hostname</label>
+                    <input class="form-input" type="text" id="sql-server" placeholder="db">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="sql-database">Database Name</label>
+                    <input class="form-input" type="text" id="sql-database" placeholder="MTGAPI">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="sql-username">Username</label>
+                    <input class="form-input" type="text" id="sql-username" placeholder="MTG-API-User" autocomplete="off">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="sql-password">Password</label>
+                    {{ adm.secret("sql-password", placeholder="••••••••") }}
+                </div>
+            </div>
+            <div class="admin-actions">
+                <button class="btn btn-primary btn-sm" onclick="saveSqlConfig()">Save SQL Settings</button>
+                <span id="sql-status" class="admin-status"></span>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header"><h2 class="card-title">Server</h2></div>
+        <div class="admin-card-body">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label" for="srv-host">Bind Host</label>
+                    <input class="form-input" type="text" id="srv-host" placeholder="0.0.0.0">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="srv-port">Port</label>
+                    <input class="form-input" type="number" id="srv-port" placeholder="80" min="1" max="65535">
+                    <div class="admin-note">Takes effect when the server restarts.</div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="srv-reload">Uvicorn Auto Reload</label>
+                    {{ adm.toggle("srv-reload") }}
+                    <div class="admin-note">Takes effect when the server restarts.</div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="srv-ntfy">Notification URL (ntfy)</label>
+                    <input class="form-input" type="text" id="srv-ntfy" placeholder="https://ntfy.example.com/topic">
+                </div>
+            </div>
+            <div class="admin-actions">
+                <button class="btn btn-primary btn-sm" onclick="saveServerConfig()">Save Server Settings</button>
+                <span id="srv-status" class="admin-status"></span>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header"><h2 class="card-title">Logging</h2></div>
+        <div class="admin-card-body">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label" for="log-level">Log Level</label>
+                    <select class="form-select" id="log-level">
+                        <option value="debug">Debug</option>
+                        <option value="info">Info</option>
+                        <option value="error">Error</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="log-directory">Log Directory</label>
+                    <input class="form-input" type="text" id="log-directory" placeholder="./App_Files/Logs">
+                </div>
+            </div>
+            <div class="admin-actions">
+                <button class="btn btn-primary btn-sm" onclick="saveLoggingConfig()">Save Logging Settings</button>
+                <span id="log-status" class="admin-status"></span>
+            </div>
+        </div>
+    </div>
+
+    <div class="card admin-danger">
+        <div class="card-header"><h2 class="card-title">Sign-in Key</h2></div>
+        <div class="admin-card-body">
+            <div class="form-group">
+                <label class="form-label" for="srv-secret">JWT Secret Key</label>
+                {{ adm.secret("srv-secret") }}
+                <div class="admin-warn">Changing this key signs everyone out at once.</div>
+            </div>
+            <div class="admin-actions" style="margin-top:16px;">
+                <button class="btn btn-danger btn-sm" onclick="saveSecretKey()">Save Secret Key</button>
+                <span id="secret-status" class="admin-status"></span>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block admin_scripts %}
+<script src="/static/admin_settings.js?version={{ asset_version('admin_settings.js') }}"></script>
+{% endblock %}

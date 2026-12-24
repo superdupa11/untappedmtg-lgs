@@ -348,6 +348,7 @@ async def get_admin_summary(user: UserDB = Depends(get_current_staff_user)):
         "lastRunAt": status["lastRunAt"],
         "quiet": quiet,
         "quietAfterHours": CENTRAL_QUIET_AFTER_HOURS,
+        "failing": central_sync.failing_steps(central_sync.FAILING_RUNS_BEFORE_WARNING) if enabled else [],
     }}
 
 

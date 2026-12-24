@@ -1392,7 +1392,58 @@ async def _run_step(name: str, coro) -> bool:
         return False
 
 
+# The steps whose last run failed, kept in last_sync.json: {step: {"since": ..., "runs": ...}}, the
+# time of the first failure and how many runs in a row have failed since. A failed step doesn't stop
+# the rest of the run or its _last_run stamp, so the admin reads this to tell staff.
+FAILING_KEY = "_failing"
+# Central restarting can fail one run, so "Needs you" waits for a second one in a row.
+FAILING_RUNS_BEFORE_WARNING = 2
+STEP_LABELS = {
+    "connection": "connecting to Central",
+    "players": "players",
+    "decks": "decks",
+    "games": "games",
+    "tournaments": "events",
+    "deletedGames": "deleted games",
+    "mergedDecks": "merged decks",
+    "decklists": "decklists",
+    "revokedTokens": "signed-out devices",
+    "pendingEdits": "edits made on Central",
+}
+
+
+def _record_results(results: dict) -> None:
+    """Updates FAILING_KEY from one run. A step the run didn't reach keeps what it had."""
+    before = _read_watermarks().get(FAILING_KEY) or {}
+    failing = {step: entry for step, entry in before.items() if step not in results}
+    for step, ok in results.items():
+        if not ok:
+            last = before.get(step) or {"since": datetime.now().isoformat(), "runs": 0}
+            failing[step] = {"since": last["since"], "runs": last["runs"] + 1}
+    if failing != before:
+        _write_watermark(FAILING_KEY, failing)
+
+
+def failing_steps(min_runs: int = 1) -> list[dict]:
+    """The steps that failed in at least min_runs runs in a row, longest-failing first."""
+    failing = _read_watermarks().get(FAILING_KEY) or {}
+    steps = [{"step": step, "label": STEP_LABELS.get(step, step), "since": entry["since"], "runs": entry["runs"]}
+             for step, entry in failing.items() if entry["runs"] >= min_runs]
+    return sorted(steps, key=lambda s: s["since"])
+
+
 async def run_sync_now() -> dict:
+    try:
+        results = await _run_steps()
+    except Exception:
+        # Central couldn't be reached at all, so the run stopped before most steps.
+        _record_results({"connection": False})
+        raise
+    _record_results({"connection": True, **results})
+    return results
+
+
+async def _run_steps() -> dict:
     # Stamped at start, not completion, so is_due_for_scheduled_sync() measures the interval
     # between run starts. Stamping after completion let a run's own duration eat into the next
     # interval, delaying the following run.
@@ -1426,6 +1477,7 @@ def get_sync_status() -> dict:
     return {
         "lastRunAt": watermarks.get("_last_run"),
         "pendingApproval": watermarks.get("_pending_approval", False),
+        "failing": failing_steps(),
         "registered": bool(settings.get("lgs_id") and settings.get("api_key")),
         "instanceName": settings.get("instance_name"),
         "contactEmail": settings.get("contact_email"),

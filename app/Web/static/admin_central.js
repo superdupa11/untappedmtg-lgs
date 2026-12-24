@@ -33,8 +33,12 @@ async function loadCentralSyncStatus() {
         else if (data.pendingApproval) line = "Waiting for Central to approve this store";
         else if (data.lastRunAt) line = `Last synced ${shortDateTime(data.lastRunAt)}`;
         else line = "Registered, never synced yet";
+        const failing = data.registered && !data.pendingApproval ? data.failing : [];
+        if (failing.length) {
+            line += `. Failed: ${failing.map(f => `${f.label} (since ${shortDateTime(f.since)})`).join(", ")}`;
+        }
         meta.textContent = line;
-        setNote("central-sync-status", line, data.pendingApproval ? "var(--warning)" : "");
+        setNote("central-sync-status", line, data.pendingApproval || failing.length ? "var(--warning)" : "");
     } catch {
         meta.textContent = "";
     }

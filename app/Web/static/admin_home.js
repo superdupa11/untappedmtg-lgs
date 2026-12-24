@@ -20,6 +20,10 @@ function centralNeed(c) {
         return [c.lastRunAt ? `Central Sync hasn't run in ${c.quietAfterHours} hours` : "Central Sync hasn't run yet",
                 "Check its settings, or sync now"];
     }
+    if (c.failing.length) {
+        return [`Central Sync keeps failing: ${c.failing.map(f => f.label).join(", ")}`,
+                `Since ${shortDateTime(c.failing[0].since)}. The log has the error`];
+    }
     return null;
 }
 

@@ -845,6 +845,7 @@ async def _tournament_payload(row: dict) -> dict | None:
         "gameFormatCode": loaded["format"]["code"], "gameFormatName": loaded["format"]["name"], "hasTeams": has_teams,
         "bestOf": t["bestOf"], "groupCount": t["groupCount"], "playoffSize": t["playoffSize"],
         "pairing": t["pairing"], "roundCount": t["roundCount"],
+        "limitedType": t["limitedType"], "setCode": t["setCode"],
         "startDate": _date_iso(t["startDate"]), "endDate": _date_iso(t["endDate"]),
         "entrants": entrants, "matches": matches,
     }

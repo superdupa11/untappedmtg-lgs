@@ -119,6 +119,11 @@ async def run() -> None:
                 assert await sent(by_owner[p]["deckId"]) == "BLB Sealed 2026-08-24"
             print("ok  Central gets the username, or no name for a player without an account")
 
+            [row] = [r for r in await cs._dirty_tournaments(cs.EPOCH) if r["tournamentId"] == event]
+            payload = await cs._tournament_payload(row)
+            assert (payload["limitedType"], payload["setCode"], payload["gameFormatCode"]) == ("Sealed", "BLB", "LIM")
+            print("ok  Central gets the event's type and set")
+
             guest_deck = by_owner[guests[0]]
             assert await decks_repo.patch_deck(guest_deck["deckId"], {"name": guest_deck["name"], "description": "x"})
             assert await sent(guest_deck["deckId"]) == "BLB Sealed 2026-08-24"

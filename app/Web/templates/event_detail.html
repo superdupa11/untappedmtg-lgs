@@ -18,6 +18,7 @@
     <div class="ev-hide-tv" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;margin-bottom:18px;">
         <a class="btn btn-secondary btn-sm" href="/events">← Events</a>
         <span style="display:flex;gap:8px;flex-wrap:wrap;">
+            {% if calendar %}<a class="btn btn-secondary btn-sm" href="/events/{{ tournament_id }}/calendar.ics">Add to calendar</a>{% endif %}
             <a class="btn btn-secondary btn-sm" href="/events/{{ tournament_id }}?tv=1">TV view</a>
             <a class="btn btn-secondary btn-sm" href="/events/{{ tournament_id }}/pairings">Pairings</a>
             <a class="btn btn-primary btn-sm" href="/events/{{ tournament_id }}/manage" data-can="events:view" style="display:none">Run event</a>

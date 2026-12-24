@@ -55,7 +55,8 @@ STAFF_ROUTES = {"GET /api/admin/summary", "GET /api/admin/config"}
 # Pages without a guard of their own. /admin's two check the section (test_admin_pages.py, below).
 OPEN_PAGES = {
     "/admin", "/admin/{section}", "/api/search", "/central-link", "/deck-leaderboard", "/decks", "/decks-classic",
-    "/decks/create", "/decks/{deck_id}", "/decks/{deck_id}/edit", "/events", "/events/{tournament_id}", "/events/{tournament_id}/pairings",
+    "/decks/create", "/decks/{deck_id}", "/decks/{deck_id}/edit", "/events", "/events/{tournament_id}", "/events/{tournament_id}/calendar.ics",
+    "/events/{tournament_id}/pairings",
     "/games", "/games/create", "/games/{game_id}", "/home", "/join", "/leaderboard", "/players", "/players/{player_id}",
     "/players/{player_id}/edit", "/tools",
 }

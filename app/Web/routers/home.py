@@ -6,7 +6,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
 from API.handlers.logs import Logging
 from API.routers.games import games_list, games_count, game_by_id
 from API.routers.game_turns import game_turns_by_game
@@ -1656,10 +1656,39 @@ async def event_page(request: Request, tournament_id: int, fragment: bool = Fals
     data = await page(tournament_id)
     if not data:
         return templates.TemplateResponse(request, "event_detail.html", {"event": None, "tv": tv}, status_code=404)
-    context = {"event": data['view'], "tournament_id": tournament_id, "tv": tv, "store_name": cf.get_store_name()}
+    context = {"event": data['view'], "tournament_id": tournament_id, "tv": tv, "store_name": cf.get_store_name(),
+               "calendar": _in_calendar(data['tournament'])}
     if fragment:
         return templates.TemplateResponse(request, "event_fragment.html", context)
     return templates.TemplateResponse(request, "event_detail.html", context)
+
+
+def _in_calendar(t: dict) -> bool:
+    """Whether an event's page offers Add to calendar: it has a date and isn't over."""
+    return bool(t['startDate']) and t['status'] != 'Complete'
+
+
+@guest_router.get("/events/{tournament_id}/calendar.ics")
+async def event_calendar(tournament_id: int):
+    """The event as a file to add to a calendar. A store's site is only on its own network, so there's
+    no feed to subscribe to here: Central has one for each store. The link goes to the event's page there."""
+    from API.handlers import calendar_file
+    from API.handlers.event_pages import load
+    from API.handlers.tournaments import limited_label
+    data = await load(tournament_id)
+    if not data or not data['tournament']['startDate']:
+        raise HTTPException(404, "Event not found")
+    t = data['tournament']
+    central = cf.load_config("Central-Sync")
+    central_url = (central.get("central_url") or "").rstrip("/") if central.get("enabled") and central.get("api_key") else ""
+    text = calendar_file.calendar([{
+        'uuid': t['tournamentUuid'], 'name': t['name'], 'startDate': t['startDate'], 'updatedAt': t['updateDate'],
+        'location': cf.get_store_name(),
+        'description': ' · '.join(x for x in (limited_label(t), data['format']['name']) if x),
+        'url': f"{central_url}/events/{t['tournamentUuid']}" if central_url else None,
+    }])
+    return Response(text, media_type=calendar_file.MEDIA_TYPE, headers={
+        "Content-Disposition": f'attachment; filename="{calendar_file.filename(t["name"])}"'})
 
 
 @guest_router.get("/events/{tournament_id}/pairings")

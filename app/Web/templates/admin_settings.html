@@ -40,7 +40,7 @@
                 </div>
             </div>
             <div class="admin-actions">
-                <button class="btn btn-primary btn-sm" data-can="admin" onclick="saveServerConfig()">Save Server Settings</button>
+                <button class="btn btn-primary btn-sm" data-can="admin" data-on-click="saveServerConfig">Save Server Settings</button>
                 <span id="srv-status" class="admin-status"></span>
             </div>
         </div>
@@ -55,7 +55,7 @@
                 <div class="admin-warn">Changing this key signs everyone out when the server restarts.</div>
             </div>
             <div class="admin-actions" style="margin-top:16px;">
-                <button class="btn btn-danger btn-sm" data-can="admin" onclick="saveSecretKey()">Save Secret Key</button>
+                <button class="btn btn-danger btn-sm" data-can="admin" data-on-click="saveSecretKey">Save Secret Key</button>
                 <span id="secret-status" class="admin-status"></span>
             </div>
         </div>
@@ -86,7 +86,7 @@
                 </div>
             </div>
             <div class="admin-actions">
-                <button class="btn btn-primary btn-sm" data-can="admin" onclick="saveSqlConfig()">Save SQL Settings</button>
+                <button class="btn btn-primary btn-sm" data-can="admin" data-on-click="saveSqlConfig">Save SQL Settings</button>
                 <span id="sql-status" class="admin-status"></span>
             </div>
         </div>
@@ -108,7 +108,7 @@
                 </div>
             </div>
             <div class="admin-actions">
-                <button class="btn btn-primary btn-sm" data-can="settings:edit" onclick="saveLoggingConfig()">Save Logging Settings</button>
+                <button class="btn btn-primary btn-sm" data-can="settings:edit" data-on-click="saveLoggingConfig">Save Logging Settings</button>
                 <span id="log-status" class="admin-status"></span>
             </div>
         </div>
@@ -135,7 +135,7 @@
                 </div>
             </div>
             <div class="admin-actions">
-                <button class="btn btn-primary btn-sm" data-can="settings:edit" onclick="saveCentralSyncConfig()">Save Sync Settings</button>
+                <button class="btn btn-primary btn-sm" data-can="settings:edit" data-on-click="saveCentralSyncConfig">Save Sync Settings</button>
                 <span id="central-status" class="admin-status"></span>
             </div>
 
@@ -143,13 +143,13 @@
                 <div class="form-group full">
                     {{ adm.label("sync-now", "Sync now", field=False) }}
                     <div class="admin-chips" data-can="settings:edit" role="group" aria-label="What to sync">
-                        <button type="button" class="admin-chip active" id="sync-scope-all-btn" aria-pressed="true" onclick="setSyncScope('all')">Everything new</button>
-                        <button type="button" class="admin-chip" id="sync-scope-players-btn" aria-pressed="false" onclick="setSyncScope('players')">Players I pick</button>
+                        <button type="button" class="admin-chip active" id="sync-scope-all-btn" aria-pressed="true" data-on-click="setSyncScope" data-args='["all"]'>Everything new</button>
+                        <button type="button" class="admin-chip" id="sync-scope-players-btn" aria-pressed="false" data-on-click="setSyncScope" data-args='["players"]'>Players I pick</button>
                     </div>
                     <div class="player-picker" id="sync-player-picker" hidden>
                         <div class="admin-actions">
-                            <button type="button" class="btn btn-secondary btn-sm" onclick="selectAllSyncPlayers(true)">Select all</button>
-                            <button type="button" class="btn btn-secondary btn-sm" onclick="selectAllSyncPlayers(false)">Clear</button>
+                            <button type="button" class="btn btn-secondary btn-sm" data-on-click="selectAllSyncPlayers" data-args='[true]'>Select all</button>
+                            <button type="button" class="btn btn-secondary btn-sm" data-on-click="selectAllSyncPlayers" data-args='[false]'>Clear</button>
                         </div>
                         <div class="player-picker-list" id="sync-player-list">
                             <div class="player-picker-empty">Loading players…</div>
@@ -159,7 +159,7 @@
                 </div>
             </div>
             <div class="admin-actions" style="margin-top:12px;">
-                <button class="btn btn-primary btn-sm" data-can="settings:edit" onclick="syncCentralNow()">Sync Now</button>
+                <button class="btn btn-primary btn-sm" data-can="settings:edit" data-on-click="syncCentralNow">Sync Now</button>
                 <span id="central-sync-status" class="admin-status"></span>
             </div>
         </div>
@@ -184,8 +184,8 @@
                 </div>
             </div>
             <div class="admin-actions">
-                <button class="btn btn-primary btn-sm" id="central-register-btn" data-can="settings:edit" onclick="registerWithCentral()">Register with Central</button>
-                <button class="btn btn-primary btn-sm" id="central-update-btn" hidden data-can="settings:edit" onclick="updateCentralRegistration()">Update Record</button>
+                <button class="btn btn-primary btn-sm" id="central-register-btn" data-can="settings:edit" data-on-click="registerWithCentral">Register with Central</button>
+                <button class="btn btn-primary btn-sm" id="central-update-btn" hidden data-can="settings:edit" data-on-click="updateCentralRegistration">Update Record</button>
                 <span id="central-register-status" class="admin-status"></span>
             </div>
 
@@ -212,7 +212,7 @@
                 </div>
             </div>
             <div class="admin-actions">
-                <button class="btn btn-primary btn-sm" data-can="settings:edit" onclick="updateCentralLocation()">Save Location</button>
+                <button class="btn btn-primary btn-sm" data-can="settings:edit" data-on-click="updateCentralLocation">Save Location</button>
                 <span id="central-location-status" class="admin-status"></span>
             </div>
         </div>
@@ -228,7 +228,7 @@
                 </div>
             </div>
             <div class="admin-actions">
-                <button class="btn btn-primary btn-sm" data-can="settings:edit" onclick="saveNotificationConfig()">Save Notification Settings</button>
+                <button class="btn btn-primary btn-sm" data-can="settings:edit" data-on-click="saveNotificationConfig">Save Notification Settings</button>
                 <span id="ntfy-status" class="admin-status"></span>
             </div>
         </div>

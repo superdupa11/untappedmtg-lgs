@@ -15,9 +15,9 @@
     </div>
     <div class="nav-actions">
         <div id="navAuth">
-            <button class="nav-login-btn" onclick="openLogin()">Login</button>
+            <button class="nav-login-btn" data-on-click="openLogin">Login</button>
         </div>
-        <button class="hamburger" onclick="toggleMobile()">☰</button>
+        <button class="hamburger" data-on-click="toggleMobile">☰</button>
     </div>
 </nav>
 <div class="mobile-nav" id="mobileNav">
@@ -33,10 +33,10 @@
 <!-- Only ✕ closes the sign-in pop-up, as in layout.html: a stray click outside shouldn't lose the form. -->
 <div class="modal-overlay" id="loginModal">
     <div class="modal">
-        <button class="modal-close" onclick="closeLogin()">✕</button>
+        <button class="modal-close" data-on-click="closeLogin">✕</button>
         <div class="modal-title">Sign In</div>
         <div class="modal-subtitle">Access your MTG stats tracker</div>
-        <form id="loginForm" onsubmit="handleLogin(event)">
+        <form id="loginForm" data-on-submit="handleLogin" data-args='["$event"]'>
             <div class="form-group">
                 <label class="form-label">Username</label>
                 <input class="form-input" type="text" id="loginUsername" placeholder="your username" required autocomplete="username">

@@ -46,9 +46,9 @@
         <div class="link-title">Central Link</div>
         <div id="tokenPanel" style="display:none;">
             <div class="link-subtitle">This token proves your identity to Central for the next 24 hours. Don't share it; anyone holding it can act as you there.</div>
-            <textarea class="link-token" id="tokenBox" readonly onclick="this.select()"></textarea>
+            <textarea class="link-token" id="tokenBox" readonly data-on-click="selectToken" data-args='["$el"]'></textarea>
             <div class="form-group" style="margin-top:16px;">
-                <button class="btn btn-primary btn-full" onclick="copyToken()">Copy Token</button>
+                <button class="btn btn-primary btn-full" data-on-click="copyToken">Copy Token</button>
             </div>
             <div class="link-subtitle" id="copyStatus" style="margin-top:8px;margin-bottom:0;"></div>
         </div>
@@ -57,19 +57,5 @@
 </div>
 </div>
 
-<script>
-document.addEventListener('DOMContentLoaded', () => {
-    const token = new URLSearchParams(window.location.hash.slice(1)).get('token');
-    history.replaceState(null, '', window.location.pathname);
-    document.getElementById(token ? 'tokenPanel' : 'noToken').style.display = '';
-    document.getElementById('tokenBox').value = token || '';
-});
-
-function copyToken() {
-    const box = document.getElementById('tokenBox');
-    box.select();
-    if (navigator.clipboard) { navigator.clipboard.writeText(box.value); } else { document.execCommand('copy'); }
-    document.getElementById('copyStatus').textContent = 'Copied!';
-}
-</script>
+<script src="/static/pages/central_link.js?version={{ asset_version('pages/central_link.js') }}"></script>
 {% endblock content %}

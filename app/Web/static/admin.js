@@ -3,7 +3,7 @@
    API calls carry the bearer token layout.html's sign-in keeps in localStorage, so a page waits
    for that, then runs what it handed to onAdminReady().
 
-   layout.html's script runs after the page's own, so nothing here touches its helpers
+   layout.js runs after the page's own, so nothing here touches its helpers
    (authHeaders, toast, openLogin) until DOMContentLoaded. */
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;

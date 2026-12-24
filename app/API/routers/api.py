@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 import asyncio
+import secrets
 import traceback
 from API.routers import auth, games, game_turns, players, decks, death_messages, archidekt, game_formats, game_layouts, scryfall, device_auth, elimination_methods, damage_types, admin, central_drafts, tournaments, roles
 from API.handlers.logs import Logging
@@ -29,7 +30,6 @@ _TEMPLATES_DIR = _WEB_DIR / "templates" / "macros"
 # Read once at import time — main.py's reload_includes only watches *.py, so editing
 # docs_nav.html alone will NOT hot-reload; restart the server (or touch a .py file) to pick it up.
 _NAV_HTML = (_TEMPLATES_DIR / "docs_nav.html").read_text()
-_NAV_JS = '<script src="/static/docs_nav.js"></script>'
 
 
 @asynccontextmanager
@@ -56,8 +56,12 @@ app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 router = APIRouter()
 
-# Templates rely on inline <script>/<style> and event-handler attributes throughout — so
-# 'unsafe-inline' stays until those move to nonces/external files. Fonts (Cinzel/JetBrains
+# No inline script runs (Tududi 434): every page's script is a file under /static (pages/ holds the
+# ones each template loads), values a script needs from the server come in a
+# <script type="application/json"> block, and markup names its handlers in data-on-* attributes that
+# static/actions.js dispatches. The one exception is /docs, where FastAPI writes Swagger UI's setup
+# inline; security_headers gives that page a nonce for it. Styles still allow 'unsafe-inline' (style=
+# attributes throughout). Fonts (Cinzel/JetBrains
 # Mono/Inter) are vendored under /static/fonts (see /static/fonts.css) rather than pulled from
 # Google Fonts, so style-src/font-src need only 'self'. connect-src includes Scryfall's live API
 # directly since deck_edit.html / decks_create.html fetch card-search/prints data client-side
@@ -70,7 +74,7 @@ router = APIRouter()
 # that doesn't have a cert yet.
 _CSP = (
     "default-src 'self'; "
-    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+    "script-src 'self'; "
     "style-src 'self' 'unsafe-inline'; "
     "font-src 'self'; "
     "img-src 'self' data:; "
@@ -83,14 +87,20 @@ _CSP = (
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
+    docs = request.url.path == "/docs"
+    if docs:
+        # custom_docs puts it on Swagger UI's inline setup script.
+        request.state.csp_nonce = secrets.token_urlsafe(16)
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    if request.url.path == "/docs":
+    if docs:
         # admin_docs.html embeds this page in a same-origin iframe (Admin → API Docs) — 'none'/DENY
         # blocked that embed outright, so relax to same-origin here only.
         response.headers["X-Frame-Options"] = "SAMEORIGIN"
-        response.headers["Content-Security-Policy"] = _CSP.replace("frame-ancestors 'none';", "frame-ancestors 'self';")
+        response.headers["Content-Security-Policy"] = (
+            _CSP.replace("frame-ancestors 'none';", "frame-ancestors 'self';")
+            .replace("script-src 'self'", f"script-src 'self' 'nonce-{request.state.csp_nonce}'"))
     else:
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Content-Security-Policy"] = _CSP
@@ -169,7 +179,11 @@ async def custom_docs(request: Request, embed: bool = False):
         '"layout": "BaseLayout",',
         '"layout": "BaseLayout",\n    requestInterceptor: (req) => { const t = localStorage.getItem("authToken"); if (t) req.headers["Authorization"] = "Bearer " + t; return req; },',
     )
-    html = _sub(html, "</body>", f"{_NAV_JS}\n</body>")
+    # Swagger UI's setup is an inline script, allowed by this request's nonce (security_headers).
+    html = _sub(html, "<script>", f'<script nonce="{request.state.csp_nonce}">')
+    html = _sub(html, "</body>", "".join(
+        f'<script src="/static/{name}?version={home.asset_version(name)}"></script>\n'
+        for name in ("actions.js", "docs_nav.js")) + "</body>")
     if embed:
         html = _sub(
             html,

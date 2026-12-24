@@ -1,0 +1,74 @@
+/* Moved from templates/event_manage.html, where it ran inline (Tududi 434). */
+const TOURNAMENT_ID = pageData("event-manage-data").tournamentId;
+
+async function evApi(method, url, body, confirmText) {
+    if (confirmText && !confirm(confirmText)) return false;
+    try {
+        const res = await fetch(url, { method, headers: authHeaders(), body: body ? JSON.stringify(body) : undefined });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 401) throw new Error("Sign in again to make changes.");
+        if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "That didn't save. Try again.");
+        location.reload();
+        return true;
+    } catch (err) {
+        toast(err.message, "error");
+        return false;
+    }
+}
+
+function addEntrant(e) {
+    e.preventDefault();
+    const players = [...document.querySelectorAll("[data-entrant-player]")].map(s => ({ playerId: Number(s.value) }));
+    if (new Set(players.map(p => p.playerId)).size !== players.length) { toast("Pick different players", "error"); return; }
+    const nameEl = document.getElementById("entName");
+    evApi("POST", `/api/events/${TOURNAMENT_ID}/entrants`, { name: nameEl ? nameEl.value.trim() : null, players });
+}
+
+function removeEntrant(btn, id) {
+    evApi("DELETE", `/api/events/entrants/${id}`, null, `Remove ${btn.dataset.name} from the event?`);
+}
+
+function renameEntrant(btn, id) {
+    const current = btn.dataset.name;
+    const name = prompt("Team name", current);
+    if (name && name.trim() && name.trim() !== current) evApi("PATCH", `/api/events/entrants/${id}`, { name: name.trim() });
+}
+
+function saveSettings(e, draft) {
+    e.preventDefault();
+    const body = { name: document.getElementById("setName").value.trim(), startDate: document.getElementById("setDate").value };
+    if (draft) {
+        body.gameFormatId = Number(document.getElementById("setFormat").value);
+        body.bestOf = Number(document.getElementById("setBestOf").value);
+        body.groupCount = Number(document.getElementById("setGroups").value);
+        body.playoffSize = Number(document.getElementById("setTop").value);
+    }
+    evApi("PATCH", `/api/events/${TOURNAMENT_ID}`, body);
+}
+
+function moveTie(btn, offset) {
+    const li = btn.closest("li");
+    const other = offset < 0 ? li.previousElementSibling : li.nextElementSibling;
+    if (other) offset < 0 ? li.parentNode.insertBefore(li, other) : li.parentNode.insertBefore(other, li);
+}
+
+function saveTie(btn) {
+    const tie = btn.closest(".rm-tie");
+    const ids = [...tie.querySelectorAll("li")].map(li => Number(li.dataset.entrant));
+    evApi("POST", `/api/events/${TOURNAMENT_ID}/ties`, { entrantIds: ids });
+}
+
+function attachGame(gameId) {
+    const matchId = document.getElementById(`fit${gameId}`).value;
+    evApi("POST", `/api/events/matches/${matchId}/games`, { gameId });
+}
+
+async function deleteEvent() {
+    if (!confirm("Delete this event? This can't be undone.")) return;
+    try {
+        const res = await fetch(`/api/events/${TOURNAMENT_ID}`, { method: "DELETE", headers: authHeaders() });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Couldn't delete it");
+        location.href = "/events";
+    } catch (err) { toast(err.message, "error"); }
+}

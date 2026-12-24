@@ -7,18 +7,18 @@
 {% block filter_title %}Filter Games{% endblock %}
 
 {% block quick_actions %}
-<button class="qab" onclick="openSheet('searchSheet')" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>Search</button>
-<button class="qab {% if filter_players or filter_decks or filter_date_days or filter_outcome or filter_game_format_id %}on{% endif %}" style="position:relative" onclick="openDrawer(2)" aria-label="Filters"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Filters{% if filter_players or filter_decks or filter_date_days or filter_outcome or filter_game_format_id %}<span class="dot"></span>{% endif %}</button>
-<button class="qab primary" onclick="location.href='/games/create'" aria-label="Log Game"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
-<button class="qab {% if mine %}mine-on{% endif %}" data-mine onclick="toggleMine()" aria-label="Only my stuff" aria-pressed="{{ 'true' if mine else 'false' }}"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c0-3.6 3.1-5.5 7-5.5s7 1.9 7 5.5"/></svg><span class="qab-label">Mine</span></button>
-<button class="qab" onclick="openSheet('moreSheet')" aria-label="More"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>More</button>
+<button class="qab" data-on-click="openSheet" data-args='["searchSheet"]' aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>Search</button>
+<button class="qab {% if filter_players or filter_decks or filter_date_days or filter_outcome or filter_game_format_id %}on{% endif %}" style="position:relative" data-on-click="openDrawer" data-args='[2]' aria-label="Filters"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Filters{% if filter_players or filter_decks or filter_date_days or filter_outcome or filter_game_format_id %}<span class="dot"></span>{% endif %}</button>
+<button class="qab primary" data-href="/games/create" data-on-click="goToHref" data-args='["$el"]' aria-label="Log Game"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+<button class="qab {% if mine %}mine-on{% endif %}" data-mine data-on-click="toggleMine" aria-label="Only my stuff" aria-pressed="{{ 'true' if mine else 'false' }}"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c0-3.6 3.1-5.5 7-5.5s7 1.9 7 5.5"/></svg><span class="qab-label">Mine</span></button>
+<button class="qab" data-on-click="openSheet" data-args='["moreSheet"]' aria-label="More"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>More</button>
 {% endblock %}
 
 {% block more_actions %}
-<button class="mitem" onclick="location.href='/decks/create'"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="12" height="16" rx="2"/><path d="M10 8v6M7 11h6"/></svg>New Deck</button>
-<button class="mitem" onclick="bumpToast('Export as CSV is not available yet');closeShell()"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Export as CSV</button>
-<button class="mitem" onclick="bumpToast('Group by night is not available yet');closeShell()"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 12h.01M16 10h.01M16 14h.01"/></svg>Group by night</button>
-<button class="mitem" onclick="const pid=localStorage.getItem('authPlayerId'); closeShell(); if(pid) location.href='/players/'+pid+'/edit'; else openLogin();"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c0-3.6 3.1-5.5 7-5.5s7 1.9 7 5.5"/></svg>Edit Profile</button>
+<button class="mitem" data-href="/decks/create" data-on-click="goToHref" data-args='["$el"]'><svg viewBox="0 0 24 24"><rect x="4" y="3" width="12" height="16" rx="2"/><path d="M10 8v6M7 11h6"/></svg>New Deck</button>
+<button class="mitem" data-on-click="toastAndClose" data-args='["Export as CSV is not available yet"]'><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Export as CSV</button>
+<button class="mitem" data-on-click="toastAndClose" data-args='["Group by night is not available yet"]'><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 12h.01M16 10h.01M16 14h.01"/></svg>Group by night</button>
+<button class="mitem" data-on-click="editMyProfile"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c0-3.6 3.1-5.5 7-5.5s7 1.9 7 5.5"/></svg>Edit Profile</button>
 {% endblock %}
 
 {% block filters %}
@@ -41,30 +41,30 @@
 <div class="fgroup">
     <div class="fgroup-t">Format</div>
     <div class="chips" id="gameFormatChips">
-        <button type="button" class="chip {% if not filter_game_format_id %}on{% endif %}" data-value="" onclick="chipSelectOne(this);applyGameFilters()">All Formats</button>
+        <button type="button" class="chip {% if not filter_game_format_id %}on{% endif %}" data-value="" data-on-click="pickGameChip" data-args='["$el"]'>All Formats</button>
         {% for fmt in formats %}
-        <button type="button" class="chip {% if filter_game_format_id == fmt.gameFormatId %}on{% endif %}" data-value="{{ fmt.gameFormatId }}" onclick="chipSelectOne(this);applyGameFilters()">{{ fmt.gameFormatName }}</button>
+        <button type="button" class="chip {% if filter_game_format_id == fmt.gameFormatId %}on{% endif %}" data-value="{{ fmt.gameFormatId }}" data-on-click="pickGameChip" data-args='["$el"]'>{{ fmt.gameFormatName }}</button>
         {% endfor %}
     </div>
 </div>
 <div class="fgroup">
     <div class="fgroup-t">Date Range</div>
     <div class="chips" id="gameDateChips">
-        <button type="button" class="chip {% if not filter_date_days %}on{% endif %}" data-value="" onclick="chipSelectOne(this);applyGameFilters()">All time</button>
-        <button type="button" class="chip {% if filter_date_days == 7 %}on{% endif %}" data-value="7" onclick="chipSelectOne(this);applyGameFilters()">Last 7 days</button>
-        <button type="button" class="chip {% if filter_date_days == 30 %}on{% endif %}" data-value="30" onclick="chipSelectOne(this);applyGameFilters()">Last 30 days</button>
-        <button type="button" class="chip {% if filter_date_days == 90 %}on{% endif %}" data-value="90" onclick="chipSelectOne(this);applyGameFilters()">Last 90 days</button>
+        <button type="button" class="chip {% if not filter_date_days %}on{% endif %}" data-value="" data-on-click="pickGameChip" data-args='["$el"]'>All time</button>
+        <button type="button" class="chip {% if filter_date_days == 7 %}on{% endif %}" data-value="7" data-on-click="pickGameChip" data-args='["$el"]'>Last 7 days</button>
+        <button type="button" class="chip {% if filter_date_days == 30 %}on{% endif %}" data-value="30" data-on-click="pickGameChip" data-args='["$el"]'>Last 30 days</button>
+        <button type="button" class="chip {% if filter_date_days == 90 %}on{% endif %}" data-value="90" data-on-click="pickGameChip" data-args='["$el"]'>Last 90 days</button>
     </div>
 </div>
 <div class="fgroup" id="resultFilterGroup" style="border:none {% if not filter_mine and not filter_players and not filter_decks %};display:none{% endif %}">
     <div class="fgroup-t">Result</div>
     <div class="chips" id="gameOutcomeChips">
-        <button type="button" class="chip {% if not filter_outcome %}on{% endif %}" data-value="" onclick="chipSelectOne(this);applyGameFilters()">All</button>
-        <button type="button" class="chip {% if filter_outcome == 'win' %}on{% endif %}" data-value="win" onclick="chipSelectOne(this);applyGameFilters()">Wins</button>
-        <button type="button" class="chip {% if filter_outcome == 'loss' %}on{% endif %}" data-value="loss" onclick="chipSelectOne(this);applyGameFilters()">Losses</button>
+        <button type="button" class="chip {% if not filter_outcome %}on{% endif %}" data-value="" data-on-click="pickGameChip" data-args='["$el"]'>All</button>
+        <button type="button" class="chip {% if filter_outcome == 'win' %}on{% endif %}" data-value="win" data-on-click="pickGameChip" data-args='["$el"]'>Wins</button>
+        <button type="button" class="chip {% if filter_outcome == 'loss' %}on{% endif %}" data-value="loss" data-on-click="pickGameChip" data-args='["$el"]'>Losses</button>
     </div>
 </div>
-<button type="button" class="fapply" id="gameApplyBtn" onclick="closeShell()">Show {{ total_games }} Game{% if total_games != 1 %}s{% endif %}</button>
+<button type="button" class="fapply" id="gameApplyBtn" data-on-click="closeShell">Show {{ total_games }} Game{% if total_games != 1 %}s{% endif %}</button>
 {% endblock %}
 
 {% block content %}
@@ -91,12 +91,12 @@
     </div>
 
     <div class="fstrip mobile-shell-only" id="gameFstrip">
-        {% if filter_mine %}<span class="ftag">Mine: {{ filter_mine.label }} <button type="button" onclick="toggleMine()">✕</button></span>{% endif %}
-        {% if filter_game_format_id %}{% set fmt = (formats | selectattr('gameFormatId','equalto',filter_game_format_id) | first) %}<span class="ftag">{{ fmt.gameFormatName if fmt else filter_game_format_id }} <button type="button" onclick="chipSelectOne(document.querySelector('#gameFormatChips [data-value=&quot;&quot;]'));applyGameFilters()">✕</button></span>{% endif %}
-        {% if filter_date_days %}<span class="ftag">Last {{ filter_date_days }} days <button type="button" onclick="chipSelectOne(document.querySelector('#gameDateChips [data-value=&quot;&quot;]'));applyGameFilters()">✕</button></span>{% endif %}
-        {% if filter_outcome %}<span class="ftag">{{ 'Wins' if filter_outcome == 'win' else 'Losses' }} <button type="button" onclick="chipSelectOne(document.querySelector('#gameOutcomeChips [data-value=&quot;&quot;]'));applyGameFilters()">✕</button></span>{% endif %}
-        {% for p in filter_players %}<span class="ftag">{{ p.label }} <button type="button" onclick="removeSelectedPlayer({{ p.id }})">✕</button></span>{% endfor %}
-        {% for d in filter_decks %}<span class="ftag">{{ d.label }} <button type="button" onclick="removeSelectedDeck({{ d.id }})">✕</button></span>{% endfor %}
+        {% if filter_mine %}<span class="ftag">Mine: {{ filter_mine.label }} <button type="button" data-on-click="toggleMine">✕</button></span>{% endif %}
+        {% if filter_game_format_id %}{% set fmt = (formats | selectattr('gameFormatId','equalto',filter_game_format_id) | first) %}<span class="ftag">{{ fmt.gameFormatName if fmt else filter_game_format_id }} <button type="button" data-on-click="pickGameValue" data-args='["gameFormatChips", ""]'>✕</button></span>{% endif %}
+        {% if filter_date_days %}<span class="ftag">Last {{ filter_date_days }} days <button type="button" data-on-click="pickGameValue" data-args='["gameDateChips", ""]'>✕</button></span>{% endif %}
+        {% if filter_outcome %}<span class="ftag">{{ 'Wins' if filter_outcome == 'win' else 'Losses' }} <button type="button" data-on-click="pickGameValue" data-args='["gameOutcomeChips", ""]'>✕</button></span>{% endif %}
+        {% for p in filter_players %}<span class="ftag">{{ p.label }} <button type="button" data-on-click="removeSelectedPlayer" data-args='{{ [p.id] | tojson }}'>✕</button></span>{% endfor %}
+        {% for d in filter_decks %}<span class="ftag">{{ d.label }} <button type="button" data-on-click="removeSelectedDeck" data-args='{{ [d.id] | tojson }}'>✕</button></span>{% endfor %}
     </div>
 
     <div class="mobile-shell-only" id="gameMobileList">
@@ -127,7 +127,7 @@
                 {# The bottom bar's Mine button is phone-only, but its cookie isn't: turning a tablet
                    sideways keeps the filter on, so it needs a way off here too. #}
                 {% if filter_mine %}
-                <div class="filter-chip-row desktop-shell-only"><span class="filter-chip"><span class="filter-chip-label">Mine: {{ filter_mine.label }}</span><button type="button" class="filter-chip-remove" aria-label="Show everyone's" onclick="toggleMine()">×</button></span></div>
+                <div class="filter-chip-row desktop-shell-only"><span class="filter-chip"><span class="filter-chip-label">Mine: {{ filter_mine.label }}</span><button type="button" class="filter-chip-remove" aria-label="Show everyone's" data-on-click="toggleMine">×</button></span></div>
                 {% endif %}
                 {% if games %}
                 <div class="battle-grid" id="gameList">
@@ -156,115 +156,7 @@
     </div>
 </div>
 
-<script>
-/* ── BATTLE CARD FLIP ── */
-function toggleCard(scene) {
-    const card = scene.querySelector('.flip-card');
-    card.classList.toggle('flipped');
-}
-
-/* ── Player/Deck chip multi-select (see makeChipAutocomplete in layout.html) ── */
-const PLAYERS = {{ all_players | tojson }};
-const DECKS   = {{ all_decks   | tojson }};
-
-let selectedPlayers = {{ filter_players | tojson }}.map(p => ({ id: p.id, label: p.label }));
-let selectedDecks   = {{ filter_decks   | tojson }}.map(d => ({ id: d.id, label: d.label }));
-
-/* Deferred to DOMContentLoaded: makeChipAutocomplete() lives in layout.html's trailing
-   <script>, which renders after this page's own content block — calling it at top level
-   here would throw ReferenceError since this script runs before that one exists. */
-document.addEventListener('DOMContentLoaded', () => {
-    makeChipAutocomplete(
-        document.getElementById('filterPlayer'),
-        document.getElementById('playerDropdown'),
-        document.getElementById('playerChips'),
-        PLAYERS,
-        p => p.displayName || p.playerName,
-        null,
-        p => p.playerId,
-        selectedPlayers,
-        applyGameFilters
-    );
-
-    makeChipAutocomplete(
-        document.getElementById('filterDeck'),
-        document.getElementById('deckDropdown'),
-        document.getElementById('deckChips'),
-        DECKS,
-        d => d.name,
-        d => d.ownerDisplayName || d.ownerName || '',
-        d => d.deckId,
-        selectedDecks,
-        applyGameFilters
-    );
-});
-
-/* Result (Wins/Losses) only means anything relative to a selected Player or Deck chip —
-   or to "Mine" — with none of them it degenerates into "games with any winner", identical for
-   both options — so hide it, and reset it to "All", whenever nothing is chosen. */
-function updateResultVisibility() {
-    const group = document.getElementById('resultFilterGroup');
-    const hasSelection = (mine && MINE_AVAILABLE) || selectedPlayers.length > 0 || selectedDecks.length > 0;
-    group.style.display = hasSelection ? '' : 'none';
-    if (!hasSelection) chipSelectOne(document.querySelector('#gameOutcomeChips [data-value=""]'));
-}
-
-function removeSelectedPlayer(id) {
-    document.querySelector(`#playerChips .filter-chip[data-id="${id}"] .filter-chip-remove`)?.click();
-}
-function removeSelectedDeck(id) {
-    document.querySelector(`#deckChips .filter-chip[data-id="${id}"] .filter-chip-remove`)?.click();
-}
-
-let mine = {{ 'true' if mine else 'false' }};
-const MINE_AVAILABLE = {{ 'true' if viewer_player_id else 'false' }};  // signed in, with a player
-window.onMineToggled = function (next) {
-    mine = next;
-    applyGameFilters();
-};
-
-const GAME_SWAP_SELECTORS = ['#gameResultsArea', '#gamesResultsCount', '#gameFstrip', '#gameMobileList', '#gameMobilePagination', '#gameApplyBtn'];
-
-/* ── Dynamic filtering (no full page reload — see dynamicFilterFetch in layout.html) ──
-   Filter groups are chip buttons (see chipToggle/chipSelectOne/chipGroupValues in
-   mobile-shell.js) instead of selects — the same markup serves both the mobile drawer and
-   the desktop sidebar (mountFilterPanel() reparents the one DOM node between them). */
-function applyGameFilters() {
-    updateResultVisibility();
-
-    const params = new URLSearchParams();
-    selectedPlayers.forEach(p => params.append('player_id', p.id));
-    selectedDecks.forEach(d => params.append('deck_id', d.id));
-
-    const format = chipGroupValues('gameFormatChips')[0];
-    if (format) params.set('game_format_id', format);
-    const dateDays = chipGroupValues('gameDateChips')[0];
-    if (dateDays) params.set('date_days', dateDays);
-    const outcome = chipGroupValues('gameOutcomeChips')[0];
-    if (outcome) params.set('outcome', outcome);
-    params.set('mine', mine ? '1' : '0');
-
-    const qs = params.toString();
-    dynamicFilterFetch('/games' + (qs ? '?' + qs : ''), GAME_SWAP_SELECTORS);
-}
-
-function clearGameFilters() {
-    selectedPlayers.length = 0;
-    selectedDecks.length = 0;
-    document.getElementById('playerChips').innerHTML = '';
-    document.getElementById('deckChips').innerHTML = '';
-    document.getElementById('filterPlayer').value = '';
-    document.getElementById('filterDeck').value = '';
-    chipSelectOne(document.querySelector('#gameFormatChips [data-value=""]'));
-    chipSelectOne(document.querySelector('#gameDateChips [data-value=""]'));
-    chipSelectOne(document.querySelector('#gameOutcomeChips [data-value=""]'));
-    applyGameFilters();
-}
-window.clearPageFilters = clearGameFilters;
-
-document.addEventListener('DOMContentLoaded', () => {
-    bindDynamicPagination(GAME_SWAP_SELECTORS);
-});
-</script>
+<script type="application/json" id="games-filter-data">{{ {"allPlayers": all_players, "allDecks": all_decks, "filterPlayers": filter_players, "filterDecks": filter_decks, "mine": (true if mine else false), "mineAvailable": (true if viewer_player_id else false)} | tojson }}</script>
+<script src="/static/pages/games.js?version={{ asset_version('pages/games.js') }}"></script>
 
 {% endblock content %}

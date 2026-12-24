@@ -121,7 +121,7 @@
             type="search"
             id="playerSearch"
             placeholder="Search by player..."
-            oninput="filterDecks(this.value)"
+            data-on-input="filterDecks" data-args='["$value"]'
             style="max-width:320px;"
         >
     </div>
@@ -163,7 +163,7 @@
                     {% if deck.archidektId and deck.archidektId != 1 %}
                     <span class="archidekt-btn" style="width:22px;height:22px;"
                           title="View on Archidekt"
-                          onclick="event.preventDefault();event.stopPropagation();window.open('https://archidekt.com/decks/{{ deck.archidektId }}','_blank');">
+                          data-href="https://archidekt.com/decks/{{ deck.archidektId }}" data-on-click="openInNewTab" data-args='["$el"]' data-prevent data-stop-propagation>
                         <img src="/static/archidekt-favicon.ico" alt="Archidekt" style="width:14px;height:14px;">
                     </span>
                     {% endif %}
@@ -187,7 +187,7 @@
     </div>
 
     <div id="viewMoreWrap" style="display:none; text-align:center; margin-top:24px;">
-        <button class="btn btn-secondary" id="viewMoreBtn" onclick="showMore()">View More</button>
+        <button class="btn btn-secondary" id="viewMoreBtn" data-on-click="showMore">View More</button>
         <div id="deckCount" style="font-size:12px; color:var(--text-muted); margin-top:8px;"></div>
     </div>
     {% else %}
@@ -200,55 +200,6 @@
     {% endif %}
 </div>
 
-<script>
-const PAGE_SIZE = 25;
-let visibleCount = PAGE_SIZE;
-let currentFilter = '';
-
-// Hide art placeholders for decks that have images
-document.querySelectorAll('.classic-deck-art').forEach(wrap => {
-    const bg = wrap.style.backgroundImage;
-    const match = bg && bg.match(/url\(['"]?([^'"]+)['"]?\)/);
-    if (!match) return;
-    const img = new Image();
-    img.onload = () => {
-        const ph = wrap.querySelector('.classic-deck-art-placeholder');
-        if (ph) ph.style.display = 'none';
-    };
-    img.src = match[1];
-});
-
-function applyView() {
-    const term = currentFilter;
-    const cards = Array.from(document.querySelectorAll('#deckGrid .classic-deck-card'));
-    const matched = cards.filter(c => !term || (c.dataset.owner || '').includes(term));
-    const unmatched = cards.filter(c => term && !(c.dataset.owner || '').includes(term));
-
-    unmatched.forEach(c => c.style.display = 'none');
-    const limit = term ? Infinity : visibleCount;
-    matched.forEach((c, i) => { c.style.display = i < limit ? '' : 'none'; });
-
-    document.getElementById('noResults').style.display = matched.length === 0 ? '' : 'none';
-
-    const n = matched.length;
-    document.getElementById('deckSubtitle').textContent =
-        `${n} deck${n !== 1 ? 's' : ''}${term ? ` matching "${term}"` : ''}`;
-
-    const wrap = document.getElementById('viewMoreWrap');
-    const remaining = matched.length - Math.min(visibleCount, matched.length);
-    if (!term && matched.length > visibleCount) {
-        wrap.style.display = '';
-        document.getElementById('viewMoreBtn').textContent = `View More (${remaining} remaining)`;
-        document.getElementById('deckCount').textContent = `Showing ${Math.min(visibleCount, matched.length)} of ${matched.length} decks`;
-    } else {
-        wrap.style.display = 'none';
-    }
-}
-
-function showMore() { visibleCount += PAGE_SIZE; applyView(); }
-function filterDecks(query) { currentFilter = query.trim().toLowerCase(); visibleCount = PAGE_SIZE; applyView(); }
-
-applyView();
-</script>
+<script src="/static/pages/decks_classic.js?version={{ asset_version('pages/decks_classic.js') }}"></script>
 
 {% endblock content %}

@@ -101,17 +101,17 @@ function refreshAuthUI() {
             : '';
         container.innerHTML = `
             <div class="nav-user-wrap">
-                <div class="nav-user-chip" onclick="toggleUserMenu(event)" title="Account menu">
+                <div class="nav-user-chip" data-on-click="toggleUserMenu" data-args='["$event"]' title="Account menu">
                     <div class="nav-user-avatar">${initials}</div>
                     ${user}
                 </div>
                 <div class="nav-user-menu" id="navUserMenu">
                     ${editItem}
-                    <button class="nav-user-menu-item danger" onclick="logout()">Log Out</button>
+                    <button class="nav-user-menu-item danger" data-on-click="logout">Log Out</button>
                 </div>
             </div>`;
     } else {
-        container.innerHTML = `<button class="nav-login-btn" onclick="openLogin()">Login</button>`;
+        container.innerHTML = `<button class="nav-login-btn" data-on-click="openLogin">Login</button>`;
     }
 }
 function toast(msg, type = "success") {

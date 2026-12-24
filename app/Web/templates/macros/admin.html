@@ -31,11 +31,12 @@
 
 {# ── toggle ────────────────────────────────────────────────────────────────
    A labelled on/off switch for a settings form. admin.js's syncToggle() keeps its label in step.
+   shows: the ID of a field to show only while it's on (admin_formats.js's syncRuleToggle()).
 #}
-{% macro toggle(id, off="Disabled", on="Enabled", checked=False, also="") -%}
+{% macro toggle(id, off="Disabled", on="Enabled", checked=False, shows="") -%}
 <div class="toggle-wrap">
     <label class="toggle-switch">
-        <input type="checkbox" id="{{ id }}" data-on="{{ on }}" data-off="{{ off }}"{% if checked %} checked{% endif %} onchange="syncToggle(this){% if also %}; {{ also }}{% endif %}">
+        <input type="checkbox" id="{{ id }}" data-on="{{ on }}" data-off="{{ off }}"{% if checked %} checked{% endif %} {% if shows %} data-on-change="syncRuleToggle" data-args='{{ ["$el", shows] | tojson }}'{% else %} data-on-change="syncToggle" data-args='["$el"]'{% endif %}>
         <span class="toggle-slider"></span>
     </label>
     <span class="toggle-label" id="{{ id }}-label">{{ on if checked else off }}</span>
@@ -48,7 +49,7 @@
 {% macro secret(id, placeholder="", autocomplete="new-password") -%}
 <div class="input-with-toggle">
     <input class="form-input" type="password" id="{{ id }}" placeholder="{{ placeholder }}" autocomplete="{{ autocomplete }}">
-    <button type="button" class="toggle-vis-btn" onclick="toggleVis('{{ id }}', this)" aria-label="Show or hide" title="Show or hide">
+    <button type="button" class="toggle-vis-btn" data-on-click="toggleVis" data-args='{{ [id, "$el"] | tojson }}' aria-label="Show or hide" title="Show or hide">
         <svg class="admin-ico" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>
     </button>
 </div>
@@ -59,7 +60,7 @@
    info_btn() and info_text() are its two halves, for a button or a table instead of a field.
 #}
 {% macro info_btn(id, name) -%}
-<button type="button" class="info-btn" aria-label="About {{ name }}" aria-expanded="false" aria-controls="help-{{ id }}" onclick="toggleInfo(this)">i</button>
+<button type="button" class="info-btn" aria-label="About {{ name }}" aria-expanded="false" aria-controls="help-{{ id }}" data-on-click="toggleInfo" data-args='["$el"]'>i</button>
 {%- endmacro %}
 
 {% macro info_text(id) -%}

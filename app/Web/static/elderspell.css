@@ -3643,3 +3643,7 @@ body.shell-locked { overflow: hidden; }
 /* Detail pages */
 [data-theme="light"] .gd-winner-art-fade { background: linear-gradient(180deg, transparent 60%, rgba(255,255,255,0.5) 100%); }
 [data-theme="light"] .cx-bar { border-color: #fff; }
+
+/* Card-search results and art pickers (deck and player editors) */
+.hover-tint:hover { background: var(--surface-3); }
+.hover-grow:hover { transform: scale(1.05); }

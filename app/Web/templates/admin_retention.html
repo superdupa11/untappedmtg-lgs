@@ -40,13 +40,13 @@
         </div>
         <div class="ret-filters">
             <div class="chips" role="group" aria-label="Last played">
-                <button type="button" class="chip on" data-days="30" onclick="setLapsedDays(30)">30+ days</button>
-                <button type="button" class="chip" data-days="60" onclick="setLapsedDays(60)">60+ days</button>
+                <button type="button" class="chip on" data-days="30" data-on-click="setLapsedDays" data-args='[30]'>30+ days</button>
+                <button type="button" class="chip" data-days="60" data-on-click="setLapsedDays" data-args='[60]'>60+ days</button>
             </div>
             <div class="chips" role="group" aria-label="Games played">
-                <button type="button" class="chip on" data-min="1" onclick="setLapsedMin(1)">Anyone</button>
-                <button type="button" class="chip" data-min="3" onclick="setLapsedMin(3)">3+ games</button>
-                <button type="button" class="chip" data-min="10" onclick="setLapsedMin(10)">10+ games</button>
+                <button type="button" class="chip on" data-min="1" data-on-click="setLapsedMin" data-args='[1]'>Anyone</button>
+                <button type="button" class="chip" data-min="3" data-on-click="setLapsedMin" data-args='[3]'>3+ games</button>
+                <button type="button" class="chip" data-min="10" data-on-click="setLapsedMin" data-args='[10]'>10+ games</button>
             </div>
         </div>
         <div class="table-wrapper">

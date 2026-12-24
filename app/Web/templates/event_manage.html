@@ -79,10 +79,10 @@
                 <td style="font-weight:600;">{{ e.displayName }}</td>
                 {% if has_teams %}<td class="rm-sub">{{ e.playerNames | join(' · ') }}</td>{% endif %}
                 <td><div class="rm-actions">
-                    <button class="btn btn-secondary btn-sm" {% if loop.first %}disabled{% endif %} onclick="evApi('POST', '/api/events/entrants/{{ e.entrantId }}/move', {offset: -1})" aria-label="Move up">↑</button>
-                    <button class="btn btn-secondary btn-sm" {% if loop.last %}disabled{% endif %} onclick="evApi('POST', '/api/events/entrants/{{ e.entrantId }}/move', {offset: 1})" aria-label="Move down">↓</button>
-                    {% if has_teams %}<button class="btn btn-secondary btn-sm" data-name="{{ e.displayName }}" onclick="renameEntrant(this, {{ e.entrantId }})">Rename</button>{% endif %}
-                    <button class="btn btn-danger btn-sm" data-name="{{ e.displayName }}" onclick="removeEntrant(this, {{ e.entrantId }})">Remove</button>
+                    <button class="btn btn-secondary btn-sm" {% if loop.first %}disabled{% endif %} data-on-click="evApi" data-args='{{ ["POST", ("/api/events/entrants/" ~ e.entrantId ~ "/move"), {"offset": -1}] | tojson }}' aria-label="Move up">↑</button>
+                    <button class="btn btn-secondary btn-sm" {% if loop.last %}disabled{% endif %} data-on-click="evApi" data-args='{{ ["POST", ("/api/events/entrants/" ~ e.entrantId ~ "/move"), {"offset": 1}] | tojson }}' aria-label="Move down">↓</button>
+                    {% if has_teams %}<button class="btn btn-secondary btn-sm" data-name="{{ e.displayName }}" data-on-click="renameEntrant" data-args='{{ ["$el", e.entrantId] | tojson }}'>Rename</button>{% endif %}
+                    <button class="btn btn-danger btn-sm" data-name="{{ e.displayName }}" data-on-click="removeEntrant" data-args='{{ ["$el", e.entrantId] | tojson }}'>Remove</button>
                 </div></td>
             </tr>
             {% endfor %}
@@ -92,7 +92,7 @@
         <div class="ev-empty">No one entered yet.</div>
         {% endif %}
 
-        <form class="rm-row" style="margin-top:14px;" onsubmit="addEntrant(event)">
+        <form class="rm-row" style="margin-top:14px;" data-on-submit="addEntrant" data-args='["$event"]'>
             {% if has_teams %}
             <div class="form-group"><label class="form-label" for="entName">Team name</label><input class="form-input" id="entName" maxlength="100" required placeholder="Team name"></div>
             {% endif %}
@@ -112,7 +112,7 @@
     <div class="rm-card">
         <h2>Settings</h2>
         <p class="rm-note">These lock once the event starts, except the name and date.</p>
-        <form onsubmit="saveSettings(event, true)">
+        <form data-on-submit="saveSettings" data-args='["$event", true]'>
             <div class="rm-row">
                 <div class="form-group"><label class="form-label" for="setName">Name</label><input class="form-input" id="setName" maxlength="100" required value="{{ t.name }}"></div>
                 <div class="form-group"><label class="form-label" for="setDate">Date</label><input class="form-input" id="setDate" type="date" required value="{{ t.startDate.isoformat() if t.startDate else '' }}"></div>
@@ -135,7 +135,7 @@
         <h2>Start</h2>
         {% set needed = [2 * t.groupCount, t.playoffSize] | max %}
         <p class="rm-note">Starting makes every group round's pairings. After that, games logged in {{ format.name if format else 'this format' }} attach to their match by who played them. {% if entrants | length < needed %}This event needs at least {{ needed }} {{ 'teams' if has_teams else 'players' }}.{% endif %}</p>
-        <button class="btn btn-primary" {% if entrants | length < needed %}disabled{% endif %} onclick="evApi('POST', '/api/events/{{ tournament_id }}/start', null, 'Start the event? Entrants and settings lock.')">Start event</button>
+        <button class="btn btn-primary" {% if entrants | length < needed %}disabled{% endif %} data-on-click="evApi" data-args='{{ ["POST", ("/api/events/" ~ tournament_id ~ "/start"), none, "Start the event? Entrants and settings lock."] | tojson }}'>Start event</button>
     </div>
 
     {% else %}
@@ -148,9 +148,9 @@
         <div class="rm-tie" data-tie='{{ tie.entrantIds | tojson }}'>
             <span class="rm-sub">{% if tie.blocking %}The playoff waits on this one.{% else %}Doesn't change who advances.{% endif %}</span>
             <ol>{% for name in tie.names %}<li data-entrant="{{ tie.entrantIds[loop.index0] }}"><span>{{ name }}</span>
-                <button class="btn btn-secondary btn-sm" type="button" onclick="moveTie(this, -1)" aria-label="Move up">↑</button>
-                <button class="btn btn-secondary btn-sm" type="button" onclick="moveTie(this, 1)" aria-label="Move down">↓</button></li>{% endfor %}</ol>
-            <div><button class="btn btn-primary btn-sm" onclick="saveTie(this)">Save this order</button></div>
+                <button class="btn btn-secondary btn-sm" type="button" data-on-click="moveTie" data-args='["$el", -1]' aria-label="Move up">↑</button>
+                <button class="btn btn-secondary btn-sm" type="button" data-on-click="moveTie" data-args='["$el", 1]' aria-label="Move down">↓</button></li>{% endfor %}</ol>
+            <div><button class="btn btn-primary btn-sm" data-on-click="saveTie" data-args='["$el"]'>Save this order</button></div>
         </div>
         {% endfor %}
     </div>
@@ -206,7 +206,7 @@
                 <td>{{ g.players }}{% if g.winner %}<div class="rm-sub">Won by {{ g.winner }}</div>{% endif %}</td>
                 <td>{% if g.fits %}<select class="form-select" id="fit{{ g.gameId }}">{% for f in g.fits %}<option value="{{ f.matchId }}">{{ f.label }}</option>{% endfor %}</select>
                     {% else %}<span class="rm-sub">Its players aren't any match's two sides</span>{% endif %}</td>
-                <td><div class="rm-actions">{% if g.fits %}<button class="btn btn-primary btn-sm" onclick="attachGame({{ g.gameId }})">Attach</button>{% endif %}</div></td>
+                <td><div class="rm-actions">{% if g.fits %}<button class="btn btn-primary btn-sm" data-on-click="attachGame" data-args='{{ [g.gameId] | tojson }}'>Attach</button>{% endif %}</div></td>
             </tr>
             {% endfor %}
             </tbody>
@@ -231,23 +231,23 @@
                 <td>{{ m.name1 }} <span class="rm-sub">v</span> {{ m.name2 }}{% if m.status == 'Complete' %}<div class="rm-sub">{{ 'Draw' if m.winnerEntrantId is none else 'Won by ' ~ (m.name1 if m.winnerEntrantId == m.entrant1Id else m.name2) }}</div>{% endif %}</td>
                 <td class="ev-num">{{ m.entrant1Wins }}–{{ m.entrant2Wins }}</td>
                 <td><div class="rm-games">{% for g in m.games %}<div class="rm-game"><a href="/games/{{ g.gameId }}">#{{ g.gameId }}</a><span class="rm-sub">{{ g.winner or 'no winner' }}</span>
-                    <button class="btn btn-secondary btn-sm" onclick="evApi('DELETE', '/api/events/games/{{ g.gameId }}', null, 'Take game #{{ g.gameId }} out of this match?')">Detach</button></div>{% endfor %}</div></td>
+                    <button class="btn btn-secondary btn-sm" data-on-click="evApi" data-args='{{ ["DELETE", ("/api/events/games/" ~ g.gameId), none, ("Take game #" ~ g.gameId ~ " out of this match?")] | tojson }}'>Detach</button></div>{% endfor %}</div></td>
                 <td><div class="rm-actions">
                     {% if t.status == 'Live' and m.status in ('Open', 'Complete') and m.entrant1Id and m.entrant2Id %}
-                    {% if m.timeCalledAt %}<button class="btn btn-secondary btn-sm" onclick="evApi('POST', '/api/events/matches/{{ m.matchId }}/call-time', {called: false})">Undo time</button>
-                    {% elif m.status == 'Open' %}<button class="btn btn-secondary btn-sm" onclick="evApi('POST', '/api/events/matches/{{ m.matchId }}/call-time', {called: true}, 'Call time on {{ m.label }}? The side ahead wins.')">Call time</button>{% endif %}
+                    {% if m.timeCalledAt %}<button class="btn btn-secondary btn-sm" data-on-click="evApi" data-args='{{ ["POST", ("/api/events/matches/" ~ m.matchId ~ "/call-time"), {"called": false}] | tojson }}'>Undo time</button>
+                    {% elif m.status == 'Open' %}<button class="btn btn-secondary btn-sm" data-on-click="evApi" data-args='{{ ["POST", ("/api/events/matches/" ~ m.matchId ~ "/call-time"), {"called": true}, ("Call time on " ~ m.label ~ "? The side ahead wins.")] | tojson }}'>Call time</button>{% endif %}
                     {% endif %}
                 </div></td>
             </tr>
             {% endfor %}
             </tbody>
         </table>
-        {% if has_staff_tiebreaks %}<div style="margin-top:12px;"><button class="btn btn-secondary btn-sm" onclick="evApi('DELETE', '/api/events/{{ tournament_id }}/ties', null, 'Take back every tie order set for this event?')">Clear tie orders</button></div>{% endif %}
+        {% if has_staff_tiebreaks %}<div style="margin-top:12px;"><button class="btn btn-secondary btn-sm" data-on-click="evApi" data-args='{{ ["DELETE", ("/api/events/" ~ tournament_id ~ "/ties"), none, "Take back every tie order set for this event?"] | tojson }}'>Clear tie orders</button></div>{% endif %}
     </div>
 
     <div class="rm-card">
         <h2>Name and date</h2>
-        <form class="rm-row" onsubmit="saveSettings(event, false)">
+        <form class="rm-row" data-on-submit="saveSettings" data-args='["$event", false]'>
             <div class="form-group"><label class="form-label" for="setName">Name</label><input class="form-input" id="setName" maxlength="100" required value="{{ t.name }}"></div>
             <div class="form-group"><label class="form-label" for="setDate">Date</label><input class="form-input" id="setDate" type="date" required value="{{ t.startDate.isoformat() if t.startDate else '' }}"></div>
             <button class="btn btn-secondary" type="submit">Save</button>
@@ -258,11 +258,11 @@
         {% if t.status == 'Live' %}
         <h2>End early</h2>
         <p class="rm-note">For an event that won't finish, such as when players leave. It shows as ended with no champion and keeps its results. You can reopen it.</p>
-        <button class="btn btn-secondary" onclick="evApi('POST', '/api/events/{{ tournament_id }}/end', null, 'End the event now, with no champion?')">End event</button>
+        <button class="btn btn-secondary" data-on-click="evApi" data-args='{{ ["POST", ("/api/events/" ~ tournament_id ~ "/end"), none, "End the event now, with no champion?"] | tojson }}'>End event</button>
         {% elif ended_early %}
         <h2>Ended early</h2>
         <p class="rm-note">Staff ended this event before its final. Reopen it to carry on.</p>
-        <button class="btn btn-secondary" onclick="evApi('POST', '/api/events/{{ tournament_id }}/reopen')">Reopen event</button>
+        <button class="btn btn-secondary" data-on-click="evApi" data-args='{{ ["POST", ("/api/events/" ~ tournament_id ~ "/reopen")] | tojson }}'>Reopen event</button>
         {% else %}
         <h2>Finished</h2>
         <p class="rm-note">The final decided this event. Detach or delete the final's game to reopen it.</p>
@@ -273,87 +273,14 @@
     <div class="rm-card rm-danger">
         <h2 style="color:var(--danger)">Delete event</h2>
         <p class="rm-note">Removes the event everywhere, Central included. Its games stay, and count toward the leaderboards as before.</p>
-        <button class="btn btn-danger" onclick="deleteEvent()">Delete event</button>
+        <button class="btn btn-danger" data-on-click="deleteEvent">Delete event</button>
     </div>
     </fieldset>
 {% endif %}
 </div>
 
 {% if event %}
-<script>
-    const TOURNAMENT_ID = {{ tournament_id }};
-
-    async function evApi(method, url, body, confirmText) {
-        if (confirmText && !confirm(confirmText)) return false;
-        try {
-            const res = await fetch(url, { method, headers: authHeaders(), body: body ? JSON.stringify(body) : undefined });
-            const data = await res.json().catch(() => ({}));
-            if (res.status === 401) throw new Error("Sign in again to make changes.");
-            if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "That didn't save. Try again.");
-            location.reload();
-            return true;
-        } catch (err) {
-            toast(err.message, "error");
-            return false;
-        }
-    }
-
-    function addEntrant(e) {
-        e.preventDefault();
-        const players = [...document.querySelectorAll("[data-entrant-player]")].map(s => ({ playerId: Number(s.value) }));
-        if (new Set(players.map(p => p.playerId)).size !== players.length) { toast("Pick different players", "error"); return; }
-        const nameEl = document.getElementById("entName");
-        evApi("POST", `/api/events/${TOURNAMENT_ID}/entrants`, { name: nameEl ? nameEl.value.trim() : null, players });
-    }
-
-    function removeEntrant(btn, id) {
-        evApi("DELETE", `/api/events/entrants/${id}`, null, `Remove ${btn.dataset.name} from the event?`);
-    }
-
-    function renameEntrant(btn, id) {
-        const current = btn.dataset.name;
-        const name = prompt("Team name", current);
-        if (name && name.trim() && name.trim() !== current) evApi("PATCH", `/api/events/entrants/${id}`, { name: name.trim() });
-    }
-
-    function saveSettings(e, draft) {
-        e.preventDefault();
-        const body = { name: document.getElementById("setName").value.trim(), startDate: document.getElementById("setDate").value };
-        if (draft) {
-            body.gameFormatId = Number(document.getElementById("setFormat").value);
-            body.bestOf = Number(document.getElementById("setBestOf").value);
-            body.groupCount = Number(document.getElementById("setGroups").value);
-            body.playoffSize = Number(document.getElementById("setTop").value);
-        }
-        evApi("PATCH", `/api/events/${TOURNAMENT_ID}`, body);
-    }
-
-    function moveTie(btn, offset) {
-        const li = btn.closest("li");
-        const other = offset < 0 ? li.previousElementSibling : li.nextElementSibling;
-        if (other) offset < 0 ? li.parentNode.insertBefore(li, other) : li.parentNode.insertBefore(other, li);
-    }
-
-    function saveTie(btn) {
-        const tie = btn.closest(".rm-tie");
-        const ids = [...tie.querySelectorAll("li")].map(li => Number(li.dataset.entrant));
-        evApi("POST", `/api/events/${TOURNAMENT_ID}/ties`, { entrantIds: ids });
-    }
-
-    function attachGame(gameId) {
-        const matchId = document.getElementById(`fit${gameId}`).value;
-        evApi("POST", `/api/events/matches/${matchId}/games`, { gameId });
-    }
-
-    async function deleteEvent() {
-        if (!confirm("Delete this event? This can't be undone.")) return;
-        try {
-            const res = await fetch(`/api/events/${TOURNAMENT_ID}`, { method: "DELETE", headers: authHeaders() });
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Couldn't delete it");
-            location.href = "/events";
-        } catch (err) { toast(err.message, "error"); }
-    }
-</script>
+<script type="application/json" id="event-manage-data">{{ {"tournamentId": tournament_id} | tojson }}</script>
+<script src="/static/pages/event_manage.js?version={{ asset_version('pages/event_manage.js') }}"></script>
 {% endif %}
 {% endblock %}

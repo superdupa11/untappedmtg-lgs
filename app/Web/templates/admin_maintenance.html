@@ -28,21 +28,21 @@
                 </div>
             </div>
             <div class="admin-actions">
-                <button class="btn btn-primary btn-sm" data-can="maintenance:edit" onclick="saveScryfallConfig()">Save Refresh Schedule</button>
+                <button class="btn btn-primary btn-sm" data-can="maintenance:edit" data-on-click="saveScryfallConfig">Save Refresh Schedule</button>
                 <span id="scry-status" class="admin-status"></span>
             </div>
             <div class="admin-actions">
-                <button class="btn btn-secondary btn-sm" data-can="maintenance:edit" onclick="startJob('/api/admin/scryfall/bulk-refresh', 'scry-refresh-status', 'Scryfall bulk refresh started')">Refresh Now</button>
+                <button class="btn btn-secondary btn-sm" data-can="maintenance:edit" data-on-click="startJob" data-args='["/api/admin/scryfall/bulk-refresh", "scry-refresh-status", "Scryfall bulk refresh started"]'>Refresh Now</button>
                 <span id="scry-refresh-status" class="admin-status"></span>
             </div>
             <div class="admin-actions">
-                <button class="btn btn-secondary btn-sm" data-can="maintenance:edit" onclick="startJob('/api/admin/scryfall/warm-images', 'scry-warm-status', 'Image cache warm started')">Warm Image Cache Now</button>
+                <button class="btn btn-secondary btn-sm" data-can="maintenance:edit" data-on-click="startJob" data-args='["/api/admin/scryfall/warm-images", "scry-warm-status", "Image cache warm started"]'>Warm Image Cache Now</button>
                 {{ adm.info_btn("warm-images", "Warm Image Cache") }}
                 <span id="scry-warm-status" class="admin-status"></span>
             </div>
             {{ adm.info_text("warm-images") }}
             <div class="admin-actions">
-                <button class="btn btn-secondary btn-sm" data-can="maintenance:edit" onclick="startJob('/api/admin/scryfall/warm-broad-art', 'scry-broad-warm-status', 'Broad art cache warm started')">Warm Broad Art Cache Now</button>
+                <button class="btn btn-secondary btn-sm" data-can="maintenance:edit" data-on-click="startJob" data-args='["/api/admin/scryfall/warm-broad-art", "scry-broad-warm-status", "Broad art cache warm started"]'>Warm Broad Art Cache Now</button>
                 {{ adm.info_btn("warm-broad-art", "Warm Broad Art Cache") }}
                 <span id="scry-broad-warm-status" class="admin-status"></span>
             </div>
@@ -75,11 +75,11 @@
                 </div>
             </div>
             <div class="admin-actions">
-                <button class="btn btn-primary btn-sm" data-can="maintenance:edit" onclick="saveArchidektConfig()">Save Refresh Schedule</button>
+                <button class="btn btn-primary btn-sm" data-can="maintenance:edit" data-on-click="saveArchidektConfig">Save Refresh Schedule</button>
                 <span id="archidekt-status" class="admin-status"></span>
             </div>
             <div class="admin-actions">
-                <button class="btn btn-secondary btn-sm" data-can="maintenance:edit" onclick="startJob('/api/admin/archidekt/sync-now', 'archidekt-sync-status', 'Archidekt sync started')">Sync Now</button>
+                <button class="btn btn-secondary btn-sm" data-can="maintenance:edit" data-on-click="startJob" data-args='["/api/admin/archidekt/sync-now", "archidekt-sync-status", "Archidekt sync started"]'>Sync Now</button>
                 <span id="archidekt-sync-status" class="admin-status"></span>
             </div>
         </div>
@@ -95,7 +95,7 @@
                 itself. It runs in the background and can take a few minutes for a large library.
             </div>
             <div class="admin-actions">
-                <button type="button" class="btn btn-secondary btn-sm" data-can="maintenance:edit" onclick="startJob('/api/archidekt/sync', 'refresh-decks-status', 'Archidekt refresh started')">Start Refresh</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-can="maintenance:edit" data-on-click="startJob" data-args='["/api/archidekt/sync", "refresh-decks-status", "Archidekt refresh started"]'>Start Refresh</button>
                 <span id="refresh-decks-status" class="admin-status"></span>
             </div>
         </div>
@@ -129,11 +129,11 @@
                 </div>
             </div>
             <div class="admin-actions">
-                <button class="btn btn-primary btn-sm" data-can="maintenance:edit" onclick="saveIndexMaintenanceConfig()">Save Refresh Schedule</button>
+                <button class="btn btn-primary btn-sm" data-can="maintenance:edit" data-on-click="saveIndexMaintenanceConfig">Save Refresh Schedule</button>
                 <span id="idxmaint-status" class="admin-status"></span>
             </div>
             <div class="admin-actions">
-                <button class="btn btn-secondary btn-sm" data-can="maintenance:edit" onclick="startJob('/api/admin/index-maintenance/rebuild-now', 'idxmaint-rebuild-status', 'Statistics refresh started')">Refresh Now</button>
+                <button class="btn btn-secondary btn-sm" data-can="maintenance:edit" data-on-click="startJob" data-args='["/api/admin/index-maintenance/rebuild-now", "idxmaint-rebuild-status", "Statistics refresh started"]'>Refresh Now</button>
                 <span id="idxmaint-rebuild-status" class="admin-status"></span>
             </div>
         </div>

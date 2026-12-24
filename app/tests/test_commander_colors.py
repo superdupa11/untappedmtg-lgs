@@ -1,6 +1,7 @@
 """The Color Identity dropdown on the deck forms follows both commanders (static/commander-colors.js).
 The script runs in Node, so those tests are skipped on a machine without it."""
 import json
+import re
 import shutil
 import subprocess
 import unittest
@@ -112,8 +113,9 @@ class EditPage(unittest.IsolatedAsyncioTestCase):
              patch.object(home, "get_formats", AsyncMock(return_value=[])), \
              patch.object(home, "get_color_identities", AsyncMock(return_value=[])):
             page = (await home.deck_edit_page(request, 7)).body.decode()
-        self.assertIn('1: { scryfallId: "id-one" }', page)
-        self.assertIn('2: hasExistingPartner ? { scryfallId: "id-two" } : null', page)
+        data = json.loads(re.search(r'<script type="application/json" id="deck-edit-data">(.*?)</script>', page, re.S).group(1))
+        self.assertTrue(data["hasPartner"])
+        self.assertEqual((data["scryfallId1"], data["scryfallId2"]), ("id-one", "id-two"))
 
 
 if __name__ == "__main__":

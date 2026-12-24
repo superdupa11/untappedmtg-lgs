@@ -32,7 +32,7 @@
     {{ adm.icon(ico, 22) }}{{ label }}
 </a>
 {% endfor %}
-<button type="button" class="qab{{ ' qab-cur' if section in MORE }}" onclick="openSheet('adminMoreSheet')" aria-haspopup="dialog">{{ adm.icon("more", 22) }}More</button>
+<button type="button" class="qab{{ ' qab-cur' if section in MORE }}" data-on-click="openSheet" data-args='["adminMoreSheet"]' aria-haspopup="dialog">{{ adm.icon("more", 22) }}More</button>
 {% endblock %}
 
 {% block content %}
@@ -49,7 +49,7 @@
         <div class="empty-state">
             <div class="empty-state-icon">{{ adm.icon("settings", 36) }}</div>
             <div class="empty-state-text">Sign in with an account that can open this page.</div>
-            <button class="btn btn-primary" style="margin-top:16px;" onclick="openLogin()">Sign In</button>
+            <button class="btn btn-primary" style="margin-top:16px;" data-on-click="openLogin">Sign In</button>
         </div>
     </div>
 
@@ -89,9 +89,9 @@
     </div>
     {% endif %}
     <div class="mlist">
-        <button type="button" class="mitem admin-logout" onclick="logout()">{{ adm.icon("logout", 19) }}Log out</button>
+        <button type="button" class="mitem admin-logout" data-on-click="logout">{{ adm.icon("logout", 19) }}Log out</button>
     </div>
-    <button type="button" class="btn btn-secondary btn-full" style="margin-top:10px;min-height:46px;" onclick="closeShell()">Close</button>
+    <button type="button" class="btn btn-secondary btn-full" style="margin-top:10px;min-height:46px;" data-on-click="closeShell">Close</button>
 </div>
 
 <script src="/static/admin.js?version={{ asset_version('admin.js') }}"></script>

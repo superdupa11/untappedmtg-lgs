@@ -84,8 +84,8 @@ function renderFormatsTable(formats) {
             <td><div class="feature-badges">${badges}</div></td>
             <td class="cell-badge">${f.active ? '<span class="badge badge-success">Active</span>' : '<span class="badge badge-muted">Inactive</span>'}</td>
             ${can("formats", "edit") ? `<td class="cell-actions">
-                <button class="btn btn-secondary btn-sm" onclick="openEditModal(${f.gameFormatId})">Edit</button>
-                <button class="btn btn-danger btn-sm" onclick="deleteFormat(${f.gameFormatId})">Delete</button>
+                <button class="btn btn-secondary btn-sm" data-on-click="openEditModal" data-args='[${f.gameFormatId}]'>Edit</button>
+                <button class="btn btn-danger btn-sm" data-on-click="deleteFormat" data-args='[${f.gameFormatId}]'>Delete</button>
             </td>` : ""}
         </tr>`;
     }).join("");
@@ -102,7 +102,7 @@ function renderLayoutsList() {
             <td data-label="Players">${l.defaultPlayerCount}</td>
             <td>${inUse ? '<span class="badge badge-success" title="Used by one or more formats">In use</span>' : '<span class="badge badge-muted">Unused</span>'}</td>
             <td class="cell-end" style="text-align:right;">
-                ${can("formats", "edit") ? `<button class="btn btn-danger btn-sm" ${inUse ? 'disabled title="Take it off the formats using it first"' : ""} onclick="deleteLayout(${l.gameLayoutId})">Delete</button>` : ""}
+                ${can("formats", "edit") ? `<button class="btn btn-danger btn-sm" ${inUse ? 'disabled title="Take it off the formats using it first"' : ""} data-on-click="deleteLayout" data-args='[${l.gameLayoutId}]'>Delete</button>` : ""}
             </td>
         </tr>`;
     }).join("");
@@ -181,13 +181,13 @@ function renderExtraLayouts() {
         return `
         <div class="fmt-extra-row">
             <label>
-                <input type="checkbox" ${on ? "checked" : ""} onchange="toggleExtraLayout(${l.gameLayoutId}, this.checked)">
+                <input type="checkbox" ${on ? "checked" : ""} data-on-change="toggleExtraLayout" data-args='[${l.gameLayoutId}, "$checked"]'>
                 <span>${escHtml(l.layoutName)}</span>
                 <span class="fmt-extra-meta">${l.defaultPlayerCount} players${teams}</span>
             </label>
             <input class="form-input fmt-extra-life" type="number" min="1" placeholder="${escHtml(lifePlaceholder)}"
                    title="Starting life on this layout (blank = the format's)" aria-label="Starting life on ${escHtml(l.layoutName)}"
-                   value="${life}" ${on ? "" : "disabled"} oninput="setExtraLayoutLife(${l.gameLayoutId}, this.value)">
+                   value="${life}" ${on ? "" : "disabled"} data-on-input="setExtraLayoutLife" data-args='[${l.gameLayoutId}, "$value"]'>
         </div>`;
     }).join("");
 }
@@ -205,6 +205,11 @@ function setExtraLayoutLife(id, value) {
 
 function showConditional(cbId, fieldId) {
     document.getElementById(fieldId).style.visibility = document.getElementById(cbId).checked ? "visible" : "hidden";
+}
+
+function syncRuleToggle(cb, fieldId) {
+    syncToggle(cb);
+    showConditional(cb.id, fieldId);
 }
 
 function setRuleToggle(cbId, fieldId, on) {

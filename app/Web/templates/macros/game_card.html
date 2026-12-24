@@ -18,7 +18,7 @@
     data-game-id="{{ game.gameId }}"
     data-search="{{ game.players | map(attribute='displayName') | join(' ') | lower }} {{ game.players | map(attribute='playerName') | join(' ') | lower }} {{ game.players | map(attribute='deckName') | join(' ') | lower }}"
     {% endif %}
-    onclick="toggleCard(this)"
+    data-on-click="toggleCard" data-args='["$el"]'
 >
     <div class="flip-card">
 
@@ -31,7 +31,7 @@
                         class="bc-side-admin-btn bc-side-admin-btn--delete"
                         data-can="games:edit"
                         style="display:none"
-                        onclick="deleteGame({{ game.gameId }}, event)"
+                        data-on-click="deleteGame" data-args='{{ [game.gameId, "$event"] | tojson }}'
                         title="Delete game"
                     ><svg width="10" height="11" viewBox="0 0 10 11" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                         <path d="M1 2.5h8M3.5 2.5V1.5h3v1" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
@@ -43,7 +43,7 @@
                         href="/games/{{ game.gameId }}/edit"
                         data-can="games:edit"
                         style="display:none"
-                        onclick="event.stopPropagation()"
+                        data-stop-propagation
                         title="Edit game"
                     >✎</a>
                     <div class="bc-side-dot" data-can="games:edit" style="display:none"></div>
@@ -145,7 +145,7 @@
                             class="bc-admin-delete"
                             data-can="games:edit"
                             style="display:none"
-                            onclick="deleteGame({{ game.gameId }}, event)"
+                            data-on-click="deleteGame" data-args='{{ [game.gameId, "$event"] | tojson }}'
                             title="Delete game"
                         >✕ Delete</button>
                         <span class="bc-back-flip">↻ Flip back</span>

@@ -27,7 +27,7 @@ async function loadUsers() {
                 : isSelf
                 ? `<select class="form-select" disabled title="You can't change your own role" aria-label="Role">${options}</select>
                    <span class="admin-status">That's you</span>`
-                : `<select class="form-select" aria-label="Role for ${escHtml(u.username)}" onchange="changeRole(this, ${u.userId})">${options}</select>
+                : `<select class="form-select" aria-label="Role for ${escHtml(u.username)}" data-on-change="changeRole" data-args='["$el", ${u.userId}]'>${options}</select>
                    <span class="admin-status" id="rs-${u.userId}"></span>`;
             const player = u.playerName ? escHtml(u.displayName || u.playerName) : "";
             return `
@@ -38,7 +38,7 @@ async function loadUsers() {
                 <td class="cell-badge">${u.active ? '<span class="badge badge-success">Active</span>' : '<span class="badge badge-muted">Inactive</span>'}</td>
                 <td class="user-role" data-label="Role">${role}</td>
                 ${can("users", "edit") ? `<td class="cell-actions">${canSpec("admin") || u.roleId !== 1
-                    ? `<button class="btn btn-secondary btn-sm" onclick="openUser(${u.userId})">Edit</button>` : ""}</td>` : ""}
+                    ? `<button class="btn btn-secondary btn-sm" data-on-click="openUser" data-args='[${u.userId}]'>Edit</button>` : ""}</td>` : ""}
             </tr>`;
         }).join("");
     } catch (err) {

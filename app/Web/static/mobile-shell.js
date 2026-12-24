@@ -85,6 +85,11 @@ function chipGroupValues(containerId) {
         .map(el => el.dataset.value);
 }
 
+// The chip in a group that carries this value, for the filter strip's ✕ buttons.
+function chipByValue(containerId, value) {
+    return document.querySelector(`#${containerId} [data-value="${value}"]`);
+}
+
 /* ---- "Mine" toggle ----
    Persisted as a plain cookie (see _resolve_mine_state in Web/routers/home.py)
    so it survives a plain drawer-nav click between Decks and Games, not just
@@ -96,7 +101,7 @@ function toggleMine() {
     // Guests aren't required to sign in anywhere else in this app — this is the one bar slot
     // that's meaningless without an account (there's no "yours" to scope to), so for a signed-
     // out visitor it doubles as a sign-in prompt instead of silently toggling a cookie that
-    // would never actually filter anything. See refreshAuthUI() in layout.html for the label
+    // would never actually filter anything. See refreshAuthUI() in layout.js for the label
     // swap ("Mine" <-> "Sign In") that keeps this affordance honest at rest, not just on click.
     const token = localStorage.getItem("authToken");
     const authed = token && typeof isTokenExpired === "function" && !isTokenExpired(token);
@@ -119,6 +124,11 @@ function toggleMine() {
 
 function bumpToast(msg) {
     if (typeof toast === "function") toast(msg, "success");
+}
+
+function toastAndClose(msg) {
+    bumpToast(msg);
+    closeShell();
 }
 
 /* ---- Header: hide on scroll, brand → page-name title crossfade ---- */
@@ -165,7 +175,7 @@ function renderSearchRows(items) {
     const list = document.getElementById("searchResults");
     if (!list) return;
     list.innerHTML = items.map(item => `
-        <button class="mitem" data-recent='${JSON.stringify({ type: item.type, label: item.label, url: item.url }).replace(/'/g, "&#39;")}' onclick="location.href='${item.url}'">
+        <button class="mitem" data-recent='${JSON.stringify({ type: item.type, label: item.label, url: item.url }).replace(/'/g, "&#39;")}' data-href="${item.url}" data-on-click="goToHref" data-args='["$el"]'>
             <svg viewBox="0 0 24 24">${SEARCH_TYPE_ICON[item.type] || SEARCH_TYPE_ICON.deck}</svg>${item.label}
         </button>`).join("");
 }

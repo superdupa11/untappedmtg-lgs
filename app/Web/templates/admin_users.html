@@ -32,9 +32,9 @@
 {% endblock %}
 
 {% block admin_modals %}
-<div class="modal-overlay admin-sheet" id="userModal" onclick="if (event.target === this) closeUser()">
+<div class="modal-overlay admin-sheet" id="userModal" data-on-click="closeUser" data-self-only>
     <div class="modal" role="dialog" aria-labelledby="userTitle">
-        <button class="modal-close" onclick="closeUser()" aria-label="Close">×</button>
+        <button class="modal-close" data-on-click="closeUser" aria-label="Close">×</button>
         <div class="modal-title" id="userTitle">Account</div>
         <div class="form-group">
             {{ adm.label("user-player", "Player") }}
@@ -46,8 +46,8 @@
         </div>
         <div class="fmt-modal-error" id="userError"></div>
         <div class="admin-actions" style="margin-top:20px;">
-            <button class="btn btn-primary" id="userSaveBtn" onclick="saveUser()">Save Account</button>
-            <button class="btn btn-secondary" onclick="closeUser()">Cancel</button>
+            <button class="btn btn-primary" id="userSaveBtn" data-on-click="saveUser">Save Account</button>
+            <button class="btn btn-secondary" data-on-click="closeUser">Cancel</button>
         </div>
     </div>
 </div>

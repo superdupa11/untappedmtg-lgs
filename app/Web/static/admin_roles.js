@@ -28,9 +28,9 @@ async function loadRoles() {
             <td>${accessSummary(r)}</td>
             <td data-label="Accounts:">${r.userCount}</td>
             <td class="cell-actions">${r.builtIn ? '<span class="admin-status">Built in</span>' : `
-                <button class="btn btn-secondary btn-sm" onclick="openRole(${r.roleId})">Edit</button>
-                <button class="btn btn-secondary btn-sm" onclick="openRole(${r.roleId}, true)">Copy</button>
-                <button class="btn btn-danger btn-sm" ${r.userCount ? 'disabled title="Give its accounts another role first"' : ""} onclick="deleteRole(${r.roleId})">Delete</button>`}</td>
+                <button class="btn btn-secondary btn-sm" data-on-click="openRole" data-args='[${r.roleId}]'>Edit</button>
+                <button class="btn btn-secondary btn-sm" data-on-click="openRole" data-args='[${r.roleId}, true]'>Copy</button>
+                <button class="btn btn-danger btn-sm" ${r.userCount ? 'disabled title="Give its accounts another role first"' : ""} data-on-click="deleteRole" data-args='[${r.roleId}]'>Delete</button>`}</td>
         </tr>`).join("");
     } catch (err) {
         toast(err.message, "error");
@@ -51,7 +51,7 @@ function openRole(roleId = null, copy = false) {
         const heading = a.group !== group ? `<h3 class="admin-group-title role-group">${escHtml(group = a.group)}</h3>` : "";
         const choices = a.levels.map(l => `
             <label class="role-level"><input type="radio" name="area-${a.key}" value="${l.level}" data-does="${escHtml(l.does)}"
-                onchange="showDoes('${a.key}', this)"${l.level === now ? " checked" : ""}><span>${LEVEL_NAMES[l.level]}</span></label>`).join("");
+                data-on-change="showDoes" data-args='["${a.key}", "$el"]'${l.level === now ? " checked" : ""}><span>${LEVEL_NAMES[l.level]}</span></label>`).join("");
         return `${heading}
         <div class="role-area" role="radiogroup" aria-label="${escHtml(a.name)}">
             <div class="role-area-text"><b>${escHtml(a.name)}</b><span id="does-${a.key}">${escHtml(a.levels.find(l => l.level === now).does)}</span></div>

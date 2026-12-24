@@ -6,7 +6,7 @@ import API.handlers.config as cf
 import API.handlers.sql_handler as sql
 import API.handlers.repo.users as users_repo
 import API.handlers.mail as mail
-from API.classes.c_auth import get_current_admin_user
+from API.classes.c_auth import get_current_admin_user, require_access
 from API.handlers.rate_limit import limiter
 from datetime import timedelta, datetime, timezone
 from API.handlers.logs import Logging
@@ -84,14 +84,14 @@ async def logout(response: Response):
 
 
 @router.get("/users")
-async def get_users(page: int = 1, page_size: int = 50, active: bool = True, _: c.UserDB = Depends(get_current_admin_user)):
+async def get_users(page: int = 1, page_size: int = 50, active: bool = True, _: c.UserDB = Depends(require_access("users", "view"))):
     logger.info("/users")
     users = await c.get_users(active)
     return users
 
 
 @router.get("/users/{user_id}")
-async def get_user(user_id: int, _: c.UserDB = Depends(get_current_admin_user)):
+async def get_user(user_id: int, _: c.UserDB = Depends(require_access("users", "view"))):
     return await c.UserDB(username='', id=user_id).get_user_by_id()
 
 
@@ -143,19 +143,31 @@ async def patch_own_user(patch: PatchOwnUser, current_user: c.UserDB = Depends(c
 
 
 @router.patch("/users/{user_id}")
-async def patch_user(user_id: int, patch: PatchUser, _: c.UserDB = Depends(get_current_admin_user)):
+async def patch_user(user_id: int, patch: PatchUser, current_user: c.UserDB = Depends(require_access("users", "edit"))):
+    """`playerId: null` unlinks the player; a field left out isn't touched."""
     existing = await c.UserDB(username='', id=user_id).get_user_by_id()
-    updates = {k: v for k, v in patch.model_dump().items() if v is not None}
+    updates = {k: v for k, v in patch.model_dump(exclude_unset=True).items() if v is not None or k == 'playerId'}
+    if not current_user.is_admin and ('roleId' in updates or existing['roleId'] == c.ROLE_ADMIN):
+        raise HTTPException(status_code=403, detail="Only an Admin can change a role, or an Admin's account")
+    if current_user.id == user_id and ('roleId' in updates or updates.get('active') is False):
+        raise HTTPException(status_code=403, detail="You can't change your own role or turn off your own account")
     if not updates:
         raise HTTPException(status_code=400, detail="No fields to update")
 
     set_clauses = []
-    if 'playerId' in updates:
+    if updates.get('playerId') is None and 'playerId' in updates:
+        set_clauses.append(("PlayerID = ?", None))
+    elif 'playerId' in updates:
         player_check = await sql.select(
             "SELECT p.PlayerID FROM Players p WHERE p.PlayerID = ?", params=(updates['playerId'],),
             headers=['playerId'])
         if not player_check:
             raise HTTPException(status_code=404, detail=f"PlayerID={updates['playerId']} not found")
+        claimed = await sql.select(
+            "SELECT u.Username FROM APIUsers u WHERE u.PlayerID = ? AND u.UserID <> ? ORDER BY u.UserID",
+            params=(updates['playerId'], user_id), headers=['username'])
+        if claimed:
+            raise HTTPException(status_code=400, detail=f"That player is already linked to {claimed[0]['username']}")
         set_clauses.append(("PlayerID = ?", updates['playerId']))
     if 'active' in updates:
         set_clauses.append(("Active = ?", bool(updates['active'])))

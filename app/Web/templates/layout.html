@@ -10,6 +10,18 @@
     <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
     <meta name="theme-color" content="#000000">
     <script>
+        /* What the signed-in user's role allows (API/handlers/permissions.py), as of this page
+           load; null for a guest. It only decides what a page shows: the server checks for itself. */
+        const ACCESS = {{ access | tojson }};
+        const ACCESS_ORDER = ["hidden", "view", "edit"];
+        function can(area, level) {
+            return !!ACCESS && ACCESS_ORDER.indexOf(ACCESS.areas[area]) >= ACCESS_ORDER.indexOf(level);
+        }
+        // An element's data-can: "events:edit", "admin" (the Admin role only) or "staff" (any admin page).
+        function canSpec(spec) {
+            if (spec === "admin" || spec === "staff") return !!ACCESS && ACCESS[spec];
+            return can(...spec.split(":"));
+        }
         /* Theme before first paint (no dark→light flash): the saved choice, else the OS
            preference, else dark. setTheme() in layout.html keeps this in sync afterwards. */
         (function () {
@@ -81,7 +93,7 @@
         <a class="nav-link" href="/events">Events</a>
         <a class="nav-link" href="/leaderboard">Leaderboard</a>
         <a class="nav-link" href="/tools">Tools</a>
-        <a class="nav-link" href="/admin" data-admin-only style="display:none">Admin</a>
+        <a class="nav-link" href="/admin" data-can="staff" style="display:none">Admin</a>
     </div>
 
     <div class="nav-actions">
@@ -135,7 +147,7 @@
                 <div class="dsec-t">Account</div>
                 <a class="ditem" href="#" id="drawerEditProfile" style="display:none"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c0-3.6 3.1-5.5 7-5.5s7 1.9 7 5.5"/></svg>Edit Profile</a>
                 <a class="ditem" href="#" id="drawerDeckDrafts" style="display:none" onclick="closeShell(); openDraftOffers(false); return false;"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="12" height="16" rx="2"/><path d="M10 8v6M7 11h6"/></svg>Import Decks from Central</a>
-                <a class="ditem" href="/admin" data-admin-only style="display:none"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4.2 3 7.4 7 9 4-1.6 7-4.8 7-9V6z"/></svg>Admin</a>
+                <a class="ditem" href="/admin" data-can="staff" style="display:none"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4.2 3 7.4 7 9 4-1.6 7-4.8 7-9V6z"/></svg>Admin</a>
             </div>
             <div class="dfoot">
                 <div class="swrow">Light mode<span class="sw" id="swTheme" role="switch" aria-checked="false" onclick="toggleTheme()"></span></div>
@@ -508,13 +520,13 @@
             localStorage.removeItem("authRoleId");
             token = null;
         }
-        const roleId = parseInt(localStorage.getItem("authRoleId") || "0", 10);
-        const isAdmin = token && roleId === 1;
+        const isAdmin = !!token && canSpec("admin");
+        try { localStorage.setItem("authStaff", token && canSpec("staff") ? "1" : ""); } catch (e) {}  // for /docs (docs_nav.js)
         document.querySelectorAll("[data-auth-only]").forEach(el => {
             el.style.display = token ? "" : "none";
         });
-        document.querySelectorAll("[data-admin-only]").forEach(el => {
-            el.style.display = isAdmin ? "" : "none";
+        document.querySelectorAll("[data-can]").forEach(el => {
+            el.style.display = token && canSpec(el.dataset.can) ? "" : "none";
         });
         document.dispatchEvent(new CustomEvent("authChanged", { detail: { authenticated: !!token, isAdmin } }));
         const user = localStorage.getItem("authUser") || "User";
@@ -544,7 +556,8 @@
             if (drawerAccount) {
                 drawerAccount.innerHTML = `
                     <div class="dhero-ring id-ring id-ring--round"><div class="avatar id-ring__inner" id="drawerAvatar">${initials}</div></div>
-                    <div><div class="nm">${user}</div><div class="rl">${isAdmin ? "Admin" : "Player"} · <span class="store-name"></span></div></div>`;
+                    <div><div class="nm">${user}</div><div class="rl"><span id="drawerRole"></span> · <span class="store-name"></span></div></div>`;
+                document.getElementById("drawerRole").textContent = ACCESS?.roleName || "Player";
                 document.querySelectorAll(".store-name").forEach(el => { el.textContent = document.getElementById("mheadBrand")?.textContent || ""; });
             }
             const editProfile = document.getElementById("drawerEditProfile");
@@ -620,7 +633,7 @@
             const res = await fetch('/api/games/' + id, { method: 'DELETE', headers: authHeaders() });
             if (!res.ok) {
                 if (res.status === 401) { toast('Please sign in first', 'error'); return; }
-                if (res.status === 403) { toast('Admin access required', 'error'); return; }
+                if (res.status === 403) { toast("Your role doesn't allow this", 'error'); return; }
                 throw new Error('Delete failed');
             }
             toast('Game #' + id + ' deleted', 'success');
@@ -637,7 +650,7 @@
             const res = await fetch('/api/decks/' + id, { method: 'DELETE', headers: authHeaders() });
             if (!res.ok) {
                 if (res.status === 401) { toast('Please sign in first', 'error'); return; }
-                if (res.status === 403) { toast('Admin access required', 'error'); return; }
+                if (res.status === 403) { toast("Your role doesn't allow this", 'error'); return; }
                 throw new Error('Delete failed');
             }
             toast(`"${name}" deleted`, 'success');
@@ -657,7 +670,7 @@
        markup — no JS re-implementation of it — but apply filter changes without a full
        page navigation: fetch the same URL, lift the swapSelectors' matching elements out
        of the returned document, and drop them in place of the current ones. Auth-gated
-       controls ([data-auth-only]/[data-admin-only]) and any page-specific post-render
+       controls ([data-auth-only]/[data-can]) and any page-specific post-render
        hooks need to be re-applied afterward since the swapped-in nodes are fresh DOM.
 
        _dynamicFilterFetchSeq guards against out-of-order responses: two filter changes

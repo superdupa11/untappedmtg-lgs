@@ -14,6 +14,10 @@ SEED_TABLES = ['Roles', 'Colors', 'ColorIdentities', 'DamageTypes', 'Elimination
 _PG_RESTRICT_LINE = re.compile(r'^\\(?:un)?restrict .*\n\n?', re.MULTILINE)
 
 
+# A store's own roles (Tududi 493) aren't ones every new store should start with: only Admin and Player.
+_CUSTOM_ROLE_LINE = re.compile(r'^INSERT INTO public\.roles \(.*\) VALUES \((?![12],).*\n\n?', re.MULTILINE)
+
+
 def pg_schema_snapshot(directory: str, database: str):
     """The whole schema in one file, as pg_dump prints it. postgres/schema.sql stays the baseline
     fresh DBs are built from; this is the record of what prod looks like after its migrations."""
@@ -43,4 +47,4 @@ def pg_seed_snapshot(directory: str, database: str):
         "-- schema.sql, in the same transaction, only into a database that was empty.\n"
     )
     with open(f"{directory}/postgres/seed.sql", 'w', newline='\n') as file:
-        file.write(header + _PG_RESTRICT_LINE.sub('', dump))
+        file.write(header + _CUSTOM_ROLE_LINE.sub('', _PG_RESTRICT_LINE.sub('', dump)))

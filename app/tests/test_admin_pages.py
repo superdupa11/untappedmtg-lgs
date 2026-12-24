@@ -6,25 +6,27 @@ from unittest.mock import patch
 
 from fastapi import HTTPException
 
+from API.classes.c_auth import ROLE_ADMIN, UserDB
 from Web.routers import home
 
+ADMIN = UserDB(username="admin", role_id=ROLE_ADMIN)
 WEB = Path(home.__file__).resolve().parent.parent
 
 
 class AdminPageTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_old_central_page_opens_connections(self):
-        response = await home.admin_section_page(None, "central")
+        response = await home.admin_section_page(None, "central", ADMIN)
         self.assertEqual(response.headers["location"], "/admin/settings#connections")
 
     async def test_every_section_has_its_template(self):
         for section in home.ADMIN_SECTIONS:
             with self.subTest(section=section), patch.object(home.templates, "TemplateResponse") as render:
-                await home.admin_section_page(None, section)
+                await home.admin_section_page(None, section, ADMIN)
                 self.assertTrue((WEB / "templates" / render.call_args.args[1]).exists())
 
     async def test_an_unknown_section_is_a_404(self):
         with self.assertRaises(HTTPException) as caught:
-            await home.admin_section_page(None, "nope")
+            await home.admin_section_page(None, "nope", ADMIN)
         self.assertEqual(caught.exception.status_code, 404)
 
     def test_server_settings_has_every_field_its_scripts_use(self):

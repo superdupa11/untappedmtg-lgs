@@ -58,7 +58,7 @@
             <div class="page-title">Players</div>
             <div class="page-subtitle" id="playersResultsCount">{{ total_players }} {% if not show_all %}active {% endif %}player{% if total_players != 1 %}s{% endif %}</div>
         </div>
-        <button class="btn btn-primary desktop-shell-only" onclick="openCreatePlayer()" data-admin-only style="display:none">+ Add Player</button>
+        <button class="btn btn-primary desktop-shell-only" onclick="openCreatePlayer()" data-can="players:edit" style="display:none">+ Add Player</button>
     </div>
 
     <div class="filter-layout">

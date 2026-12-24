@@ -513,12 +513,11 @@
     function applyPlayerEditControls() {
         const token = localStorage.getItem("authToken");
         const authed = token && !isTokenExpired(token);
-        const roleId = parseInt(localStorage.getItem("authRoleId") || "0", 10);
         const myPlayerId = parseInt(localStorage.getItem("authPlayerId") || "0", 10);
-        const isAdmin = roleId === 1;
+        const editsAll = can("players", "edit");
         document.querySelectorAll("[data-edit-control]").forEach(el => {
             const ownerPlayerId = parseInt(el.dataset.ownerPlayerId || "0", 10);
-            el.style.display = (authed && (isAdmin || (myPlayerId && myPlayerId === ownerPlayerId))) ? "" : "none";
+            el.style.display = (authed && (editsAll || (myPlayerId && myPlayerId === ownerPlayerId))) ? "" : "none";
         });
     }
     document.addEventListener("DOMContentLoaded", applyPlayerEditControls);

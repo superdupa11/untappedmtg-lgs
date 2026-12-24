@@ -4,7 +4,7 @@ from fastapi.exceptions import HTTPException
 from API.handlers.logs import Logging
 import API.handlers.sql_handler as sql
 from API.classes.c_game_layout import GameLayout
-from API.classes.c_auth import get_current_active_user, get_current_admin_user
+from API.classes.c_auth import get_current_active_user, require_access
 
 
 logger = Logging()
@@ -155,7 +155,7 @@ async def create_layout(
     default_has_teams: bool = False,
     default_shared_team_resources: bool = False,
     request: Request = None,
-    _: dict = Depends(get_current_admin_user),
+    _: dict = Depends(require_access("formats", "edit")),
 ):
     body = await _request_body(request)
     components = _validated_components(body.get('components'), default_player_count)
@@ -179,7 +179,7 @@ async def update_layout(
     default_has_teams: bool = False,
     default_shared_team_resources: bool = False,
     request: Request = None,
-    _: dict = Depends(get_current_admin_user),
+    _: dict = Depends(require_access("formats", "edit")),
 ):
     rows = await sql.select("""
         SELECT gl.GameLayoutID, gl.PhoneComponentsJson FROM GameLayouts gl WHERE gl.GameLayoutID = ?
@@ -210,7 +210,7 @@ async def update_layout(
 
 
 @router.delete("/{layout_id}", status_code=204)
-async def delete_layout(layout_id: int, _: dict = Depends(get_current_admin_user)):
+async def delete_layout(layout_id: int, _: dict = Depends(require_access("formats", "edit"))):
     rows = await sql.select("""
         SELECT gl.GameLayoutID, gl.LayoutKey FROM GameLayouts gl WHERE gl.GameLayoutID = ?
     """, headers=['gameLayoutId', 'layoutKey'], params=(layout_id,))

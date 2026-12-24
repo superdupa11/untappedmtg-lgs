@@ -12,7 +12,7 @@ import API.handlers.repo.reports as reports
 from API.handlers.config import APP_FILES_DIR
 from API.handlers.logs import Logging
 from time import sleep
-from API.classes.c_auth import get_current_active_user, get_current_admin_user, UserDB, ROLE_ADMIN, updator_id
+from API.classes.c_auth import get_current_active_user, require_access, UserDB, updator_id
 
 
 MISSING_CARDS_DIR = str(APP_FILES_DIR / "Exports" / "Missing_Cards")
@@ -69,7 +69,7 @@ async def get_players(active:bool = False):
 
 @router.patch("/{player_id}")
 async def patch_player_record(player_id: int, update_player: PatchPlayer, current_user: UserDB = Depends(get_current_active_user)):
-    if current_user.role_id != ROLE_ADMIN and current_user.player_id != player_id:
+    if not current_user.can("players", "edit") and current_user.player_id != player_id:
         raise HTTPException(status_code=403, detail="You can only edit your own player record")
     logger.info("/players/patch")
     player_dict = await sql.select("""
@@ -237,7 +237,7 @@ async def get_players_by_id(player_id:int):
 
 
 @router.post("")
-async def create_player_record(player: SubmitPlayer, background_tasks: BackgroundTasks, user: UserDB = Depends(get_current_admin_user)):
+async def create_player_record(player: SubmitPlayer, background_tasks: BackgroundTasks, user: UserDB = Depends(require_access("players", "edit"))):
     try:
         logger.info(f"/players/create | {str(player)}")
         new_player:Player = Player(player.playerName, player.realName)
@@ -273,7 +273,7 @@ async def create_player_record(player: SubmitPlayer, background_tasks: Backgroun
 
 
 @router.delete("/{player_id}")
-async def delete_player_record(player_id: int, _: UserDB = Depends(get_current_admin_user)):
+async def delete_player_record(player_id: int, _: UserDB = Depends(require_access("players", "edit"))):
     try:
         player = Player()
         logger.info(f"/players/delete | PlayerID: {player_id}")

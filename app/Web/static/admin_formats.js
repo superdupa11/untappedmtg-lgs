@@ -83,10 +83,10 @@ function renderFormatsTable(formats) {
             <td data-label="Starting life">${f.startingLife}</td>
             <td><div class="feature-badges">${badges}</div></td>
             <td class="cell-badge">${f.active ? '<span class="badge badge-success">Active</span>' : '<span class="badge badge-muted">Inactive</span>'}</td>
-            <td class="cell-actions">
+            ${can("formats", "edit") ? `<td class="cell-actions">
                 <button class="btn btn-secondary btn-sm" onclick="openEditModal(${f.gameFormatId})">Edit</button>
                 <button class="btn btn-danger btn-sm" onclick="deleteFormat(${f.gameFormatId})">Delete</button>
-            </td>
+            </td>` : ""}
         </tr>`;
     }).join("");
 }
@@ -102,7 +102,7 @@ function renderLayoutsList() {
             <td data-label="Players">${l.defaultPlayerCount}</td>
             <td>${inUse ? '<span class="badge badge-success" title="Used by one or more formats">In use</span>' : '<span class="badge badge-muted">Unused</span>'}</td>
             <td class="cell-end" style="text-align:right;">
-                <button class="btn btn-danger btn-sm" ${inUse ? 'disabled title="Take it off the formats using it first"' : ""} onclick="deleteLayout(${l.gameLayoutId})">Delete</button>
+                ${can("formats", "edit") ? `<button class="btn btn-danger btn-sm" ${inUse ? 'disabled title="Take it off the formats using it first"' : ""} onclick="deleteLayout(${l.gameLayoutId})">Delete</button>` : ""}
             </td>
         </tr>`;
     }).join("");

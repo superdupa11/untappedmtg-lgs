@@ -1,5 +1,6 @@
 {% extends "admin_base.html" %}
 {% import "macros/admin.html" as adm %}
+{% set view_only_area = "formats" %}
 
 {% block admin_title %}Game Formats{% endblock %}
 {% block admin_subtitle %}Loading…{% endblock %}
@@ -10,7 +11,7 @@
         <button type="button" class="admin-chip active" data-active-only="1" aria-pressed="true">Active</button>
         <button type="button" class="admin-chip" data-active-only="0" aria-pressed="false">All</button>
     </div>
-    <div class="admin-actions">
+    <div class="admin-actions" data-can="formats:edit">
         <a href="/layout-builder" class="btn btn-secondary btn-sm">Layout Builder</a>
         <button class="btn btn-primary btn-sm" onclick="openCreateModal()">+ New Format</button>
     </div>
@@ -27,7 +28,7 @@
                     <th>Start Life</th>
                     <th>Rules</th>
                     <th>Status</th>
-                    <th style="width:170px;">Actions</th>
+                    {% if can("formats", "edit") %}<th style="width:170px;">Actions</th>{% endif %}
                 </tr>
             </thead>
             <tbody id="formatsTableBody"></tbody>
@@ -42,7 +43,7 @@
 <section class="admin-group" aria-labelledby="layoutsTitle" style="margin-top:22px;">
     <div class="admin-group-head">
         <h2 class="admin-group-title" id="layoutsTitle">Saved layouts</h2>
-        <a class="admin-group-link" href="/layout-builder">Layout Builder{{ adm.icon("chevron", 14) }}</a>
+        <a class="admin-group-link" data-can="formats:edit" href="/layout-builder">Layout Builder{{ adm.icon("chevron", 14) }}</a>
     </div>
     <div class="card">
         <div class="table-wrapper">

@@ -1,4 +1,8 @@
-/* Admin → Users (admin_users.html): everyone who can sign in here, and their roles. */
+/* Admin → Users (admin_users.html): everyone who can sign in here, their players and their roles.
+   Only an Admin changes a role, or anything about an Admin's account. */
+
+let users = [];
+let editingUser = null;
 
 async function loadUsers() {
     try {
@@ -8,7 +12,7 @@ async function loadUsers() {
         ]);
         const roles = rolesRes.ok ? await rolesRes.json() : [];
         if (!usersRes.ok) throw new Error(await apiError(usersRes, "Failed to load users"));
-        const users = await usersRes.json();
+        users = await usersRes.json();
         const active = users.filter(u => u.active).length;
         document.getElementById("adminSubtitle").textContent =
             `${plural(users.length, "user")}${active < users.length ? `, ${active} active` : ""}`;
@@ -18,7 +22,9 @@ async function loadUsers() {
             const isSelf = u.username === me;
             const options = roles.map(r =>
                 `<option value="${r.roleId}"${r.roleId === u.roleId ? " selected" : ""}>${escHtml(r.roleName)}</option>`).join("");
-            const role = isSelf
+            const role = !canSpec("admin")
+                ? escHtml(u.roleName)
+                : isSelf
                 ? `<select class="form-select" disabled title="You can't change your own role" aria-label="Role">${options}</select>
                    <span class="admin-status">That's you</span>`
                 : `<select class="form-select" aria-label="Role for ${escHtml(u.username)}" onchange="changeRole(this, ${u.userId})">${options}</select>
@@ -31,6 +37,8 @@ async function loadUsers() {
                 <td class="text-muted"${player ? ' data-label="Player:"' : ""}>${player}</td>
                 <td class="cell-badge">${u.active ? '<span class="badge badge-success">Active</span>' : '<span class="badge badge-muted">Inactive</span>'}</td>
                 <td class="user-role" data-label="Role">${role}</td>
+                ${can("users", "edit") ? `<td class="cell-actions">${canSpec("admin") || u.roleId !== 1
+                    ? `<button class="btn btn-secondary btn-sm" onclick="openUser(${u.userId})">Edit</button>` : ""}</td>` : ""}
             </tr>`;
         }).join("");
     } catch (err) {
@@ -51,5 +59,57 @@ async function changeRole(select, userId) {
         setStatus(`rs-${userId}`, false, err.message);
     }
 }
+
+/* ── Account editor: its player, and whether it can sign in ── */
+async function openUser(userId) {
+    editingUser = users.find(u => u.userId === userId);
+    const isSelf = editingUser.username === localStorage.getItem("authUser");
+    document.getElementById("userTitle").textContent = editingUser.username;
+    document.getElementById("userError").textContent = "";
+    setToggle("user-active", editingUser.active);
+    document.getElementById("user-active").disabled = isSelf;  // the server refuses turning yourself off
+    const select = document.getElementById("user-player");
+    const mine = editingUser.playerId
+        ? `<option value="${editingUser.playerId}" selected>${escHtml(editingUser.displayName || editingUser.playerName)}</option>` : "";
+    select.innerHTML = `<option value="">No player</option>${mine}`;
+    document.getElementById("userModal").classList.add("open");
+    try {
+        const res = await fetch("/api/auth/unlinked-players", { headers: authHeaders() });
+        if (!res.ok) throw new Error();
+        const free = await res.json();
+        select.insertAdjacentHTML("beforeend", free.map(p => `<option value="${p.playerId}">${escHtml(p.playerName)}</option>`).join(""));
+    } catch {
+        document.getElementById("userError").textContent = "Couldn't load the other players";
+    }
+}
+
+function closeUser() {
+    document.getElementById("userModal").classList.remove("open");
+    editingUser = null;
+}
+
+async function saveUser() {
+    const playerId = parseInt(document.getElementById("user-player").value, 10) || null;
+    const active = document.getElementById("user-active").checked;
+    const body = {};
+    if (playerId !== (editingUser.playerId || null)) body.playerId = playerId;
+    if (active !== !!editingUser.active) body.active = active;
+    if (!Object.keys(body).length) { closeUser(); return; }
+    const btn = document.getElementById("userSaveBtn");
+    btn.disabled = true;
+    try {
+        const res = await fetch(`/api/users/${editingUser.userId}`, { method: "PATCH", headers: authHeaders(), body: JSON.stringify(body) });
+        if (!res.ok) throw new Error(await apiError(res, "Save failed"));
+        closeUser();
+        toast("Account saved", "success");
+        loadUsers();
+    } catch (err) {
+        document.getElementById("userError").textContent = err.message;
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+document.addEventListener("keydown", e => { if (e.key === "Escape" && editingUser) closeUser(); });
 
 onAdminReady(loadUsers);

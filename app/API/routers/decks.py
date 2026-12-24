@@ -12,7 +12,7 @@ import API.handlers.sql_handler as sql
 import API.handlers.repo.reports as reports
 from API.handlers.repo.common import percent
 from fastapi.exceptions import HTTPException
-from API.classes.c_auth import get_current_active_user, get_current_admin_user, UserDB, ROLE_ADMIN, updator_id
+from API.classes.c_auth import get_current_active_user, require_access, UserDB, updator_id
 
 
 class SubmitDeck(BaseModel):
@@ -267,7 +267,7 @@ async def get_deck(deck_id: int):
 
 @router.post("")
 async def create_deck_record(deck: SubmitDeck, background_tasks: BackgroundTasks, current_user: UserDB = Depends(get_current_active_user)):
-    if current_user.role_id != ROLE_ADMIN and current_user.player_id != deck.owner_id:
+    if not current_user.can("decks", "edit") and current_user.player_id != deck.owner_id:
         raise HTTPException(status_code=403, detail="You can only create decks for your own player record")
     logger.info("/decks/create")
     deck:Deck = Deck(name=deck.name, description=deck.description, game_format_id=deck.game_format_id, archidekt_id=deck.archidekt_id, owner_id=deck.owner_id, active=1)
@@ -279,7 +279,7 @@ async def create_deck_record(deck: SubmitDeck, background_tasks: BackgroundTasks
 
 
 @router.delete("/{deck_id}")
-async def delete_deck_record(deck_id: int, _: UserDB = Depends(get_current_admin_user)):
+async def delete_deck_record(deck_id: int, _: UserDB = Depends(require_access("decks", "edit"))):
     deck = Deck()
     logger.info(f"/decks/delete | DeckID: {deck_id}")
     if await deck.delete_deck(deck_id):
@@ -287,7 +287,7 @@ async def delete_deck_record(deck_id: int, _: UserDB = Depends(get_current_admin
 
 
 @router.post("/merge")
-async def merge_deck_record(merge: MergeDeck, background_tasks: BackgroundTasks, user: UserDB = Depends(get_current_admin_user)):
+async def merge_deck_record(merge: MergeDeck, background_tasks: BackgroundTasks, user: UserDB = Depends(require_access("decks", "edit"))):
     logger.info(f"/decks/merge | SourceDeckID={merge.sourceDeckId} -> TargetDeckID={merge.targetDeckId}")
     if merge.sourceDeckId == merge.targetDeckId:
         raise HTTPException(status_code=400, detail="sourceDeckId and targetDeckId must be different")
@@ -357,7 +357,7 @@ async def fetch_commander_image(deck_id: int, image_url: str, artist: Optional[s
     deck_row = await sql.select("SELECT d.OwnerID FROM Decks d WHERE d.DeckID = ?", headers=['ownerId'], params=(deck_id,))
     if not deck_row:
         raise HTTPException(404, f"DeckID={deck_id} Not Found")
-    if current_user.role_id != ROLE_ADMIN and current_user.player_id != deck_row[0]['ownerId']:
+    if not current_user.can("decks", "edit") and current_user.player_id != deck_row[0]['ownerId']:
         raise HTTPException(status_code=403, detail="You can only update images for your own decks")
     if not await save_commander_image(deck_id, image_url, artist, set_code, slot, name, updator_id(current_user)):
         raise HTTPException(422, "Commander art must be a Scryfall card image")
@@ -398,7 +398,7 @@ async def clear_commander_image(deck_id: int, slot: int = 2, current_user: UserD
     deck_row = await sql.select("SELECT d.OwnerID FROM Decks d WHERE d.DeckID = ?", headers=['ownerId'], params=(deck_id,))
     if not deck_row:
         raise HTTPException(404, f"DeckID={deck_id} Not Found")
-    if current_user.role_id != ROLE_ADMIN and current_user.player_id != deck_row[0]['ownerId']:
+    if not current_user.can("decks", "edit") and current_user.player_id != deck_row[0]['ownerId']:
         raise HTTPException(status_code=403, detail="You can only update images for your own decks")
     await Deck(deck_id).clear_commander_slot(deck_id, slot, updator_id(current_user))
     return {"results": f"DeckID={deck_id} slot={slot} commander image cleared"}
@@ -415,7 +415,7 @@ async def patch_deck_record(deck_id: int, patchDeck: PatchDeck, current_user: Us
         params=(deck_id,))
     if len(deck_query) == 0:
         raise HTTPException(404, f"DeckID={deck_id} Not Found", headers=None)
-    if current_user.role_id != ROLE_ADMIN and current_user.player_id != deck_query[0]['ownerId']:
+    if not current_user.can("decks", "edit") and current_user.player_id != deck_query[0]['ownerId']:
         raise HTTPException(status_code=403, detail="You can only edit your own decks")
     deck = Deck(deck_id)
     update_dict = {k: v for k, v in patchDeck.model_dump().items() if v is not None}

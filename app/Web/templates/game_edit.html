@@ -314,8 +314,7 @@
     /* ── Bootstrap on load ───────────────────────────── */
     document.addEventListener("DOMContentLoaded", () => {
         const token  = localStorage.getItem("authToken");
-        const roleId = parseInt(localStorage.getItem("authRoleId") || "0", 10);
-        if (!token || isTokenExpired(token) || roleId !== 1) {
+        if (!token || isTokenExpired(token) || !can("games", "edit")) {
             window.location.href = "/games/{{ game_id }}";
             return;
         }

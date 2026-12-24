@@ -5,7 +5,7 @@ import API.handlers.sql_handler as sql
 from API.classes.c_game_format import GameFormat
 from pydantic import BaseModel
 from typing import List, Optional
-from API.classes.c_auth import get_current_active_user, get_current_admin_user, UserDB
+from API.classes.c_auth import get_current_active_user, require_access, UserDB
 
 
 logger = Logging()
@@ -147,7 +147,7 @@ async def create_format(
     max_poison_counters: int = None,
     scryfall_format_code: str = None,
     body: Optional[GameFormatLayouts] = None,
-    _: UserDB = Depends(get_current_admin_user),
+    _: UserDB = Depends(require_access("formats", "edit")),
 ):
     layouts = await _validated_layouts(body.layouts) if body and body.layouts else []
     gf = GameFormat()
@@ -191,7 +191,7 @@ async def get_format_by_id(format_id:int):
 
 
 @router.delete("/{format_id}", status_code=204)
-async def delete_format(format_id: int, _: UserDB = Depends(get_current_admin_user)):
+async def delete_format(format_id: int, _: UserDB = Depends(require_access("formats", "edit"))):
     gf = GameFormat(format_id)
     gat_check = await sql.select("""
         SELECT gf.GameFormatID, gf.GameFormatName
@@ -206,7 +206,7 @@ async def delete_format(format_id: int, _: UserDB = Depends(get_current_admin_us
 
 
 @router.patch("/{format_id}")
-async def patch_format(format_id: int, update_game_format: GameFormatPatch, _: UserDB = Depends(get_current_admin_user)):
+async def patch_format(format_id: int, update_game_format: GameFormatPatch, _: UserDB = Depends(require_access("formats", "edit"))):
     gf = GameFormat(format_id)
     update_dict = {k: v for k, v in update_game_format.model_dump(exclude={'layouts'}).items() if v is not None}
     layouts = await _validated_layouts(update_game_format.layouts) if update_game_format.layouts is not None else None

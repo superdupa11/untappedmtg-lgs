@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 import API.handlers.sql_handler as sql
 import API.handlers.tournaments as tournaments
-from API.classes.c_auth import UserDB, get_current_active_user, get_current_admin_user, updator_id
+from API.classes.c_auth import UserDB, get_current_active_user, require_access, updator_id
 from API.classes.c_player import compose_display_name
 from API.handlers.logs import Logging
 
@@ -111,7 +111,7 @@ async def get_event(tournament_id: int):
 
 @router.post("", status_code=201)
 async def create_event(body: EventCreate, background_tasks: BackgroundTasks,
-                       user: UserDB = Depends(get_current_admin_user)):
+                       user: UserDB = Depends(require_access("events", "edit"))):
     try:
         tournament_id = await tournaments.create_tournament(body.name.strip(), body.gameFormatId, body.startDate, body.bestOf,
                                                             body.groupCount, body.playoffSize, actor=_actor(user))
@@ -124,7 +124,7 @@ async def create_event(body: EventCreate, background_tasks: BackgroundTasks,
 
 @router.patch("/{tournament_id}")
 async def update_event(tournament_id: int, body: EventPatch, background_tasks: BackgroundTasks,
-                       user: UserDB = Depends(get_current_admin_user)):
+                       user: UserDB = Depends(require_access("events", "edit"))):
     changes = body.model_dump(exclude_none=True)
     if 'name' in changes:
         changes['name'] = changes['name'].strip()
@@ -138,7 +138,7 @@ async def update_event(tournament_id: int, body: EventPatch, background_tasks: B
 
 @router.delete("/{tournament_id}")
 async def delete_event(tournament_id: int, background_tasks: BackgroundTasks,
-                       user: UserDB = Depends(get_current_admin_user)):
+                       user: UserDB = Depends(require_access("events", "edit"))):
     try:
         await tournaments.delete_tournament(tournament_id, actor=_actor(user))
     except (ValueError, SystemError) as exc:
@@ -168,7 +168,7 @@ async def _check_players(player_ids: list[int]) -> dict:
 
 @router.post("/{tournament_id}/entrants", status_code=201)
 async def add_entrant(tournament_id: int, body: EntrantCreate, background_tasks: BackgroundTasks,
-                      user: UserDB = Depends(get_current_admin_user)):
+                      user: UserDB = Depends(require_access("events", "edit"))):
     """A team for a team format (its name and players), or one player for a duel. A duel entrant
     goes by its player's name, so its name is optional."""
     found = await _check_players([p.playerId for p in body.players])
@@ -196,7 +196,7 @@ async def add_entrant(tournament_id: int, body: EntrantCreate, background_tasks:
 
 @router.patch("/entrants/{entrant_id}")
 async def rename_entrant(entrant_id: int, body: EntrantRename, background_tasks: BackgroundTasks,
-                         user: UserDB = Depends(get_current_admin_user)):
+                         user: UserDB = Depends(require_access("events", "edit"))):
     try:
         await tournaments.rename_entrant(entrant_id, body.name.strip(), actor=_actor(user))
     except (ValueError, SystemError) as exc:
@@ -207,7 +207,7 @@ async def rename_entrant(entrant_id: int, body: EntrantRename, background_tasks:
 
 @router.delete("/entrants/{entrant_id}")
 async def remove_entrant(entrant_id: int, background_tasks: BackgroundTasks,
-                         user: UserDB = Depends(get_current_admin_user)):
+                         user: UserDB = Depends(require_access("events", "edit"))):
     try:
         await tournaments.remove_entrant(entrant_id, actor=_actor(user))
     except (ValueError, SystemError) as exc:
@@ -218,7 +218,7 @@ async def remove_entrant(entrant_id: int, background_tasks: BackgroundTasks,
 
 @router.post("/entrants/{entrant_id}/move")
 async def move_entrant(entrant_id: int, body: EntrantMove, background_tasks: BackgroundTasks,
-                       user: UserDB = Depends(get_current_admin_user)):
+                       user: UserDB = Depends(require_access("events", "edit"))):
     try:
         await tournaments.move_entrant(entrant_id, -1 if body.offset < 0 else 1, actor=_actor(user))
     except (ValueError, SystemError) as exc:
@@ -231,7 +231,7 @@ async def move_entrant(entrant_id: int, body: EntrantMove, background_tasks: Bac
 
 @router.post("/{tournament_id}/start")
 async def start_event(tournament_id: int, background_tasks: BackgroundTasks,
-                      user: UserDB = Depends(get_current_admin_user)):
+                      user: UserDB = Depends(require_access("events", "edit"))):
     try:
         await tournaments.start_tournament(tournament_id, actor=_actor(user))
         state = await tournaments.recompute_tournament(tournament_id, actor=_actor(user))
@@ -244,7 +244,7 @@ async def start_event(tournament_id: int, background_tasks: BackgroundTasks,
 
 @router.post("/{tournament_id}/end")
 async def end_event(tournament_id: int, background_tasks: BackgroundTasks,
-                    user: UserDB = Depends(get_current_admin_user)):
+                    user: UserDB = Depends(require_access("events", "edit"))):
     try:
         state = await tournaments.end_tournament(tournament_id, actor=_actor(user))
     except (ValueError, SystemError) as exc:
@@ -255,7 +255,7 @@ async def end_event(tournament_id: int, background_tasks: BackgroundTasks,
 
 @router.post("/{tournament_id}/reopen")
 async def reopen_event(tournament_id: int, background_tasks: BackgroundTasks,
-                       user: UserDB = Depends(get_current_admin_user)):
+                       user: UserDB = Depends(require_access("events", "edit"))):
     try:
         state = await tournaments.reopen_tournament(tournament_id, actor=_actor(user))
     except (ValueError, SystemError) as exc:
@@ -266,7 +266,7 @@ async def reopen_event(tournament_id: int, background_tasks: BackgroundTasks,
 
 @router.post("/matches/{match_id}/call-time")
 async def call_time(match_id: int, body: CallTime, background_tasks: BackgroundTasks,
-                    user: UserDB = Depends(get_current_admin_user)):
+                    user: UserDB = Depends(require_access("events", "edit"))):
     try:
         state = await tournaments.call_time(match_id, body.called, actor=_actor(user))
     except (ValueError, SystemError) as exc:
@@ -277,7 +277,7 @@ async def call_time(match_id: int, body: CallTime, background_tasks: BackgroundT
 
 @router.post("/{tournament_id}/ties")
 async def order_tie(tournament_id: int, body: TieOrder, background_tasks: BackgroundTasks,
-                    user: UserDB = Depends(get_current_admin_user)):
+                    user: UserDB = Depends(require_access("events", "edit"))):
     """Staff put a tie the rules left open in order, best first."""
     try:
         state = await tournaments.order_tie(tournament_id, body.entrantIds, actor=_actor(user))
@@ -289,7 +289,7 @@ async def order_tie(tournament_id: int, body: TieOrder, background_tasks: Backgr
 
 @router.delete("/{tournament_id}/ties")
 async def clear_ties(tournament_id: int, background_tasks: BackgroundTasks,
-                     user: UserDB = Depends(get_current_admin_user)):
+                     user: UserDB = Depends(require_access("events", "edit"))):
     try:
         state = await tournaments.clear_tiebreaks(tournament_id, actor=_actor(user))
     except (ValueError, SystemError) as exc:
@@ -300,7 +300,7 @@ async def clear_ties(tournament_id: int, background_tasks: BackgroundTasks,
 
 @router.post("/matches/{match_id}/games")
 async def attach_game(match_id: int, body: AttachGame, background_tasks: BackgroundTasks,
-                      user: UserDB = Depends(get_current_admin_user)):
+                      user: UserDB = Depends(require_access("events", "edit"))):
     try:
         state = await tournaments.attach_game(body.gameId, match_id, actor=_actor(user))
     except (ValueError, SystemError) as exc:
@@ -311,7 +311,7 @@ async def attach_game(match_id: int, body: AttachGame, background_tasks: Backgro
 
 @router.delete("/games/{game_id}")
 async def detach_game(game_id: int, background_tasks: BackgroundTasks,
-                      user: UserDB = Depends(get_current_admin_user)):
+                      user: UserDB = Depends(require_access("events", "edit"))):
     try:
         state = await tournaments.detach_game(game_id, actor=_actor(user))
     except (ValueError, SystemError) as exc:

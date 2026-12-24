@@ -177,7 +177,7 @@
                     <button type="submit" class="submit-btn" id="saveBtn" style="width:auto;padding:0 24px;">Save Changes</button>
                     <a href="/decks/{{ deck.deckId }}" class="btn btn-secondary">Cancel</a>
                 </div>
-                <button type="button" class="btn btn-danger" data-admin-only style="display:none"
+                <button type="button" class="btn btn-danger" data-can="decks:edit" style="display:none"
                         data-deck-id="{{ deck.deckId }}" data-deck-name="{{ deck.name }}"
                         onclick="deleteDeck(this.dataset.deckId, this.dataset.deckName)">Delete Deck</button>
             </div>
@@ -467,9 +467,8 @@
             window.location.href = "/decks/{{ deck.deckId }}";
             return;
         }
-        const roleId = parseInt(localStorage.getItem("authRoleId") || "0", 10);
         const myPlayerId = parseInt(localStorage.getItem("authPlayerId") || "0", 10);
-        if (roleId !== 1 && myPlayerId !== {{ deck.ownerId }}) {
+        if (!can("decks", "edit") && myPlayerId !== {{ deck.ownerId }}) {
             window.location.href = "/decks/{{ deck.deckId }}";
         }
     }

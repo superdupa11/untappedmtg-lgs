@@ -7,7 +7,7 @@ import API.handlers.db as db
 import API.handlers.sql_handler as sql
 import API.handlers.repo.games as games_repo
 from API.classes.c_game import Game, GameDetails, claim_game_seat, seat_position
-from API.classes.c_auth import get_current_active_user, get_current_admin_user, UserDB
+from API.classes.c_auth import get_current_active_user, require_access, UserDB
 from API.classes.c_player import compose_display_name
 from API.routers.decks import commander_art_url
 from API.models.game_model import GamePatch, GameCreate, GamePlayerAdd, GameImport
@@ -475,7 +475,7 @@ async def game_by_id(game_id: int):
 
 
 @router.delete("/{game_id}")
-async def delete_game(game_id: int, background_tasks: BackgroundTasks, admin: UserDB = Depends(get_current_admin_user)):
+async def delete_game(game_id: int, background_tasks: BackgroundTasks, admin: UserDB = Depends(require_access("games", "edit"))):
     logger.info(f"DELETE /games/{game_id}")
     try:
         game = await sql.select("SELECT g.GameID FROM Games g WHERE g.GameID = ?", headers=['GameID'], params=(game_id,))

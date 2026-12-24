@@ -3,7 +3,7 @@ from fastapi.exceptions import HTTPException
 from API.handlers.logs import Logging
 import API.handlers.sql_handler as sql
 import API.classes.c_death_message as dm
-from API.classes.c_auth import get_current_active_user, get_current_admin_user, UserDB
+from API.classes.c_auth import get_current_active_user, require_access, UserDB
 from pydantic import BaseModel
 from typing import Optional
 
@@ -48,7 +48,7 @@ async def get_messages_by_id(death_message_id: int):
 
 
 @router.post("/create")
-async def create_message_record(death_message:str, friendly:bool = False, _: UserDB = Depends(get_current_admin_user)):
+async def create_message_record(death_message:str, friendly:bool = False, _: UserDB = Depends(require_access("lookups", "edit"))):
     logger.info("/deathMessages/create")
     message = dm.DeathMessage(death_message=death_message, friendly=friendly)
     logger.info(f"/deathMessages/create | {death_message}")
@@ -57,7 +57,7 @@ async def create_message_record(death_message:str, friendly:bool = False, _: Use
 
 
 @router.delete("/deathMessages/{death_message_id}")
-async def delete_message_record(death_message_id: int, _: UserDB = Depends(get_current_admin_user)):
+async def delete_message_record(death_message_id: int, _: UserDB = Depends(require_access("lookups", "edit"))):
     message = dm.DeathMessage()
     logger.info(f"/deathMessages/delete | DeckID: {death_message_id}")
     if await message.delete_message(death_message_id=death_message_id):
@@ -65,7 +65,7 @@ async def delete_message_record(death_message_id: int, _: UserDB = Depends(get_c
 
 
 @router.patch("/{death_message_id}")
-async def patch_message_record(death_message_id: int, update_death_message: DeathMessagePatch, _: UserDB = Depends(get_current_admin_user)):
+async def patch_message_record(death_message_id: int, update_death_message: DeathMessagePatch, _: UserDB = Depends(require_access("lookups", "edit"))):
     logger.info(f"PATCH /deathMessages/{death_message_id}")
     message_row = await sql.select("""
         SELECT dm.DeathMessageID, dm.DeathMessage, dm.Friendly

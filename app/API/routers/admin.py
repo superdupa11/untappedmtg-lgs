@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel
 from typing import Optional
-from API.classes.c_auth import get_current_admin_user
+from API.classes.c_auth import UserDB, get_current_admin_user, get_current_staff_user, require_access
 from API.classes.c_player import compose_display_name
 from API.handlers.config import CONFIG_PATH, save_config
 import API.handlers.config as cf
@@ -23,7 +23,8 @@ logger = Logging()
 router = APIRouter(
     prefix="/api/admin",
     tags=["Admin"],
-    dependencies=[Depends(get_current_admin_user)],
+    # Only the door: every route below also names its area (tests/test_permissions.py checks).
+    dependencies=[Depends(get_current_staff_user)],
 )
 
 
@@ -35,6 +36,21 @@ class ServerInfoUpdate(BaseModel):
     secret_key: Optional[str] = None
     ntfy_url: Optional[str] = None
     program_directory: Optional[str] = None
+
+
+# The rest of ServerInfoUpdate is Admin only: the sign-in key and the server's address and folder.
+SERVER_FIELDS_FOR_EDITORS = {"log_level", "ntfy_url"}
+
+# What GET /config sends, by section: the area that sees it, its plain fields, and its secrets,
+# which are only ever reported as set or not. A section or field not listed is never sent.
+CONFIG_SENT = {
+    "Server-Info": ("settings", ["host", "port", "uvicorn_reload", "log_level"], ["secret_key", "ntfy_url"]),
+    "SQL-Info": ("settings", ["server", "database", "username"], ["password"]),
+    "Central-Sync": ("settings", ["enabled", "central_url", "sync_frequency_minutes"], []),
+    "Scryfall-Settings": ("maintenance", ["bulk_refresh_frequency_hours", "bulk_refresh_time"], []),
+    "Archidekt-Settings": ("maintenance", ["enabled", "refresh_frequency_hours", "refresh_time", "active_decks_only"], []),
+    "Index-Maintenance": ("maintenance", ["enabled", "rebuild_frequency_hours", "rebuild_time"], []),
+}
 
 
 class SqlInfoUpdate(BaseModel):
@@ -121,19 +137,37 @@ def _write_section(section: str, updates: dict):
     save_config(config)
 
 
+def visible_config(raw: dict, user: UserDB) -> dict:
+    """The sections of config.ini this user's role sees, without a password or key in them."""
+    sent = {}
+    for section, (area, fields, secrets) in CONFIG_SENT.items():
+        if not user.can(area, "view"):
+            continue
+        saved = raw.get(section, {})
+        sent[section] = {f: saved[f] for f in fields if f in saved}
+        sent[section].update({f"{f}_set": bool(saved.get(f)) for f in secrets})
+    # Anyone with an ntfy topic's address can read it and post to it, so only those who set it see it.
+    if user.can("settings", "edit"):
+        sent["Server-Info"]["ntfy_url"] = raw.get("Server-Info", {}).get("ntfy_url")
+    return sent
+
+
 @router.get("/config")
-async def get_config():
+async def get_config(user: UserDB = Depends(get_current_staff_user)):
+    """What Server Settings and Server Maintenance show, each only to a role that sees that page."""
     logger.info("GET /api/admin/config")
     try:
-        return _read_raw_config()
+        return visible_config(_read_raw_config(), user)
     except Exception as e:
         logger.error(f"Error reading config: {e}")
         raise HTTPException(500, detail=str(e))
 
 
 @router.put("/config/server")
-async def update_server_config(body: ServerInfoUpdate):
+async def update_server_config(body: ServerInfoUpdate, user: UserDB = Depends(require_access("settings", "edit"))):
     logger.info("PUT /api/admin/config/server")
+    if not user.is_admin and set(body.model_dump(exclude_none=True)) - SERVER_FIELDS_FOR_EDITORS:
+        raise HTTPException(403, detail="Only an Admin can change the sign-in key or the server's own settings")
     # Checked outside the try, whose except would turn this 400 into a 500. Saving a weak key
     # would also stop the server at its next start (secret_check.startup_problems).
     if body.secret_key is not None:
@@ -150,7 +184,7 @@ async def update_server_config(body: ServerInfoUpdate):
         raise HTTPException(500, detail=str(e))
 
 
-@router.put("/config/sql")
+@router.put("/config/sql", dependencies=[Depends(get_current_admin_user)])
 async def update_sql_config(body: SqlInfoUpdate):
     logger.info("PUT /api/admin/config/sql")
     try:
@@ -163,7 +197,7 @@ async def update_sql_config(body: SqlInfoUpdate):
         raise HTTPException(500, detail=str(e))
 
 
-@router.put("/config/scryfall")
+@router.put("/config/scryfall", dependencies=[Depends(require_access("maintenance", "edit"))])
 async def update_scryfall_config(body: ScryfallSettingsUpdate):
     logger.info("PUT /api/admin/config/scryfall")
     try:
@@ -176,46 +210,46 @@ async def update_scryfall_config(body: ScryfallSettingsUpdate):
         raise HTTPException(500, detail=str(e))
 
 
-@router.get("/scryfall/bulk-refresh-status")
+@router.get("/scryfall/bulk-refresh-status", dependencies=[Depends(require_access("maintenance", "view"))])
 async def get_scryfall_bulk_refresh_status():
     logger.info("GET /api/admin/scryfall/bulk-refresh-status")
     return scryfall_bulk.get_last_refresh_status() or {"completedAt": None, "cardCount": 0}
 
 
-@router.post("/scryfall/bulk-refresh")
+@router.post("/scryfall/bulk-refresh", dependencies=[Depends(require_access("maintenance", "edit"))])
 async def trigger_scryfall_bulk_refresh(btasks: BackgroundTasks):
     logger.info("POST /api/admin/scryfall/bulk-refresh")
     btasks.add_task(func=scryfall_bulk.refresh_bulk_data)
     return {"message": "Started Scryfall bulk-data refresh"}
 
 
-@router.get("/scryfall/image-warm-status")
+@router.get("/scryfall/image-warm-status", dependencies=[Depends(require_access("maintenance", "view"))])
 async def get_scryfall_image_warm_status():
     logger.info("GET /api/admin/scryfall/image-warm-status")
     return scryfall_images.get_last_warm_status() or {"completedAt": None, "downloaded": 0, "skipped": 0, "failed": 0}
 
 
-@router.post("/scryfall/warm-images")
+@router.post("/scryfall/warm-images", dependencies=[Depends(require_access("maintenance", "edit"))])
 async def trigger_scryfall_image_warm(btasks: BackgroundTasks):
     logger.info("POST /api/admin/scryfall/warm-images")
     btasks.add_task(func=scryfall_images.warm_image_cache)
     return {"message": "Started Scryfall image cache warm"}
 
 
-@router.get("/scryfall/broad-art-warm-status")
+@router.get("/scryfall/broad-art-warm-status", dependencies=[Depends(require_access("maintenance", "view"))])
 async def get_scryfall_broad_art_warm_status():
     logger.info("GET /api/admin/scryfall/broad-art-warm-status")
     return scryfall_images.get_last_broad_warm_status() or {"completedAt": None, "downloaded": 0, "skipped": 0, "failed": 0}
 
 
-@router.post("/scryfall/warm-broad-art")
+@router.post("/scryfall/warm-broad-art", dependencies=[Depends(require_access("maintenance", "edit"))])
 async def trigger_scryfall_broad_art_warm(btasks: BackgroundTasks):
     logger.info("POST /api/admin/scryfall/warm-broad-art")
     btasks.add_task(func=scryfall_images.warm_broad_art_cache)
     return {"message": "Started Scryfall broad art-crop cache warm"}
 
 
-@router.put("/config/archidekt")
+@router.put("/config/archidekt", dependencies=[Depends(require_access("maintenance", "edit"))])
 async def update_archidekt_config(body: ArchidektSettingsUpdate):
     logger.info("PUT /api/admin/config/archidekt")
     try:
@@ -228,7 +262,7 @@ async def update_archidekt_config(body: ArchidektSettingsUpdate):
         raise HTTPException(500, detail=str(e))
 
 
-@router.put("/config/index-maintenance")
+@router.put("/config/index-maintenance", dependencies=[Depends(require_access("maintenance", "edit"))])
 async def update_index_maintenance_config(body: IndexMaintenanceSettingsUpdate):
     logger.info("PUT /api/admin/config/index-maintenance")
     try:
@@ -241,26 +275,26 @@ async def update_index_maintenance_config(body: IndexMaintenanceSettingsUpdate):
         raise HTTPException(500, detail=str(e))
 
 
-@router.get("/index-maintenance/status")
+@router.get("/index-maintenance/status", dependencies=[Depends(require_access("maintenance", "view"))])
 async def get_index_maintenance_status():
     logger.info("GET /api/admin/index-maintenance/status")
     return index_maintenance.get_last_rebuild_status() or {"completedAt": None, "tableCount": 0, "failedTables": []}
 
 
-@router.post("/index-maintenance/rebuild-now")
+@router.post("/index-maintenance/rebuild-now", dependencies=[Depends(require_access("maintenance", "edit"))])
 async def trigger_index_maintenance_rebuild(btasks: BackgroundTasks):
     logger.info("POST /api/admin/index-maintenance/rebuild-now")
     btasks.add_task(func=index_maintenance.rebuild_all_indexes)
     return {"message": "Started full index rebuild"}
 
 
-@router.get("/archidekt/sync-status")
+@router.get("/archidekt/sync-status", dependencies=[Depends(require_access("maintenance", "view"))])
 async def get_archidekt_sync_status():
     logger.info("GET /api/admin/archidekt/sync-status")
     return archidekt_sync.get_last_sync_status() or {"completedAt": None, "deckCount": 0}
 
 
-@router.post("/archidekt/sync-now")
+@router.post("/archidekt/sync-now", dependencies=[Depends(require_access("maintenance", "edit"))])
 async def trigger_archidekt_sync_now(btasks: BackgroundTasks):
     logger.info("POST /api/admin/archidekt/sync-now")
     btasks.add_task(func=archidekt_sync.run_archidekt_sync)
@@ -268,8 +302,11 @@ async def trigger_archidekt_sync_now(btasks: BackgroundTasks):
 
 
 @router.put("/config/central-sync")
-async def update_central_sync_config(body: CentralSyncSettingsUpdate):
+async def update_central_sync_config(body: CentralSyncSettingsUpdate, user: UserDB = Depends(require_access("settings", "edit"))):
     logger.info("PUT /api/admin/config/central-sync")
+    # Every sync sends this store's Central key to that address, so a role can't point it elsewhere.
+    if body.central_url is not None and not user.is_admin:
+        raise HTTPException(403, detail="Only an Admin can change Central's address")
     try:
         updates = {k: v for k, v in body.model_dump().items() if v is not None}
         if updates:
@@ -280,7 +317,7 @@ async def update_central_sync_config(body: CentralSyncSettingsUpdate):
         raise HTTPException(500, detail=str(e))
 
 
-@router.get("/central-sync/status")
+@router.get("/central-sync/status", dependencies=[Depends(require_access("settings", "view"))])
 async def get_central_sync_status():
     logger.info("GET /api/admin/central-sync/status")
     return central_sync.get_sync_status()
@@ -291,10 +328,12 @@ CENTRAL_QUIET_AFTER_HOURS = 24
 
 
 @router.get("/summary")
-async def get_admin_summary():
-    """What's waiting on staff, for the admin home's "Needs you". admin.js also uses it as the
-    sign-in check."""
+async def get_admin_summary(user: UserDB = Depends(get_current_staff_user)):
+    """What's waiting on staff, for the admin home's "Needs you": each part only for a role that
+    sees its page. admin.js also uses it as the sign-in check."""
     logger.info("GET /api/admin/summary")
+    if not user.can("settings", "view"):
+        return {"central": None}
     status = central_sync.get_sync_status()
     enabled = bool(cf.load_config("Central-Sync").get("enabled"))
     quiet = False
@@ -312,7 +351,7 @@ async def get_admin_summary():
     }}
 
 
-@router.post("/central-sync/register")
+@router.post("/central-sync/register", dependencies=[Depends(require_access("settings", "edit"))])
 async def register_central_sync(body: CentralSyncRegisterRequest):
     logger.info(f"POST /api/admin/central-sync/register | instanceName={body.instanceName}")
     try:
@@ -330,7 +369,7 @@ async def register_central_sync(body: CentralSyncRegisterRequest):
         raise HTTPException(500, detail=str(e))
 
 
-@router.put("/central-sync/registration")
+@router.put("/central-sync/registration", dependencies=[Depends(require_access("settings", "edit"))])
 async def update_central_sync_registration(body: CentralSyncRegisterRequest):
     logger.info(f"PUT /api/admin/central-sync/registration | instanceName={body.instanceName}")
     try:
@@ -349,7 +388,7 @@ async def update_central_sync_registration(body: CentralSyncRegisterRequest):
         raise HTTPException(500, detail=str(e))
 
 
-@router.put("/central-sync/location")
+@router.put("/central-sync/location", dependencies=[Depends(require_access("settings", "edit"))])
 async def update_central_sync_location(body: CentralSyncLocationRequest):
     logger.info("PUT /api/admin/central-sync/location")
     try:
@@ -363,7 +402,7 @@ async def update_central_sync_location(body: CentralSyncLocationRequest):
         raise HTTPException(500, detail=str(e))
 
 
-@router.post("/central-sync/sync-now")
+@router.post("/central-sync/sync-now", dependencies=[Depends(require_access("settings", "edit"))])
 async def trigger_central_sync_now(btasks: BackgroundTasks, body: CentralSyncNowRequest = CentralSyncNowRequest()):
     if body.playerIds:
         placeholders = ",".join("?" for _ in body.playerIds)
@@ -382,7 +421,7 @@ async def trigger_central_sync_now(btasks: BackgroundTasks, body: CentralSyncNow
     return {"message": "Started Central-Sync"}
 
 
-@router.get("/logs")
+@router.get("/logs", dependencies=[Depends(require_access("logs", "view"))])
 async def list_logs():
     logger.info("GET /api/admin/logs")
     try:
@@ -398,7 +437,7 @@ async def list_logs():
         raise HTTPException(500, detail=str(e))
 
 
-@router.get("/logs/{filename}")
+@router.get("/logs/{filename}", dependencies=[Depends(require_access("logs", "view"))])
 async def get_log(filename: str, lines: int = Query(default=0, ge=0, le=5000)):
     logger.info(f"GET /api/admin/logs/{filename}")
     if "/" in filename or "\\" in filename or ".." in filename:
@@ -420,7 +459,7 @@ async def get_log(filename: str, lines: int = Query(default=0, ge=0, le=5000)):
         raise HTTPException(500, detail=str(e))
 
 
-@router.get("/roles")
+@router.get("/roles", dependencies=[Depends(require_access("users", "view"))])
 async def get_roles():
     logger.info("GET /api/admin/roles")
     return await sql.select(
@@ -429,7 +468,7 @@ async def get_roles():
     )
 
 
-@router.get("/users")
+@router.get("/users", dependencies=[Depends(require_access("users", "view"))])
 async def get_admin_users():
     logger.info("GET /api/admin/users")
     users = await sql.select("""
@@ -467,11 +506,10 @@ async def update_user_role(user_id: int, body: UpdateUserRole, current_user=Depe
     return {"message": f"UserID={user_id} role updated to RoleID={body.role_id}"}
 
 
-@router.get("/retention")
+@router.get("/retention", dependencies=[Depends(require_access("analytics", "view"))])
 async def get_retention():
     """Player retention for staff (Tududi 452, handlers/retention.py): new and returning players
-    per month, and who hasn't played in 30 or 60 days, by name. Admin role only, like the rest of
-    this router, and never synced to Central."""
+    per month, and who hasn't played in 30 or 60 days, by name. Never synced to Central."""
     logger.info("GET /api/admin/retention")
     seats = await sql.select("""
         SELECT DISTINCT gd.PlayerID, g.GameID, g.CreateDate

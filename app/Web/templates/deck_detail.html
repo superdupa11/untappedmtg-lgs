@@ -308,7 +308,7 @@ a.cx-chip:hover { color:var(--gold); text-decoration:none; }
             <a href="/decks/{{ deck.deckId }}/edit" class="btn btn-primary" title="Edit Deck"
                data-edit-control data-owner-player-id="{{ deck.ownerId }}" style="display:none;">Edit</a>
             <button type="button" class="btn btn-danger" title="Delete Deck"
-                    data-admin-only style="display:none;"
+                    data-can="decks:edit" style="display:none;"
                     data-deck-id="{{ deck.deckId }}" data-deck-name="{{ deck.name }}"
                     onclick="deleteDeck(this.dataset.deckId, this.dataset.deckName)">Delete</button>
           </div>
@@ -546,12 +546,11 @@ a.cx-chip:hover { color:var(--gold); text-decoration:none; }
   function applyDeckEditControls() {
     const token = localStorage.getItem("authToken");
     const authed = token && !isTokenExpired(token);
-    const roleId = parseInt(localStorage.getItem("authRoleId") || "0", 10);
     const myPlayerId = parseInt(localStorage.getItem("authPlayerId") || "0", 10);
-    const isAdmin = roleId === 1;
+    const editsAll = can("decks", "edit");
     document.querySelectorAll("[data-edit-control]").forEach(el => {
       const ownerPlayerId = parseInt(el.dataset.ownerPlayerId || "0", 10);
-      el.style.display = (authed && (isAdmin || (myPlayerId && myPlayerId === ownerPlayerId))) ? "" : "none";
+      el.style.display = (authed && (editsAll || (myPlayerId && myPlayerId === ownerPlayerId))) ? "" : "none";
     });
   }
   document.addEventListener("DOMContentLoaded", applyDeckEditControls);

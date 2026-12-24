@@ -3,7 +3,7 @@ from fastapi.exceptions import HTTPException
 from API.handlers.logs import Logging
 import API.handlers.sql_handler as sql
 from API.classes.c_elimination_method import EliminationMethod
-from API.classes.c_auth import UserDB, get_current_active_user, get_current_admin_user
+from API.classes.c_auth import UserDB, get_current_active_user, require_access
 from pydantic import BaseModel
 from typing import Optional
 
@@ -47,7 +47,7 @@ async def get_elimination_methods(has_card_reference: bool = None):
 
 
 @router.post("/create", status_code=201)
-async def create_elimination_method(elimination_method: str, has_card_reference: bool, _: UserDB = Depends(get_current_admin_user)):
+async def create_elimination_method(elimination_method: str, has_card_reference: bool, _: UserDB = Depends(require_access("lookups", "edit"))):
     logger.info("/eliminationMethods/create")
     em = EliminationMethod()
     if await em.create_elimination_method(elimination_method, has_card_reference):
@@ -71,7 +71,7 @@ async def get_elimination_method_cards(elimination_method_id: int):
 
 
 @router.post("/{elimination_method_id}/cards/create", status_code=201)
-async def create_elimination_method_card(elimination_method_id: int, scryfall_oracle_id: str, _: UserDB = Depends(get_current_admin_user)):
+async def create_elimination_method_card(elimination_method_id: int, scryfall_oracle_id: str, _: UserDB = Depends(require_access("lookups", "edit"))):
     logger.info(f"/eliminationMethods/{elimination_method_id}/cards/create")
     em_check = await sql.select("""
         SELECT em.EliminationMethodID FROM EliminationMethods em
@@ -86,7 +86,7 @@ async def create_elimination_method_card(elimination_method_id: int, scryfall_or
 
 
 @router.delete("/{elimination_method_id}/cards/{elimination_method_card_id}", status_code=204)
-async def delete_elimination_method_card(elimination_method_id: int, elimination_method_card_id: int, _: UserDB = Depends(get_current_admin_user)):
+async def delete_elimination_method_card(elimination_method_id: int, elimination_method_card_id: int, _: UserDB = Depends(require_access("lookups", "edit"))):
     logger.info(f"/eliminationMethods/{elimination_method_id}/cards/{elimination_method_card_id}")
     card_check = await sql.select("""
         SELECT emc.EliminationMethodCardID FROM EliminationMethodCards emc
@@ -119,7 +119,7 @@ async def get_elimination_method_by_id(elimination_method_id: int):
 
 
 @router.patch("/{elimination_method_id}")
-async def patch_elimination_method(elimination_method_id: int, update_elimination_method: EliminationMethodPatch, _: UserDB = Depends(get_current_admin_user)):
+async def patch_elimination_method(elimination_method_id: int, update_elimination_method: EliminationMethodPatch, _: UserDB = Depends(require_access("lookups", "edit"))):
     logger.info(f"PATCH /eliminationMethods/{elimination_method_id}")
     em = EliminationMethod(elimination_method_id)
     update_dict = {k: v for k, v in update_elimination_method.model_dump().items() if v is not None}
@@ -137,7 +137,7 @@ async def patch_elimination_method(elimination_method_id: int, update_eliminatio
 
 
 @router.delete("/{elimination_method_id}", status_code=204)
-async def delete_elimination_method(elimination_method_id: int, _: UserDB = Depends(get_current_admin_user)):
+async def delete_elimination_method(elimination_method_id: int, _: UserDB = Depends(require_access("lookups", "edit"))):
     logger.info(f"DELETE /eliminationMethods/{elimination_method_id}")
     em = EliminationMethod(elimination_method_id)
     em_check = await sql.select("""

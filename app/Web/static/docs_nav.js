@@ -30,6 +30,7 @@ async function handleLogin(e) {
         else localStorage.removeItem("authPlayerId");
         if (data.role_id != null) localStorage.setItem("authRoleId", String(data.role_id));
         else localStorage.removeItem("authRoleId");
+    localStorage.removeItem("authStaff");
         closeLogin();
         refreshAuthUI();
         swaggerAuthorize(data.access_token);
@@ -47,6 +48,7 @@ async function logout() {
     localStorage.removeItem("authUser");
     localStorage.removeItem("authPlayerId");
     localStorage.removeItem("authRoleId");
+    localStorage.removeItem("authStaff");
     // The session cookie is httponly — only the server can clear it, JS has no access to it.
     try { await fetch("/api/logout", { method: "POST" }); } catch (e) { /* best-effort */ }
     refreshAuthUI();
@@ -79,15 +81,16 @@ function refreshAuthUI() {
         localStorage.removeItem("authUser");
         localStorage.removeItem("authPlayerId");
         localStorage.removeItem("authRoleId");
+    localStorage.removeItem("authStaff");
         token = null;
     }
-    const roleId = parseInt(localStorage.getItem("authRoleId") || "0", 10);
-    const isAdmin = token && roleId === 1;
+    // layout.html keeps this in step with the role; an Admin who signs in here has just the role ID.
+    const isStaff = token && (localStorage.getItem("authStaff") || localStorage.getItem("authRoleId") === "1");
     document.querySelectorAll("[data-auth-only]").forEach(el => {
         el.style.display = token ? "" : "none";
     });
-    document.querySelectorAll("[data-admin-only]").forEach(el => {
-        el.style.display = isAdmin ? "" : "none";
+    document.querySelectorAll("[data-staff-only]").forEach(el => {
+        el.style.display = isStaff ? "" : "none";
     });
     const user = localStorage.getItem("authUser") || "User";
     const playerId = localStorage.getItem("authPlayerId");

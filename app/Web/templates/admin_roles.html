@@ -1,0 +1,56 @@
+{% extends "admin_base.html" %}
+{% import "macros/admin.html" as adm %}
+
+{#- Admin → Roles (Tududi 493), Admin only. The areas and what each level does come from
+    API/handlers/permissions.py, through GET /api/admin/roles/details. -#}
+
+{% block admin_title %}Roles{% endblock %}
+{% block admin_subtitle %}What each role can open and change{% endblock %}
+{% block admin_actions %}<button class="btn btn-primary" onclick="openRole()">+ New Role</button>{% endblock %}
+
+{% block admin_content %}
+<div class="card admin-cards-wrap">
+    <div class="table-wrapper">
+        <table class="data-table admin-cards">
+            <thead>
+                <tr>
+                    <th>Role</th>
+                    <th>Can open or change</th>
+                    <th>Accounts</th>
+                    <th style="width:270px;"></th>
+                </tr>
+            </thead>
+            <tbody id="rolesTableBody"></tbody>
+        </table>
+    </div>
+</div>
+<div class="admin-note" style="margin-top:12px;">Give someone a role on the <a href="/admin/users">Users</a> page. Creating or deleting accounts, giving out roles, the sign-in key, the database and the server's own settings are always for Admins only.</div>
+{% endblock %}
+
+{% block admin_modals %}
+<div class="modal-overlay admin-sheet" id="roleModal" onclick="if (event.target === this) closeRole()">
+    <div class="modal fmt-modal" role="dialog" aria-labelledby="roleTitle">
+        <button class="modal-close" onclick="closeRole()" aria-label="Close">×</button>
+        <div class="modal-title" id="roleTitle">New Role</div>
+        <div class="form-group">
+            {{ adm.label("role-name", "Name", required=True) }}
+            <input class="form-input" type="text" id="role-name" maxlength="50" placeholder="e.g. Event Staff">
+        </div>
+        <div class="form-group">
+            {{ adm.label("role-description", "Description", optional=True) }}
+            <input class="form-input" type="text" id="role-description" maxlength="255">
+        </div>
+        {{ adm.label("role-access", "Access", field=False) }}
+        <div id="roleAreas"></div>
+        <div class="fmt-modal-error" id="roleError"></div>
+        <div class="admin-actions" style="margin-top:20px;">
+            <button class="btn btn-primary" id="roleSaveBtn" onclick="saveRole()">Save Role</button>
+            <button class="btn btn-secondary" onclick="closeRole()">Cancel</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block admin_scripts %}
+<script src="/static/admin_roles.js?version={{ asset_version('admin_roles.js') }}"></script>
+{% endblock %}

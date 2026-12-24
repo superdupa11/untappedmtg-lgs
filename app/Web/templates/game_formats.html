@@ -701,10 +701,9 @@
     }
 
     /* ── Auth ── */
-    function isAdmin() {
+    function editsFormats() {
         const token = localStorage.getItem("authToken");
-        const roleId = parseInt(localStorage.getItem("authRoleId") || "0", 10);
-        return token && !isTokenExpired(token) && roleId === 1;
+        return token && !isTokenExpired(token) && can("formats", "edit");
     }
 
     function showPage() {
@@ -720,11 +719,11 @@
     }
 
     document.addEventListener("DOMContentLoaded", () => {
-        if (isAdmin()) showPage(); else showGate();
+        if (editsFormats()) showPage(); else showGate();
     });
 
     document.addEventListener("authChanged", () => {
-        if (isAdmin()) showPage(); else showGate();
+        if (editsFormats()) showPage(); else showGate();
     });
 </script>
 {% endblock content %}

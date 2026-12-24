@@ -7,7 +7,7 @@
             <div class="empty-state-icon">🔒</div>
             <div class="empty-state-text">
                 {% if admin_required %}
-                    You need to be signed in as an admin to view this page.
+                    {% if access %}Your account's role can't open this page. Sign in with one that can, or ask an Admin.{% else %}Sign in with an account that can open this page.{% endif %}
                 {% else %}
                     Sign in to view this page.
                 {% endif %}

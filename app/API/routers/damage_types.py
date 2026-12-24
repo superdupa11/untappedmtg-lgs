@@ -5,7 +5,7 @@ import API.handlers.sql_handler as sql
 from API.classes.c_damage_type import DamageType
 from pydantic import BaseModel
 from typing import Optional
-from API.classes.c_auth import get_current_active_user, get_current_admin_user, UserDB
+from API.classes.c_auth import get_current_active_user, require_access, UserDB
 
 
 logger = Logging()
@@ -36,7 +36,7 @@ async def damage_types_list(page:int=1, page_size:int=50):
 
 
 @router.post("/create", status_code=201)
-async def create_damage_type(type_name:str, description:str=None, _: UserDB = Depends(get_current_admin_user)):
+async def create_damage_type(type_name:str, description:str=None, _: UserDB = Depends(require_access("lookups", "edit"))):
     dt = DamageType()
     if await dt.create_damage_type(type_name, description):
          return {"message": "DamageType created successfully!", "damageTypeId": dt.damage_type_id}
@@ -58,7 +58,7 @@ async def get_damage_type_by_id(damage_type_id:int):
 
 
 @router.delete("/{damage_type_id}", status_code=204)
-async def delete_damage_type(damage_type_id: int, _: UserDB = Depends(get_current_admin_user)):
+async def delete_damage_type(damage_type_id: int, _: UserDB = Depends(require_access("lookups", "edit"))):
     dt = DamageType(damage_type_id)
     dt_check = await sql.select("""
         SELECT dt.DamageTypeID, dt.TypeName, dt.Description
@@ -73,7 +73,7 @@ async def delete_damage_type(damage_type_id: int, _: UserDB = Depends(get_curren
 
 
 @router.patch("/{damage_type_id}")
-async def patch_damage_type_record(damage_type_id: int, update_damage_type: DamageTypePatch, _: UserDB = Depends(get_current_admin_user)):
+async def patch_damage_type_record(damage_type_id: int, update_damage_type: DamageTypePatch, _: UserDB = Depends(require_access("lookups", "edit"))):
     dt = DamageType(damage_type_id)
     update_dict = {k: v for k, v in update_damage_type.model_dump().items() if v is not None}
     logger.info(f"PATCH /damageTypes/{damage_type_id} - UpdateDict={update_dict}")

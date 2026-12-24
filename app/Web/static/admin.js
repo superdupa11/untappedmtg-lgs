@@ -116,6 +116,17 @@ function adminSummary() {
     return adminSummaryPromise;
 }
 
+/* ── View only: fields a role can't change ──
+   A container's data-fields says who can change what's in it, like data-can ("maintenance:edit",
+   "admin"); for anyone else its fields are turned off. Its buttons carry data-can and aren't shown. */
+function lockFields() {
+    document.querySelectorAll("[data-fields]").forEach(box => {
+        if (canSpec(box.dataset.fields)) return;
+        box.querySelectorAll("input, select, textarea").forEach(el => { el.disabled = true; });
+        box.querySelectorAll(".toggle-vis-btn").forEach(el => { el.hidden = true; });
+    });
+}
+
 /* ── Start-up ── */
 const adminReadyFns = [];
 let adminStarted = false;
@@ -131,8 +142,8 @@ function showAdminGate(signedIn) {
 }
 
 async function startAdmin() {
-    // The summary doubles as the sign-in check: a token from before a secret key change, or a
-    // non-admin's, gets a 401 or 403 here.
+    // The summary doubles as the sign-in check: a token from before a secret key change, or of
+    // a role with no admin pages, gets a 401 or 403 here.
     let res = null;
     try { res = await fetch("/api/admin/summary", { headers: authHeaders() }); } catch {}
     if (res && (res.status === 401 || res.status === 403)) {
@@ -143,6 +154,7 @@ async function startAdmin() {
     const summary = res && res.ok ? await res.json().catch(() => null) : null;
     adminSummaryPromise = Promise.resolve(summary);
     showAdminGate(true);
+    lockFields();
     adminReadyFns.forEach(fn => fn());
 }
 

@@ -10,7 +10,7 @@
     "srv-host": ("The network address the server listens on. 0.0.0.0 accepts connections from other devices; 127.0.0.1 only from the server itself, so tablets and phones couldn't reach it." ~ RESTART, "0.0.0.0"),
     "srv-port": ("The port the server listens on inside its container. If you change it, change anything that points at it too, such as a reverse proxy." ~ RESTART, "80"),
     "srv-reload": ("Restarts the server whenever a code file changes. It's for developing the app, so leave it off for a store." ~ RESTART, "Off"),
-    "srv-secret": ("Signs every sign-in, so anyone who has it could sign in as anyone. Use at least 32 random characters and never share it. Once the server restarts, everyone has to sign in again.", "None: each store needs its own"),
+    "srv-secret": ("Signs every sign-in, so anyone who has it could sign in as anyone. Use at least 32 random characters and never share it. This page never shows the saved one. Once the server restarts, everyone has to sign in again.", "None: each store needs its own"),
 
     "sql-server": ("Where the Postgres database runs: a host name or an IP address. With the standard Docker setup it's the database container's name." ~ ENV ~ RESTART, "db"),
     "sql-database": ("The database that holds this store's players, decks and games. Pointing it at another one shows that one's data instead; nothing is copied." ~ ENV ~ RESTART, "mtgapi"),
@@ -57,5 +57,11 @@
     "f-maxpoison": ("How many poison counters knock a player out. The usual rule is 10.", "10"),
     "f-rules": ("A short note about how the format is played. Up to 255 characters.", "Empty"),
 
-    "user-role": ("Admins can open these admin pages and change anything on the site. Players can edit only their own profile and decks. You can't change your own role.", "Player"),
+    "user-role": ("Admins can open every admin page and change anything on the site. Players can edit only their own profile and decks. Other roles open what an Admin turned on for them under Roles. Only an Admin can change a role, and nobody can change their own.", "Player"),
+    "user-player": ("The player this account plays as, whose profile and decks it can edit. A player can be linked to one account. Pick No player to unlink it.", ""),
+    "user-active": ("Whether this account can sign in. Turning it off keeps its games and decks, and signs it out right away.", "On"),
+
+    "role-name": ("What the role is called in the Users list, such as Event Staff. Up to 50 characters.", ""),
+    "role-description": ("A note about who the role is for. Only Admins see it.", "Empty"),
+    "role-access": ("Hidden means the role can't open it, View means it can look but not change anything, and Edit means it can do both. A change applies the next time the person opens a page or presses a button. New features start hidden from every role except Admin.", "Hidden"),
 } %}

@@ -99,14 +99,13 @@ def deck_cost(entry: dict) -> int | None:
 
 
 def can_see(visibility: str | None, owner_id: int | None, viewer) -> bool:
-    """A public list is for everyone. A private one is for the deck's owner and the Admin role
-    only. `viewer` is the signed-in UserDB, or None for a guest."""
+    """A public list is for everyone. A private one is for the deck's owner and roles
+    that can view the Decks area. `viewer` is the signed-in UserDB, or None for a guest."""
     if visibility != "private":
         return True
     if viewer is None:
         return False
-    from API.classes.c_auth import ROLE_ADMIN
-    return viewer.role_id == ROLE_ADMIN or (viewer.player_id is not None and viewer.player_id == owner_id)
+    return viewer.can("decks", "view") or (viewer.player_id is not None and viewer.player_id == owner_id)
 
 
 def status_for_format(entry: dict | None, format_code: str | None, deck_format_code: str | None) -> dict:

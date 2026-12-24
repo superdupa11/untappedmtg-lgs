@@ -333,7 +333,7 @@ addEventListener('pagereveal', e => {
                     {% endif %}
                     <span class="archidekt-btn" style="width:20px;height:20px;display:none"
                           title="Delete Deck"
-                          data-admin-only
+                          data-can="decks:edit"
                           data-deck-id="{{ deck.deckId }}" data-deck-name="{{ deck.name }}"
                           onclick="deleteDeck(this.dataset.deckId, this.dataset.deckName, event);">
                         <svg viewBox="0 0 16 16" fill="currentColor" style="width:10px;height:10px;color:#fff;">
@@ -376,12 +376,11 @@ addEventListener('pagereveal', e => {
 function applyDeckEditControls() {
     const token = localStorage.getItem("authToken");
     const authed = token && !isTokenExpired(token);
-    const roleId = parseInt(localStorage.getItem("authRoleId") || "0", 10);
     const myPlayerId = parseInt(localStorage.getItem("authPlayerId") || "0", 10);
-    const isAdmin = roleId === 1;
+    const editsAll = can("decks", "edit");
     document.querySelectorAll("[data-edit-control]").forEach(el => {
         const ownerPlayerId = parseInt(el.dataset.ownerPlayerId || "0", 10);
-        el.style.display = (authed && (isAdmin || (myPlayerId && myPlayerId === ownerPlayerId))) ? "" : "none";
+        el.style.display = (authed && (editsAll || (myPlayerId && myPlayerId === ownerPlayerId))) ? "" : "none";
     });
 }
 document.addEventListener("DOMContentLoaded", applyDeckEditControls);

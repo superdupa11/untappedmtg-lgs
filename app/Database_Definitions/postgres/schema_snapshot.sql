@@ -848,6 +848,19 @@ ALTER TABLE public.revokedplayertokens ALTER COLUMN revokedplayertokenid ADD GEN
 
 
 --
+-- Name: rolepermissions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.rolepermissions (
+    roleid integer NOT NULL,
+    area character varying(40) NOT NULL,
+    accesslevel character varying(10) NOT NULL,
+    CONSTRAINT ck_rolepermissions_accesslevel CHECK (((accesslevel)::text = ANY ((ARRAY['view'::character varying, 'edit'::character varying])::text[]))),
+    CONSTRAINT ck_rolepermissions_custom CHECK ((roleid > 2))
+);
+
+
+--
 -- Name: roles; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1338,6 +1351,14 @@ ALTER TABLE ONLY public.revokedplayertokens
 
 
 --
+-- Name: rolepermissions pk_rolepermissions; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.rolepermissions
+    ADD CONSTRAINT pk_rolepermissions PRIMARY KEY (roleid, area);
+
+
+--
 -- Name: roles pk_roles; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1576,6 +1597,14 @@ ALTER TABLE ONLY public.playerleaderboardsnapshots
 
 ALTER TABLE ONLY public.playerleaderboardsnapshots
     ADD CONSTRAINT fk_playerleaderboardsnapshots_players FOREIGN KEY (playerid) REFERENCES public.players(playerid);
+
+
+--
+-- Name: rolepermissions fk_rolepermissions_roles; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.rolepermissions
+    ADD CONSTRAINT fk_rolepermissions_roles FOREIGN KEY (roleid) REFERENCES public.roles(roleid) ON DELETE CASCADE;
 
 
 --

@@ -43,7 +43,7 @@ async function loadCentralSyncStatus() {
 function saveCentralSyncConfig() {
     saveSettings("/api/admin/config/central-sync", {
         enabled: document.getElementById("central-enabled").checked,
-        central_url: document.getElementById("central-url").value.trim(),
+        central_url: canSpec("admin") ? document.getElementById("central-url").value.trim() : undefined,
         sync_frequency_minutes: parseInt(document.getElementById("central-frequency").value, 10),
     }, "central-status", "Saved", "Central Sync settings saved");
 }

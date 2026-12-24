@@ -1,4 +1,4 @@
-"""Unit tests: only Admins change elimination methods (Tududi 497), and players can change their own
+"""Unit tests: only staff change elimination methods (Tududi 497), and players can change their own
 display name without losing their session (Tududi 498). No database.
 
 Run from app/: ../.venv/bin/python -m unittest discover -s tests
@@ -22,13 +22,14 @@ def dependencies(dependant):
 
 
 class EliminationMethods(unittest.TestCase):
-    def test_writes_need_an_admin_and_reads_dont(self):
+    def test_writes_need_the_lookups_area_and_reads_dont(self):
         writes = 0
+        edits_lookups = auth.require_access("lookups", "edit")
         for route in elimination_methods.router.routes:
-            needs_admin = auth.get_current_admin_user in dependencies(route.dependant)
+            guarded = edits_lookups in dependencies(route.dependant)
             is_write = route.methods != {"GET"}
             writes += is_write
-            self.assertEqual(needs_admin, is_write, f"{route.methods} {route.path}")
+            self.assertEqual(guarded, is_write, f"{route.methods} {route.path}")
         self.assertEqual(writes, 5)
 
 

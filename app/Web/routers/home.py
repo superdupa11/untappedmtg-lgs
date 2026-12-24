@@ -15,7 +15,7 @@ from API.routers.decks import get_decks, get_deck, get_deck_color_map, get_deck_
 from API.routers.game_formats import get_formats
 from API.classes.c_player import Player, compose_display_name
 from API.classes.c_deck import Deck
-from API.classes.c_auth import require_web_login, require_web_admin, optional_web_user, UserDB
+from API.classes.c_auth import require_web_login, require_web_access, require_web_staff, optional_web_user, UserDB, WebAuthRequired
 import API.handlers.sql_handler as sql_h
 import API.handlers.central_sync as central_sync
 import API.handlers.central_decklists as central_decklists
@@ -322,13 +322,26 @@ router = APIRouter(tags=['Web'], include_in_schema=False, dependencies=[Depends(
 router.mount("/static", StaticFiles(directory=_WEB_DIR / "static"), name="static")
 # Device-pairing pages (QR scan / Central link) are meant to work on a device with no
 # pre-existing Web session — they're excluded from the router-wide login requirement above.
-public_router = APIRouter(tags=['Web'], include_in_schema=False)
+public_router = APIRouter(tags=['Web'], include_in_schema=False, dependencies=[Depends(optional_web_user)])
 # Read-only pages viewable by anyone on the shop's local network without an account.
 # Must be included in api.py AFTER `router` so literal paths like /games/create and
 # /decks/create (on `router`) are matched before the int-typed wildcards /games/{game_id}
 # and /decks/{deck_id} (on this router) get a chance to 422 on them.
-guest_router = APIRouter(tags=['Web'], include_in_schema=False)
-templates = Jinja2Templates(directory=_WEB_DIR / "templates")
+guest_router = APIRouter(tags=['Web'], include_in_schema=False, dependencies=[Depends(optional_web_user)])
+
+
+def viewer_context(request: Request) -> dict:
+    """For every template: `access`, what the signed-in user's role allows (UserDB.access(), None
+    for a guest), and can("events", "edit"). Only decides what a page shows; the API and the page
+    routes check for themselves."""
+    viewer = getattr(request.state, "viewer", None)
+    return {"access": viewer.access() if viewer else None,
+            "can": lambda area, level: bool(viewer and viewer.can(area, level))}
+
+
+templates = Jinja2Templates(directory=_WEB_DIR / "templates", context_processors=[viewer_context])
+# A template rendered without a request sees what a guest does.
+templates.env.globals.update(access=None, can=lambda area, level: False)
 templates.env.filters['deck_abbr'] = _deck_abbr
 # Identity rings / color dots (macros/components.html) take color letters in WUBRG order.
 templates.env.filters['color_chars'] = color_identity_chars
@@ -357,29 +370,42 @@ templates.env.globals['asset_version'] = asset_version
 
 # Each admin section is its own page, admin_<section>.html, on admin_base.html's shared nav
 # (the same layout as Central's /admin).
-ADMIN_SECTIONS = ("formats", "users", "retention", "settings", "maintenance", "logs", "docs")
+# Each with the area whose View level opens it (API/handlers/permissions.py), or None for Admin only.
+ADMIN_SECTIONS = {
+    "formats": "formats", "users": "users", "roles": None, "retention": "analytics", "settings": "settings",
+    "maintenance": "maintenance", "logs": "logs", "docs": None,
+}
 
 
-@router.get("/admin", dependencies=[Depends(require_web_admin)])
-async def admin_page(request: Request):
-    return templates.TemplateResponse(request, "admin_home.html", {"section": "home"})
+def _opens_section(user: UserDB, section: str) -> bool:
+    area = ADMIN_SECTIONS[section]
+    return user.is_admin if area is None else user.can(area, "view")
 
 
-@router.get("/admin/{section}", dependencies=[Depends(require_web_admin)])
-async def admin_section_page(request: Request, section: str):
+@router.get("/admin")
+async def admin_page(request: Request, user: UserDB = Depends(require_web_staff)):
+    return templates.TemplateResponse(request, "admin_home.html", {
+        "section": "home", "opens": [s for s in ADMIN_SECTIONS if _opens_section(user, s)]})
+
+
+@router.get("/admin/{section}")
+async def admin_section_page(request: Request, section: str, user: UserDB = Depends(require_web_staff)):
     if section == "central":  # part of Server Settings now; old links and bookmarks still work
         return RedirectResponse("/admin/settings#connections")
     if section not in ADMIN_SECTIONS:
         raise HTTPException(404)
-    return templates.TemplateResponse(request, f"admin_{section}.html", {"section": section})
+    if not _opens_section(user, section):
+        raise WebAuthRequired(admin_required=True)
+    return templates.TemplateResponse(request, f"admin_{section}.html", {
+        "section": section, "opens": [s for s in ADMIN_SECTIONS if _opens_section(user, s)]})
 
 
-@router.get("/game-formats")
+@router.get("/game-formats", dependencies=[Depends(require_web_access("formats", "edit"))])
 async def game_formats_page(request: Request):
     return templates.TemplateResponse(request, "game_formats.html", {})
 
 
-@router.get("/layout-builder")
+@router.get("/layout-builder", dependencies=[Depends(require_web_access("formats", "edit"))])
 async def layout_builder_page(request: Request):
     return templates.TemplateResponse(request, "layout_builder.html", {})
 
@@ -700,7 +726,7 @@ async def game_create(request: Request):
     })
 
 
-@router.get("/games/{game_id}/edit")
+@router.get("/games/{game_id}/edit", dependencies=[Depends(require_web_access("games", "edit"))])
 async def game_edit_page(request: Request, game_id: int):
     from API.routers.elimination_methods import get_elimination_methods
     import API.handlers.sql_handler as sql_h
@@ -1589,7 +1615,7 @@ async def events_page(request: Request):
     return templates.TemplateResponse(request, "events.html", await _event_lists())
 
 
-@router.get("/events/new", dependencies=[Depends(require_web_admin)])
+@router.get("/events/new", dependencies=[Depends(require_web_access("events", "edit"))])
 async def event_new_page(request: Request):
     return templates.TemplateResponse(request, "event_new.html", {
         "formats": await _event_formats(), "today": date.today().isoformat(),
@@ -1613,7 +1639,7 @@ async def event_page(request: Request, tournament_id: int, fragment: bool = Fals
 
 async def _event_entrant_decks(data: dict, entrant_names: dict) -> list[dict]:
     """For the staff page: each entrant player's deck and its card list's legality for the event's
-    format, from the lists UntappedMTG Central sends (private ones too; staff are Admins). A player's
+    format, from the lists UntappedMTG Central sends (private ones too, but only whether each is legal: the list itself needs the Decks area). A player's
     deck is the one entered or last played at the event; before they've played, it's each of their
     active decks in the event's format."""
     t = data['tournament']
@@ -1657,7 +1683,7 @@ async def _event_entrant_decks(data: dict, entrant_names: dict) -> list[dict]:
     return rows
 
 
-@router.get("/events/{tournament_id}/manage", dependencies=[Depends(require_web_admin)])
+@router.get("/events/{tournament_id}/manage", dependencies=[Depends(require_web_access("events", "view"))])
 async def event_manage_page(request: Request, tournament_id: int):
     """Staff run an event here: entrants and settings before it starts, then ties, games to
     attach, time calls and every match. Its buttons call /api/events (API/routers/tournaments.py)."""

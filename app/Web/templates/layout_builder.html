@@ -1843,16 +1843,16 @@ function escH(s) {
 }
 
 // ── Auth ───────────────────────────────────────────────────────
-function isAdmin() {
+function editsFormats() {
   const token=localStorage.getItem('authToken');
   if(!token)return false;
   try{const p=JSON.parse(atob(token.split('.')[1]));if(p.exp*1000<Date.now())return false;}catch{return false;}
-  return parseInt(localStorage.getItem('authRoleId')||'0',10)===1;
+  return true;  // the server only sends this page to a role that edits formats
 }
 
 // ── Init ───────────────────────────────────────────────────────
 function init() {
-  if(!isAdmin()){
+  if(!editsFormats()){
     $('lb-auth-gate').classList.add('show');
     return;
   }

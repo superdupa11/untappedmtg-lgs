@@ -1,9 +1,12 @@
 {% extends "admin_base.html" %}
 {% import "macros/admin.html" as adm %}
+{% set view_only_area = "settings" %}
 
 {#- Admin → Server Settings (Tududi 492): one page with a section per chip, named in the address
     (/admin/settings#database). /admin/central, once its own page, redirects to #connections. -#}
 {% set PANELS = [("server", "Server"), ("database", "Database"), ("logging", "Logging"), ("connections", "Connections")] %}
+
+{% macro admin_only() %}{% if can("settings", "edit") and not access.admin %}<div class="admin-view-only">Only an Admin can change these.</div>{% endif %}{% endmacro %}
 
 {% block admin_title %}Server Settings{% endblock %}
 {% block admin_subtitle %}The server, its database and logs, and what it connects to{% endblock %}
@@ -15,7 +18,8 @@
     {% endfor %}
 </nav>
 
-<section class="admin-stack" id="panel-server" data-panel="server" aria-label="Server">
+<section class="admin-stack" id="panel-server" data-panel="server" data-fields="admin" aria-label="Server">
+    {{ admin_only() }}
     <div class="card">
         <div class="card-header"><h2 class="card-title">Server</h2></div>
         <div class="admin-card-body">
@@ -36,7 +40,7 @@
                 </div>
             </div>
             <div class="admin-actions">
-                <button class="btn btn-primary btn-sm" onclick="saveServerConfig()">Save Server Settings</button>
+                <button class="btn btn-primary btn-sm" data-can="admin" onclick="saveServerConfig()">Save Server Settings</button>
                 <span id="srv-status" class="admin-status"></span>
             </div>
         </div>
@@ -51,14 +55,15 @@
                 <div class="admin-warn">Changing this key signs everyone out when the server restarts.</div>
             </div>
             <div class="admin-actions" style="margin-top:16px;">
-                <button class="btn btn-danger btn-sm" onclick="saveSecretKey()">Save Secret Key</button>
+                <button class="btn btn-danger btn-sm" data-can="admin" onclick="saveSecretKey()">Save Secret Key</button>
                 <span id="secret-status" class="admin-status"></span>
             </div>
         </div>
     </div>
 </section>
 
-<section class="admin-stack" id="panel-database" data-panel="database" aria-label="Database" hidden>
+<section class="admin-stack" id="panel-database" data-panel="database" data-fields="admin" aria-label="Database" hidden>
+    {{ admin_only() }}
     <div class="card">
         <div class="card-header"><h2 class="card-title">SQL Connection</h2></div>
         <div class="admin-card-body">
@@ -81,14 +86,14 @@
                 </div>
             </div>
             <div class="admin-actions">
-                <button class="btn btn-primary btn-sm" onclick="saveSqlConfig()">Save SQL Settings</button>
+                <button class="btn btn-primary btn-sm" data-can="admin" onclick="saveSqlConfig()">Save SQL Settings</button>
                 <span id="sql-status" class="admin-status"></span>
             </div>
         </div>
     </div>
 </section>
 
-<section class="admin-stack" id="panel-logging" data-panel="logging" aria-label="Logging" hidden>
+<section class="admin-stack" id="panel-logging" data-panel="logging" data-fields="settings:edit" aria-label="Logging" hidden>
     <div class="card">
         <div class="card-header"><h2 class="card-title">Logging</h2></div>
         <div class="admin-card-body">
@@ -103,14 +108,14 @@
                 </div>
             </div>
             <div class="admin-actions">
-                <button class="btn btn-primary btn-sm" onclick="saveLoggingConfig()">Save Logging Settings</button>
+                <button class="btn btn-primary btn-sm" data-can="settings:edit" onclick="saveLoggingConfig()">Save Logging Settings</button>
                 <span id="log-status" class="admin-status"></span>
             </div>
         </div>
     </div>
 </section>
 
-<section class="admin-stack" id="panel-connections" data-panel="connections" aria-label="Connections" hidden>
+<section class="admin-stack" id="panel-connections" data-panel="connections" data-fields="settings:edit" aria-label="Connections" hidden>
     <div class="card">
         <div class="card-header"><h2 class="card-title">Central Sync</h2><span class="card-meta" id="central-meta"></span></div>
         <div class="admin-card-body">
@@ -124,20 +129,20 @@
                     {{ adm.label("central-frequency", "Every (minutes)") }}
                     <input class="form-input" type="number" id="central-frequency" value="15" min="1">
                 </div>
-                <div class="form-group full">
+                <div class="form-group full" data-fields="admin">
                     {{ adm.label("central-url", "Central URL") }}
                     <input class="form-input" type="text" id="central-url" placeholder="https://untappedmtg.app">
                 </div>
             </div>
             <div class="admin-actions">
-                <button class="btn btn-primary btn-sm" onclick="saveCentralSyncConfig()">Save Sync Settings</button>
+                <button class="btn btn-primary btn-sm" data-can="settings:edit" onclick="saveCentralSyncConfig()">Save Sync Settings</button>
                 <span id="central-status" class="admin-status"></span>
             </div>
 
             <div class="form-grid">
                 <div class="form-group full">
                     {{ adm.label("sync-now", "Sync now", field=False) }}
-                    <div class="admin-chips" role="group" aria-label="What to sync">
+                    <div class="admin-chips" data-can="settings:edit" role="group" aria-label="What to sync">
                         <button type="button" class="admin-chip active" id="sync-scope-all-btn" aria-pressed="true" onclick="setSyncScope('all')">Everything new</button>
                         <button type="button" class="admin-chip" id="sync-scope-players-btn" aria-pressed="false" onclick="setSyncScope('players')">Players I pick</button>
                     </div>
@@ -154,7 +159,7 @@
                 </div>
             </div>
             <div class="admin-actions" style="margin-top:12px;">
-                <button class="btn btn-primary btn-sm" onclick="syncCentralNow()">Sync Now</button>
+                <button class="btn btn-primary btn-sm" data-can="settings:edit" onclick="syncCentralNow()">Sync Now</button>
                 <span id="central-sync-status" class="admin-status"></span>
             </div>
         </div>
@@ -179,8 +184,8 @@
                 </div>
             </div>
             <div class="admin-actions">
-                <button class="btn btn-primary btn-sm" id="central-register-btn" onclick="registerWithCentral()">Register with Central</button>
-                <button class="btn btn-primary btn-sm" id="central-update-btn" hidden onclick="updateCentralRegistration()">Update Record</button>
+                <button class="btn btn-primary btn-sm" id="central-register-btn" data-can="settings:edit" onclick="registerWithCentral()">Register with Central</button>
+                <button class="btn btn-primary btn-sm" id="central-update-btn" hidden data-can="settings:edit" onclick="updateCentralRegistration()">Update Record</button>
                 <span id="central-register-status" class="admin-status"></span>
             </div>
 
@@ -207,7 +212,7 @@
                 </div>
             </div>
             <div class="admin-actions">
-                <button class="btn btn-primary btn-sm" onclick="updateCentralLocation()">Save Location</button>
+                <button class="btn btn-primary btn-sm" data-can="settings:edit" onclick="updateCentralLocation()">Save Location</button>
                 <span id="central-location-status" class="admin-status"></span>
             </div>
         </div>
@@ -223,7 +228,7 @@
                 </div>
             </div>
             <div class="admin-actions">
-                <button class="btn btn-primary btn-sm" onclick="saveNotificationConfig()">Save Notification Settings</button>
+                <button class="btn btn-primary btn-sm" data-can="settings:edit" onclick="saveNotificationConfig()">Save Notification Settings</button>
                 <span id="ntfy-status" class="admin-status"></span>
             </div>
         </div>

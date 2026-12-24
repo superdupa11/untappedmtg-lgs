@@ -1,5 +1,6 @@
 {% extends "admin_base.html" %}
 {% import "macros/admin.html" as adm %}
+{% set view_only_area = "users" %}
 
 {% block admin_title %}Users{% endblock %}
 {% block admin_subtitle %}Loading…{% endblock %}
@@ -17,6 +18,7 @@
                     <th>Player</th>
                     <th>Status</th>
                     <th style="width:220px;">Role</th>
+                    {% if can("users", "edit") %}<th style="width:90px;"></th>{% endif %}
                 </tr>
             </thead>
             <tbody id="usersTableBody"></tbody>
@@ -25,6 +27,28 @@
     <div id="usersEmpty" class="empty-state" style="display:none;">
         <div class="empty-state-icon">{{ adm.icon("users", 36) }}</div>
         <div class="empty-state-text">No users yet</div>
+    </div>
+</div>
+{% endblock %}
+
+{% block admin_modals %}
+<div class="modal-overlay admin-sheet" id="userModal" onclick="if (event.target === this) closeUser()">
+    <div class="modal" role="dialog" aria-labelledby="userTitle">
+        <button class="modal-close" onclick="closeUser()" aria-label="Close">×</button>
+        <div class="modal-title" id="userTitle">Account</div>
+        <div class="form-group">
+            {{ adm.label("user-player", "Player") }}
+            <select class="form-select" id="user-player"></select>
+        </div>
+        <div class="form-group">
+            {{ adm.label("user-active", "Can Sign In") }}
+            {{ adm.toggle("user-active", off="Off", on="On") }}
+        </div>
+        <div class="fmt-modal-error" id="userError"></div>
+        <div class="admin-actions" style="margin-top:20px;">
+            <button class="btn btn-primary" id="userSaveBtn" onclick="saveUser()">Save Account</button>
+            <button class="btn btn-secondary" onclick="closeUser()">Cancel</button>
+        </div>
     </div>
 </div>
 {% endblock %}

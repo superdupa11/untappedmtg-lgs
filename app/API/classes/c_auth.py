@@ -4,6 +4,10 @@ from jose import JWTError, jwt
 from datetime import timedelta, datetime
 import API.handlers.sql_handler as sql
 import API.handlers.repo.users as users_repo
+import API.handlers.repo.roles as roles_repo
+import API.handlers.permissions as permissions
+from API.handlers.permissions import ROLE_ADMIN, ROLE_PLAYER
+from functools import lru_cache
 from typing import Optional
 from passlib.context import CryptContext
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
@@ -18,9 +22,6 @@ PWD_CONTEXT = CryptContext(schemes=['bcrypt'], deprecated='auto')
 # Checked when a sign-in names an unknown user, so it takes as long as a wrong password does.
 DUMMY_PASSWORD_HASH = PWD_CONTEXT.hash("no such user")
 OATH_2_SCHEME = OAuth2PasswordBearer(tokenUrl='/api/token')
-
-ROLE_ADMIN = 1
-ROLE_PLAYER = 2
 
 
 class Token(BaseModel):
@@ -44,6 +45,24 @@ class User(BaseModel):
 
 class UserDB(User):
     hashed_password: Optional[str] = None
+    # A custom role's saved level per area. Read with can(), never directly.
+    levels: dict[str, str] = {}
+
+    @property
+    def is_admin(self) -> bool:
+        return self.role_id == ROLE_ADMIN
+
+    @property
+    def is_staff(self) -> bool:
+        return permissions.is_staff(self.role_id, self.levels)
+
+    def can(self, area: str, level: str) -> bool:
+        return permissions.can(self.role_id, self.levels, area, level)
+
+    def access(self) -> dict:
+        """What the pages need to show or hide their controls (layout.html's can())."""
+        return {"admin": self.is_admin, "staff": self.is_staff, "roleName": self.role_name,
+                "areas": {a.key: permissions.level_of(self.role_id, self.levels, a.key) for a in permissions.AREAS}}
 
     def get_password_hash(self):
         return PWD_CONTEXT.hash(self.password)
@@ -102,6 +121,8 @@ class UserDB(User):
             self.player_id = user[0]['playerId']
             self.role_id = user[0]['roleId']
             self.role_name = user[0]['roleName']
+            # Read on every request, so a change to a role applies to people already signed in.
+            self.levels = {} if self.role_id in permissions.BUILT_IN_ROLES else await roles_repo.levels_of(self.role_id)
             if user[0]['active'] == 1:
                 self.active = True
             else:
@@ -199,6 +220,29 @@ async def get_current_admin_user(current_user: UserDB = Depends(get_current_acti
     return current_user
 
 
+async def get_current_staff_user(current_user: UserDB = Depends(get_current_active_user)):
+    """Anyone whose role opens at least one admin page. Only for what every admin page needs; a
+    route that shows or changes anything of an area's takes require_access as well."""
+    if not current_user.is_staff:
+        raise HTTPException(status_code=403, detail="Admin access required")
+    return current_user
+
+
+@lru_cache(maxsize=None)
+def require_access(area: str, level: str):
+    """Depends(require_access("events", "edit")): the signed-in user, if their role has at least
+    that level in that area (API/handlers/permissions.py), else a 403."""
+    permissions.check(area, level)
+
+    async def allowed(current_user: UserDB = Depends(get_current_active_user)) -> UserDB:
+        if not current_user.can(area, level):
+            raise HTTPException(status_code=403, detail="Your role doesn't allow this")
+        return current_user
+
+    allowed.access = (area, level)
+    return allowed
+
+
 def updator_id(user: User | None) -> str | None:
     """What a signed-in user's write stamps in UpdatorID/CreatorID: 'WEB:<username>', the form
     events have used since they shipped. None (no user) lets the proc keep its own system value,
@@ -238,14 +282,28 @@ async def require_web_login(request: Request) -> UserDB:
         raise WebAuthRequired()
     if not user.active:
         raise WebAuthRequired()
+    request.state.viewer = user  # for home.py's viewer_context
     return user
 
 
-async def require_web_admin(request: Request) -> UserDB:
-    user = await require_web_login(request)
-    if user.role_id != ROLE_ADMIN:
+async def require_web_staff(user: UserDB = Depends(require_web_login)) -> UserDB:
+    if not user.is_staff:
         raise WebAuthRequired(admin_required=True)
     return user
+
+
+@lru_cache(maxsize=None)
+def require_web_access(area: str, level: str):
+    """Cookie counterpart to require_access, for a page."""
+    permissions.check(area, level)
+
+    async def allowed(user: UserDB = Depends(require_web_login)) -> UserDB:
+        if not user.can(area, level):
+            raise WebAuthRequired(admin_required=True)
+        return user
+
+    allowed.access = (area, level)
+    return allowed
 
 
 async def optional_web_user(request: Request) -> UserDB | None:

@@ -7,10 +7,9 @@ Run from app/: ../.venv/bin/python -m unittest discover -s tests
 import json
 import unittest
 from datetime import datetime
-from types import SimpleNamespace
 
 import API.handlers.central_decklists as cl
-from API.classes.c_auth import ROLE_ADMIN
+from API.classes.c_auth import ROLE_ADMIN, ROLE_PLAYER, UserDB
 
 NOW = datetime(2026, 11, 6, 14, 0)
 
@@ -94,14 +93,17 @@ class LegalityFlag(unittest.TestCase):
 
 class WhoSees(unittest.TestCase):
     def test_private_list(self):
-        owner = SimpleNamespace(role_id=2, player_id=5)
-        other = SimpleNamespace(role_id=2, player_id=6)
-        admin = SimpleNamespace(role_id=ROLE_ADMIN, player_id=None)
+        owner = UserDB(username="a", role_id=ROLE_PLAYER, player_id=5)
+        other = UserDB(username="b", role_id=ROLE_PLAYER, player_id=6)
+        admin = UserDB(username="c", role_id=ROLE_ADMIN)
+        staff = UserDB(username="d", role_id=3, levels={"decks": "view"})
         self.assertTrue(cl.can_see("private", 5, owner))
         self.assertTrue(cl.can_see("private", 5, admin))
+        self.assertTrue(cl.can_see("private", 5, staff))
+        self.assertFalse(cl.can_see("private", 5, UserDB(username="f", role_id=3, levels={"games": "edit"})))
         self.assertFalse(cl.can_see("private", 5, other))
         self.assertFalse(cl.can_see("private", 5, None))
-        self.assertFalse(cl.can_see("private", None, SimpleNamespace(role_id=2, player_id=None)))
+        self.assertFalse(cl.can_see("private", None, UserDB(username="e", role_id=ROLE_PLAYER)))
         self.assertTrue(cl.can_see("public", 5, None))
 
 

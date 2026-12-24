@@ -2,20 +2,21 @@
 {% import "macros/admin.html" as adm %}
 
 {#- Every admin page: its header, the section tabs (desktop) or bottom bar and More sheet (phone),
-    and admin.js. A page fills admin_title, admin_content and so on; `section` comes from
+    and admin.js. Only the sections the role opens are listed (`opens`, from home.py). A page fills admin_title, admin_content and so on; `section` comes from
     Web/routers/home.py. Laid out like Central's admin (untappedmtg-central's admin_base.html),
     so the two read as one product. -#}
 {% set NAV = [
     ("Home", "/admin", ["home"], "home"),
     ("Formats", "/admin/formats", ["formats"], "formats"),
     ("Users", "/admin/users", ["users"], "users"),
+    ("Roles", "/admin/roles", ["roles"], "roles"),
     ("Analytics", "/admin/retention", ["retention"], "retention"),
     ("Server Settings", "/admin/settings", ["settings"], "settings"),
     ("Server Maintenance", "/admin/maintenance", ["maintenance"], "maintenance"),
     ("Logs", "/admin/logs", ["logs"], "logs"),
     ("API Docs", "/admin/docs", ["docs"], "docs"),
-] %}
-{% set MORE = ["settings", "maintenance", "logs", "docs"] %}
+] | selectattr(3, "in", ["home"] + opens) | list %}
+{% set MORE = ["roles", "settings", "maintenance", "logs", "docs"] %}
 
 {% block title %}Admin · {{ store_brand() }}{% endblock %}
 {% block page_title %}Admin{% endblock %}
@@ -25,7 +26,7 @@
 {% endblock %}
 
 {% block quick_actions %}
-{% for label, href, sections, ico in NAV[:4] %}
+{% for label, href, sections, ico in NAV if ico not in MORE %}
 {% set here = section in sections %}
 <a class="qab{{ ' qab-cur' if here }}" href="{{ href }}"{% if here %} aria-current="page"{% endif %}>
     {{ adm.icon(ico, 22) }}{{ label }}
@@ -47,7 +48,7 @@
     <div class="card" id="authGate" hidden>
         <div class="empty-state">
             <div class="empty-state-icon">{{ adm.icon("settings", 36) }}</div>
-            <div class="empty-state-text">Sign in as an admin to manage this store.</div>
+            <div class="empty-state-text">Sign in with an account that can open this page.</div>
             <button class="btn btn-primary" style="margin-top:16px;" onclick="openLogin()">Sign In</button>
         </div>
     </div>
@@ -62,6 +63,9 @@
             {% endfor %}
         </nav>
 
+        {% block admin_view_only %}{% if view_only_area and not can(view_only_area, "edit") %}
+        <div class="admin-view-only">View only: your role can't change anything here.</div>
+        {% endif %}{% endblock %}
         {% block admin_content %}{% endblock %}
     </div>
 </div>
@@ -72,16 +76,18 @@
     <div class="grab"></div>
     <div class="shint">System</div>
     <div class="mlist">
-        {% for label, href, sections, ico in NAV[4:7] %}
+        {% for label, href, sections, ico in NAV if ico in MORE and ico != "docs" %}
         <a class="mitem{{ ' mitem-current' if section in sections }}" href="{{ href }}">{{ adm.icon(ico, 19) }}{{ label }}</a>
         {% endfor %}
         {# The docs open on their own page here: a frame on a phone is cramped. #}
-        <a class="mitem" href="/docs" target="_blank" rel="noopener">{{ adm.icon("docs", 19) }}API Docs<span class="mitem-sub">{{ adm.icon("external", 16) }}</span></a>
+        {% if "docs" in opens %}<a class="mitem" href="/docs" target="_blank" rel="noopener">{{ adm.icon("docs", 19) }}API Docs<span class="mitem-sub">{{ adm.icon("external", 16) }}</span></a>{% endif %}
     </div>
+    {% if can("formats", "edit") %}
     <div class="shint">Jump to</div>
     <div class="admin-chips">
         <a class="admin-chip" href="/layout-builder">Layout Builder</a>
     </div>
+    {% endif %}
     <div class="mlist">
         <button type="button" class="mitem admin-logout" onclick="logout()">{{ adm.icon("logout", 19) }}Log out</button>
     </div>

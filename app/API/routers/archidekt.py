@@ -9,7 +9,7 @@ from API.handlers.logs import Logging
 from fastapi.exceptions import HTTPException
 import API.handlers.sql_handler as sql
 import requests
-from API.classes.c_auth import get_current_active_user, UserDB, ROLE_ADMIN
+from API.classes.c_auth import get_current_active_user, UserDB
 from API.classes.c_deck import Deck
 from API.classes.c_archidekt_decks import get_deck_objects, in_deck_rule, ArchidektDeck
 import API.handlers.decklist_refresh as decklist_refresh
@@ -128,12 +128,12 @@ async def _missing_color_identity_id(deck: dict, a_deck: ArchidektDeck) -> int |
 
 
 async def _deck_to_sync(deck_id: int, user: UserDB) -> dict:
-    """The deck, if `user` may sync it: its owner, or the Admin role."""
+    """The deck, if `user` may sync it: its owner, or a role that edits decks."""
     rows = await sql.select("SELECT d.DeckID, d.OwnerID FROM Decks d WHERE d.DeckID = ?",
                             headers=["deckId", "ownerId"], params=(deck_id,))
     if not rows:
         raise HTTPException(404, "DeckID not found!")
-    if user.role_id != ROLE_ADMIN and (user.player_id is None or user.player_id != rows[0]["ownerId"]):
+    if not user.can("decks", "edit") and (user.player_id is None or user.player_id != rows[0]["ownerId"]):
         raise HTTPException(403, "You can only sync your own decks")
     return rows[0]
 
@@ -251,13 +251,14 @@ async def get_archidekt_export(archidekt_id: int, include_sideboard:bool=False, 
 @router.post("/sync")
 async def update_decks(btasks: BackgroundTasks, current_user: UserDB = Depends(get_current_active_user),
                         archidekt_query_delay:int = 5, active_decks_only:bool = True, player_id: Optional[int] = None):
-    """Sync My Decks, in the background. Non-admins can only sync their own linked decks -
-    `player_id` is forced to their own PlayerID regardless of what's passed, so only an admin can
+    """Sync My Decks, in the background. Players can only sync their own linked decks -
+    `player_id` is forced to their own PlayerID regardless of what's passed, so only staff can
     trigger a full every-player sweep (player_id omitted) or target someone else's decks. One
     player's decks go through UntappedMTG Central when this store syncs with it
     (decklist_refresh.sync_player_decks); the full sweep pulls Central's lists and reads the rest
     from Archidekt (decklist_refresh.sync_all)."""
-    if current_user.role_id != ROLE_ADMIN:
+    # Server Maintenance has a button for the full sweep.
+    if not (current_user.can("decks", "edit") or current_user.can("maintenance", "edit")):
         player_id = current_user.player_id
         if player_id is None:
             raise HTTPException(403, "Your account isn't linked to a player")

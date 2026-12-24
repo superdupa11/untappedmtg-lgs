@@ -30,7 +30,7 @@ function loadNeedsYou(s) {
         return;
     }
     let waiting = 0;
-    const central = centralNeed(s.central);
+    const central = s.central && centralNeed(s.central);
     if (central) {
         showNeed("needsCentral", ...central);
         waiting++;

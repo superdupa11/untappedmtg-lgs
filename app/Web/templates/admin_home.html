@@ -22,7 +22,8 @@
 
 {% block admin_content %}
 <div class="admin-home">
-    <section class="card" aria-labelledby="needsYouTitle">
+    {# Everything waiting so far is about Central, on Server Settings. #}
+    <section class="card" aria-labelledby="needsYouTitle"{% if "settings" not in opens %} hidden{% endif %}>
         <div class="card-header">
             <h2 class="card-title" id="needsYouTitle">Needs you</h2>
             <span class="card-meta" id="needsYouMeta"></span>
@@ -37,6 +38,7 @@
         </div>
     </section>
 
+    {% if "retention" in opens %}
     <section class="admin-group" aria-labelledby="grpPlayers">
         <h2 class="admin-group-title" id="grpPlayers">Players</h2>
         <div class="card">
@@ -44,24 +46,30 @@
         </div>
     </section>
 
+    {% endif %}
+    {% if "formats" in opens %}
     <section class="admin-group" aria-labelledby="grpGames">
         <h2 class="admin-group-title" id="grpGames">Games</h2>
         <div class="card">
             {{ link("/admin/formats", "formats", "Game Formats", "Formats and seat layouts the tablet offers") }}
-            {{ link("/layout-builder", "layouts", "Layout Builder", "Design a seat layout for the tablet") }}
+            {% if can("formats", "edit") %}{{ link("/layout-builder", "layouts", "Layout Builder", "Design a seat layout for the tablet") }}{% endif %}
         </div>
     </section>
 
+    {% endif %}
+    {% if opens | select("in", ["users", "roles", "settings", "maintenance", "logs", "docs"]) | list %}
     <section class="admin-group" aria-labelledby="grpSystem">
         <h2 class="admin-group-title" id="grpSystem">Team and system</h2>
         <div class="card">
-            {{ link("/admin/users", "users", "Users", "Who can sign in, and their roles") }}
-            {{ link("/admin/settings", "settings", "Server Settings", "Server, database, logging, and the connection to Central") }}
-            {{ link("/admin/maintenance", "maintenance", "Server Maintenance", "Scryfall data, Archidekt sync, database statistics") }}
-            {{ link("/admin/logs", "logs", "Server Logs", "Today's log") }}
-            {{ link("/docs", "docs", "API Docs", "Opens in a new tab", external=True) }}
+            {% if "users" in opens %}{{ link("/admin/users", "users", "Users", "Who can sign in, their players and their roles") }}{% endif %}
+            {% if "roles" in opens %}{{ link("/admin/roles", "roles", "Roles", "What each role can open and change") }}{% endif %}
+            {% if "settings" in opens %}{{ link("/admin/settings", "settings", "Server Settings", "Server, database, logging, and the connection to Central") }}{% endif %}
+            {% if "maintenance" in opens %}{{ link("/admin/maintenance", "maintenance", "Server Maintenance", "Scryfall data, Archidekt sync, database statistics") }}{% endif %}
+            {% if "logs" in opens %}{{ link("/admin/logs", "logs", "Server Logs", "Today's log") }}{% endif %}
+            {% if "docs" in opens %}{{ link("/docs", "docs", "API Docs", "Opens in a new tab", external=True) }}{% endif %}
         </div>
     </section>
+    {% endif %}
 </div>
 {% endblock %}
 

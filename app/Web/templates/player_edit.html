@@ -498,9 +498,8 @@
             window.location.href = "/players/{{ player.playerId }}";
             return;
         }
-        const roleId = parseInt(localStorage.getItem("authRoleId") || "0", 10);
         const myPlayerId = parseInt(localStorage.getItem("authPlayerId") || "0", 10);
-        if (roleId !== 1 && myPlayerId !== {{ player.playerId }}) {
+        if (!can("players", "edit") && myPlayerId !== {{ player.playerId }}) {
             window.location.href = "/players/{{ player.playerId }}";
         }
     }

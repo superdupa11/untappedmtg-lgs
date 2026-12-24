@@ -16,6 +16,11 @@ function showSettingsPanel() {
 window.addEventListener("hashchange", showSettingsPanel);
 showSettingsPanel();
 
+// The server never sends a password or key back, only whether one is saved.
+function savedSecret(id, isSet) {
+    if (isSet) document.getElementById(id).placeholder = canSpec("admin") ? "Set. Type a new one to replace it" : "Set";
+}
+
 async function loadSettings() {
     try {
         const data = await adminConfig();
@@ -24,12 +29,15 @@ async function loadSettings() {
         document.getElementById("sql-server").value = sqlInfo.server || "";
         document.getElementById("sql-database").value = sqlInfo.database || "";
         document.getElementById("sql-username").value = sqlInfo.username || "";
-        document.getElementById("sql-password").value = sqlInfo.password || "";
+        document.getElementById("sql-password").value = "";
+        savedSecret("sql-password", sqlInfo.password_set);
 
         document.getElementById("srv-host").value = srv.host || "";
         document.getElementById("srv-port").value = srv.port || "";
         document.getElementById("srv-ntfy").value = srv.ntfy_url || "";
-        document.getElementById("srv-secret").value = srv.secret_key || "";
+        if (!can("settings", "edit") && srv.ntfy_url_set) document.getElementById("srv-ntfy").placeholder = "Set";
+        document.getElementById("srv-secret").value = "";
+        savedSecret("srv-secret", srv.secret_key_set);
         setToggle("srv-reload", isOn(srv.uvicorn_reload));
 
         const level = (srv.log_level || "info").toLowerCase();
@@ -45,7 +53,7 @@ function saveSqlConfig() {
         server: document.getElementById("sql-server").value.trim(),
         database: document.getElementById("sql-database").value.trim(),
         username: document.getElementById("sql-username").value.trim(),
-        password: document.getElementById("sql-password").value,
+        password: document.getElementById("sql-password").value || undefined,  // empty keeps the saved one
     }, "sql-status", "Saved", "SQL settings saved");
 }
 
@@ -74,7 +82,7 @@ function saveLoggingConfig() {
 
 function saveSecretKey() {
     const key = document.getElementById("srv-secret").value.trim();
-    if (!key) { toast("The secret key can't be empty", "error"); return; }
+    if (!key) { toast("Type the new secret key first", "error"); return; }
     if (!confirm("Changing the secret key signs everyone out when the server restarts. Continue?")) return;
     saveSettings("/api/admin/config/server", { secret_key: key }, "secret-status",
         "Saved. Everyone is signed out when the server restarts.", "Secret key updated");

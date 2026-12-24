@@ -29,7 +29,7 @@
                 <div class="bc-side">
                     <button
                         class="bc-side-admin-btn bc-side-admin-btn--delete"
-                        data-admin-only
+                        data-can="games:edit"
                         style="display:none"
                         onclick="deleteGame({{ game.gameId }}, event)"
                         title="Delete game"
@@ -41,12 +41,12 @@
                     <a
                         class="bc-side-admin-btn bc-side-admin-btn--edit"
                         href="/games/{{ game.gameId }}/edit"
-                        data-admin-only
+                        data-can="games:edit"
                         style="display:none"
                         onclick="event.stopPropagation()"
                         title="Edit game"
                     >✎</a>
-                    <div class="bc-side-dot" data-admin-only style="display:none"></div>
+                    <div class="bc-side-dot" data-can="games:edit" style="display:none"></div>
                     <div class="bc-side-store">Game #{{ game.gameId }}</div>
                     <div class="bc-side-dot"></div>
                     <div class="bc-side-date">{{ game.createDate or '' }}</div>
@@ -145,7 +145,7 @@
                         <a class="bc-back-link" href="/games/{{ game.gameId }}">View Details</a>
                         <button
                             class="bc-admin-delete"
-                            data-admin-only
+                            data-can="games:edit"
                             style="display:none"
                             onclick="deleteGame({{ game.gameId }}, event)"
                             title="Delete game"

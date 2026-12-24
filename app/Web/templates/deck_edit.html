@@ -1,6 +1,7 @@
 {% extends "layout.html" %}
 {% block styles %}
 <link rel="preconnect" href="https://api.scryfall.com">
+<script src="/static/commander-colors.js?version={{ asset_version('commander-colors.js') }}"></script>
 {% endblock %}
 {% block content %}
 
@@ -136,6 +137,7 @@
                         </option>
                         {% endfor %}
                     </select>
+                    <div id="colorIdentityNote" style="display:none;color:var(--danger);font-size:12px;margin-top:6px;"></div>
                 </div>
 
                 <div class="form-group">
@@ -213,9 +215,16 @@
 
     let scryfallCard = { 1: null, 2: null };
     let searchTimer = { 1: null, 2: null };
-    // Color identity of each known commander (Scryfall's color_identity array), keyed by slot.
-    // The saved colorIdentityId reflects the union of both, recomputed whenever either changes.
-    let slotColorIdentity = { 1: null, 2: null };
+    // Keeps the Color Identity dropdown on both commanders' colors (commander-colors.js).
+    const colors = commanderColors({
+        identities: COLOR_IDENTITIES,
+        select: document.getElementById("colorIdentityId"),
+        note: document.getElementById("colorIdentityNote"),
+        saved: {
+            1: { scryfallId: {{ (deck.commanderImageScryfallId or none) | tojson }} },
+            2: hasExistingPartner ? { scryfallId: {{ (deck.commander2ImageScryfallId or none) | tojson }} } : null,
+        },
+    });
     // Each slot's art as saved, shown until a print is picked in that slot's search box.
     let currentArt = { 1: {{ (deck.commanderArtUrl or none) | tojson }}, 2: {{ (deck.commander2ArtUrl or none) | tojson }} };
 
@@ -252,16 +261,6 @@
             : src ? "Current art — pick a card and print above to change it" : "No art set — pick a card and print above";
     }
 
-    function updateColorIdentityFromSlots() {
-        const known = [1, 2].filter(s => slotColorIdentity[s] !== null);
-        if (known.length === 0) return;
-        const union = new Set();
-        known.forEach(s => (slotColorIdentity[s] || []).forEach(c => union.add(c)));
-        const code = [...union].sort().join("");
-        const match = COLOR_IDENTITIES.find(ci => [...ci.identityCode].sort().join("") === code);
-        if (match) document.getElementById("colorIdentityId").value = match.identityId;
-    }
-
     function debouncedSearch(slot) {
         clearTimeout(searchTimer[slot]);
         const q = document.getElementById(`scryfallQuery${slot}`).value.trim();
@@ -279,6 +278,7 @@
     function clearScryfall(slot) {
         clearTimeout(searchTimer[slot]);
         scryfallCard[slot] = null;
+        colors.unpick(slot);
         document.getElementById(`scryfallQuery${slot}`).value = "";
         document.getElementById(`scryfallClearBtn${slot}`).style.display = "none";
         document.getElementById(`scryfallDropdown${slot}`).style.display = "none";
@@ -339,6 +339,7 @@
         dropdown.style.display = "none";
         document.getElementById(`scryfallQuery${slot}`).value = card.name;
         scryfallCard[slot] = card;
+        colors.pick(slot, card.color_identity);
 
         document.getElementById(`scryfallCardName${slot}`).textContent = card.name;
         document.getElementById(`scryfallType${slot}`).textContent = card.type_line || "";
@@ -363,6 +364,8 @@
         try {
             const res = await fetch(card.prints_search_uri + "&order=released");
             const data = await res.json();
+            // Removed or changed while this loaded: selectArt() would bring the old card back.
+            if (scryfallCard[slot]?.id !== card.id) return;
             loading.style.display = "none";
             const prints = artOptions(data.data || []);
             if (prints.length === 0) { wrap.style.display = "none"; return; }
@@ -426,12 +429,11 @@
     function autofillFromScryfall(slot) {
         const card = scryfallCard[slot];
         if (!card) return;
-        slotColorIdentity[slot] = card.color_identity || [];
+        colors.pick(slot, card.color_identity);
         if (slot === 1) {
             document.getElementById("manaCost").value = card.mana_cost || "";
             document.getElementById("cmc").value = card.cmc != null ? card.cmc : "";
         }
-        updateColorIdentityFromSlots();
     }
 
     function togglePartnerSection() {
@@ -449,6 +451,14 @@
                 hasExistingPartner = false;
                 currentArt[2] = null;
                 toast('Partner commander removed', 'success');
+                // The partner is already gone from the deck, so its colors go now too, not on Save.
+                const colorIdentityId = await colors.removeSavedPartner();
+                if (colorIdentityId !== null) {
+                    const colorRes = await fetch('/api/decks/{{ deck.deckId }}', {
+                        method: 'PATCH', headers: authHeaders(), body: JSON.stringify({ colorIdentityId })
+                    }).catch(() => null);
+                    if (!colorRes?.ok) toast("The partner's colors are still on the deck. Save to update them.", 'error');
+                }
             } catch {
                 toast('Failed to remove partner commander', 'error');
                 return;
@@ -457,8 +467,6 @@
         clearScryfall(2);
         document.getElementById("partnerSection").style.display = "none";
         document.getElementById("partnerToggleBtn").style.display = "";
-        slotColorIdentity[2] = null;
-        updateColorIdentityFromSlots();
     }
 
     function checkEditAccess() {
@@ -482,6 +490,14 @@
         btn.textContent = 'Saving…';
         btn.disabled = true;
         errEl.style.display = 'none';
+
+        if (!await colors.settle()) {
+            errEl.textContent = "Couldn't look up both commanders' colors. Check the Color Identity, then save again.";
+            errEl.style.display = 'block';
+            btn.textContent = 'Save Changes';
+            btn.disabled = false;
+            return;
+        }
 
         const payload = {
             name: document.getElementById('name').value.trim(),

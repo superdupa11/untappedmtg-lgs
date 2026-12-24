@@ -1517,7 +1517,8 @@ async def deck_edit_page(request: Request, deck_id: int):
         try:
             full_deck = await get_deck(deck_id)
             for key in ('commander2Name', 'commander2Artist', 'commander2SetCode', 'commander2ImageUrl',
-                        'commanderArtUrl', 'commander2ArtUrl'):
+                        'commanderArtUrl', 'commander2ArtUrl',
+                        'commanderImageScryfallId', 'commander2ImageScryfallId'):
                 deck[key] = full_deck.get(key)
         except Exception:
             pass

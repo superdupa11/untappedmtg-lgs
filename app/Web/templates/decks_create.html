@@ -1,6 +1,7 @@
 {% extends "layout.html" %}
 {% block styles %}
 <link rel="preconnect" href="https://api.scryfall.com">
+<script src="/static/commander-colors.js?version={{ asset_version('commander-colors.js') }}"></script>
 {% endblock %}
 {% block content %}
 
@@ -110,6 +111,7 @@
                         </option>
                         {% endfor %}
                     </select>
+                    <div id="colorIdentityNote" style="display:none;color:var(--danger);font-size:12px;margin-top:6px;"></div>
                 </div>
 
                 <div class="form-group">
@@ -152,19 +154,12 @@
 
     let scryfallCard = { 1: null, 2: null };
     let searchTimer = { 1: null, 2: null };
-    // Color identity of each known commander (Scryfall's color_identity array), keyed by slot.
-    // The saved color_identity_id reflects the union of both, recomputed whenever either changes.
-    let slotColorIdentity = { 1: null, 2: null };
-
-    function updateColorIdentityFromSlots() {
-        const known = [1, 2].filter(s => slotColorIdentity[s] !== null);
-        if (known.length === 0) return;
-        const union = new Set();
-        known.forEach(s => (slotColorIdentity[s] || []).forEach(c => union.add(c)));
-        const code = [...union].sort().join("");
-        const match = COLOR_IDENTITIES.find(ci => [...ci.identityCode].sort().join("") === code);
-        if (match) document.getElementById("color_identity_id").value = match.identityId;
-    }
+    // Keeps the Color Identity dropdown on both commanders' colors (commander-colors.js).
+    const colors = commanderColors({
+        identities: COLOR_IDENTITIES,
+        select: document.getElementById("color_identity_id"),
+        note: document.getElementById("colorIdentityNote"),
+    });
 
     function debouncedSearch(slot) {
         clearTimeout(searchTimer[slot]);
@@ -183,6 +178,7 @@
     function clearScryfall(slot) {
         clearTimeout(searchTimer[slot]);
         scryfallCard[slot] = null;
+        colors.unpick(slot);
         document.getElementById(`scryfallQuery${slot}`).value = "";
         document.getElementById(`scryfallClearBtn${slot}`).style.display = "none";
         document.getElementById(`scryfallDropdown${slot}`).style.display = "none";
@@ -242,6 +238,7 @@
         dropdown.style.display = "none";
         document.getElementById(`scryfallQuery${slot}`).value = card.name;
         scryfallCard[slot] = card;
+        colors.pick(slot, card.color_identity);
 
         document.getElementById(`scryfallName${slot}`).textContent = card.name;
         document.getElementById(`scryfallType${slot}`).textContent = card.type_line || "";
@@ -265,6 +262,8 @@
         try {
             const res = await fetch(card.prints_search_uri + "&order=released");
             const data = await res.json();
+            // Removed or changed while this loaded: selectArt() would bring the old card back.
+            if (scryfallCard[slot]?.id !== card.id) return;
             loading.style.display = "none";
             const prints = artOptions(data.data || []);
             if (prints.length === 0) { wrap.style.display = "none"; return; }
@@ -327,13 +326,12 @@
     function autofillFromScryfall(slot) {
         const card = scryfallCard[slot];
         if (!card) return;
-        slotColorIdentity[slot] = card.color_identity || [];
+        colors.pick(slot, card.color_identity);
         if (slot === 1) {
             document.getElementById("name").value = card.name;
             document.getElementById("mana_cost").value = card.mana_cost || "";
             document.getElementById("cmc").value = card.cmc ?? "";
         }
-        updateColorIdentityFromSlots();
     }
 
     // Commander art only ever comes from a Scryfall print picked in the search box - there's no
@@ -359,8 +357,6 @@
         clearScryfall(2);
         document.getElementById("partnerSection").style.display = "none";
         document.getElementById("partnerToggleBtn").style.display = "";
-        slotColorIdentity[2] = null;
-        updateColorIdentityFromSlots();
     }
 
     async function submitDeck(e) {
@@ -370,6 +366,14 @@
         btn.textContent = "Creating…";
         btn.disabled = true;
         errEl.style.display = "none";
+
+        if (!await colors.settle()) {
+            errEl.textContent = "Couldn't look up both commanders' colors. Check the Color Identity, then save again.";
+            errEl.style.display = "block";
+            btn.textContent = "Create Deck";
+            btn.disabled = false;
+            return;
+        }
 
         const data = {
             name: document.getElementById("name").value,

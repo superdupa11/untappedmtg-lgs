@@ -35,7 +35,6 @@ async function loadSettings() {
         const level = (srv.log_level || "info").toLowerCase();
         const levelSel = document.getElementById("log-level");
         if ([...levelSel.options].some(o => o.value === level)) levelSel.value = level;
-        document.getElementById("log-directory").value = srv.log_directory || "";
     } catch (err) {
         toast(err.message, "error");
     }
@@ -70,16 +69,15 @@ function saveNotificationConfig() {
 function saveLoggingConfig() {
     saveSettings("/api/admin/config/server", {
         log_level: document.getElementById("log-level").value,
-        log_directory: document.getElementById("log-directory").value.trim(),
     }, "log-status", "Saved", "Logging settings saved");
 }
 
 function saveSecretKey() {
     const key = document.getElementById("srv-secret").value.trim();
     if (!key) { toast("The secret key can't be empty", "error"); return; }
-    if (!confirm("Changing the secret key signs everyone out at once. Continue?")) return;
+    if (!confirm("Changing the secret key signs everyone out when the server restarts. Continue?")) return;
     saveSettings("/api/admin/config/server", { secret_key: key }, "secret-status",
-        "Saved. Everyone is signed out.", "Secret key updated");
+        "Saved. Everyone is signed out when the server restarts.", "Secret key updated");
 }
 
 onAdminReady(loadSettings);

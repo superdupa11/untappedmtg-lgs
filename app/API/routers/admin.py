@@ -32,7 +32,6 @@ class ServerInfoUpdate(BaseModel):
     port: Optional[int] = None
     uvicorn_reload: Optional[bool] = None
     log_level: Optional[str] = None
-    log_directory: Optional[str] = None
     secret_key: Optional[str] = None
     ntfy_url: Optional[str] = None
     program_directory: Optional[str] = None

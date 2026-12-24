@@ -5,6 +5,8 @@
 {% block admin_subtitle %}Loading…{% endblock %}
 
 {% block admin_content %}
+<div class="label-row info-lead"><span class="admin-meta">What the roles can do</span>{{ adm.info_btn("user-role", "roles") }}</div>
+{{ adm.info_text("user-role") }}
 <div class="card admin-cards-wrap">
     <div class="table-wrapper">
         <table class="data-table admin-cards">

@@ -21,16 +21,16 @@
         <div class="admin-card-body">
             <div class="form-grid">
                 <div class="form-group">
-                    <label class="form-label" for="srv-host">Bind Host</label>
+                    {{ adm.label("srv-host", "Bind Host") }}
                     <input class="form-input" type="text" id="srv-host" placeholder="0.0.0.0">
                 </div>
                 <div class="form-group">
-                    <label class="form-label" for="srv-port">Port</label>
+                    {{ adm.label("srv-port", "Port") }}
                     <input class="form-input" type="number" id="srv-port" placeholder="80" min="1" max="65535">
                     <div class="admin-note">Takes effect when the server restarts.</div>
                 </div>
                 <div class="form-group">
-                    <label class="form-label" for="srv-reload">Uvicorn Auto Reload</label>
+                    {{ adm.label("srv-reload", "Uvicorn Auto Reload") }}
                     {{ adm.toggle("srv-reload") }}
                     <div class="admin-note">Takes effect when the server restarts.</div>
                 </div>
@@ -46,9 +46,9 @@
         <div class="card-header"><h2 class="card-title">Sign-in Key</h2></div>
         <div class="admin-card-body">
             <div class="form-group">
-                <label class="form-label" for="srv-secret">JWT Secret Key</label>
+                {{ adm.label("srv-secret", "JWT Secret Key") }}
                 {{ adm.secret("srv-secret") }}
-                <div class="admin-warn">Changing this key signs everyone out at once.</div>
+                <div class="admin-warn">Changing this key signs everyone out when the server restarts.</div>
             </div>
             <div class="admin-actions" style="margin-top:16px;">
                 <button class="btn btn-danger btn-sm" onclick="saveSecretKey()">Save Secret Key</button>
@@ -64,19 +64,19 @@
         <div class="admin-card-body">
             <div class="form-grid">
                 <div class="form-group">
-                    <label class="form-label" for="sql-server">Server IP / Hostname</label>
+                    {{ adm.label("sql-server", "Server IP / Hostname") }}
                     <input class="form-input" type="text" id="sql-server" placeholder="db">
                 </div>
                 <div class="form-group">
-                    <label class="form-label" for="sql-database">Database Name</label>
+                    {{ adm.label("sql-database", "Database Name") }}
                     <input class="form-input" type="text" id="sql-database" placeholder="MTGAPI">
                 </div>
                 <div class="form-group">
-                    <label class="form-label" for="sql-username">Username</label>
+                    {{ adm.label("sql-username", "Username") }}
                     <input class="form-input" type="text" id="sql-username" placeholder="MTG-API-User" autocomplete="off">
                 </div>
                 <div class="form-group">
-                    <label class="form-label" for="sql-password">Password</label>
+                    {{ adm.label("sql-password", "Password") }}
                     {{ adm.secret("sql-password", placeholder="••••••••") }}
                 </div>
             </div>
@@ -94,16 +94,12 @@
         <div class="admin-card-body">
             <div class="form-grid">
                 <div class="form-group">
-                    <label class="form-label" for="log-level">Log Level</label>
+                    {{ adm.label("log-level", "Log Level") }}
                     <select class="form-select" id="log-level">
                         <option value="debug">Debug</option>
                         <option value="info">Info</option>
                         <option value="error">Error</option>
                     </select>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="log-directory">Log Directory</label>
-                    <input class="form-input" type="text" id="log-directory" placeholder="./App_Files/Logs">
                 </div>
             </div>
             <div class="admin-actions">
@@ -121,15 +117,15 @@
             <div class="admin-note admin-intro">Sends this store's players, decks, games and events to UntappedMTG Central, which shows them on your store's page there.</div>
             <div class="form-grid">
                 <div class="form-group">
-                    <label class="form-label" for="central-enabled">Sync</label>
+                    {{ adm.label("central-enabled", "Sync") }}
                     {{ adm.toggle("central-enabled", off="Off", on="On") }}
                 </div>
                 <div class="form-group">
-                    <label class="form-label" for="central-frequency">Every (minutes)</label>
+                    {{ adm.label("central-frequency", "Every (minutes)") }}
                     <input class="form-input" type="number" id="central-frequency" value="15" min="1">
                 </div>
                 <div class="form-group full">
-                    <label class="form-label" for="central-url">Central URL</label>
+                    {{ adm.label("central-url", "Central URL") }}
                     <input class="form-input" type="text" id="central-url" placeholder="https://untappedmtg.app">
                 </div>
             </div>
@@ -140,7 +136,7 @@
 
             <div class="form-grid">
                 <div class="form-group full">
-                    <label class="form-label">Sync now</label>
+                    {{ adm.label("sync-now", "Sync now", field=False) }}
                     <div class="admin-chips" role="group" aria-label="What to sync">
                         <button type="button" class="admin-chip active" id="sync-scope-all-btn" aria-pressed="true" onclick="setSyncScope('all')">Everything new</button>
                         <button type="button" class="admin-chip" id="sync-scope-players-btn" aria-pressed="false" onclick="setSyncScope('players')">Players I pick</button>
@@ -169,15 +165,15 @@
         <div class="admin-card-body">
             <div class="form-grid">
                 <div class="form-group">
-                    <label class="form-label" for="central-instance-name">Store Name</label>
+                    {{ adm.label("central-instance-name", "Store Name") }}
                     <input class="form-input" type="text" id="central-instance-name" placeholder="My Local Game Store">
                 </div>
                 <div class="form-group">
-                    <label class="form-label" for="central-contact-email">Contact Email</label>
+                    {{ adm.label("central-contact-email", "Contact Email") }}
                     <input class="form-input" type="email" id="central-contact-email" placeholder="owner@mygamestore.example">
                 </div>
                 <div class="form-group full">
-                    <label class="form-label" for="central-storefront-url">Website (optional)</label>
+                    {{ adm.label("central-storefront-url", "Website (optional)") }}
                     <input class="form-input" type="text" id="central-storefront-url" placeholder="https://www.mystore.example.com">
                     <div class="admin-note">Your store's public website, if it has one, shown as a "Website" link on your store's page on Central. Leave it empty if this site is only on your store's network. Central can't check that the address works, so open it once before saving.</div>
                 </div>
@@ -190,23 +186,23 @@
 
             <div class="form-grid">
                 <div class="form-group full">
-                    <label class="form-label" for="central-address">Address</label>
+                    {{ adm.label("central-address", "Address") }}
                     <input class="form-input" type="text" id="central-address" placeholder="123 Main St">
                 </div>
                 <div class="form-group">
-                    <label class="form-label" for="central-city">City</label>
+                    {{ adm.label("central-city", "City") }}
                     <input class="form-input" type="text" id="central-city" placeholder="Springfield">
                 </div>
                 <div class="form-group">
-                    <label class="form-label" for="central-state">State</label>
+                    {{ adm.label("central-state", "State") }}
                     <input class="form-input" type="text" id="central-state" placeholder="IL">
                 </div>
                 <div class="form-group">
-                    <label class="form-label" for="central-zip">Zip</label>
+                    {{ adm.label("central-zip", "Zip") }}
                     <input class="form-input" type="text" id="central-zip" placeholder="62704">
                 </div>
                 <div class="form-group">
-                    <label class="form-label" for="central-country">Country</label>
+                    {{ adm.label("central-country", "Country") }}
                     <input class="form-input" type="text" id="central-country" placeholder="US">
                 </div>
             </div>
@@ -222,7 +218,7 @@
         <div class="admin-card-body">
             <div class="form-grid">
                 <div class="form-group full">
-                    <label class="form-label" for="srv-ntfy">Notification URL (ntfy)</label>
+                    {{ adm.label("srv-ntfy", "Notification URL (ntfy)") }}
                     <input class="form-input" type="text" id="srv-ntfy" placeholder="https://ntfy.example.com/topic">
                 </div>
             </div>

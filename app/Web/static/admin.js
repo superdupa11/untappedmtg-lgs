@@ -57,6 +57,13 @@ function toggleVis(inputId, btn) {
     btn.style.opacity = show ? "1" : "";
 }
 
+// macros/admin.html's info_btn(): the "i" beside a setting shows or hides what it does.
+function toggleInfo(btn) {
+    const text = document.getElementById(btn.getAttribute("aria-controls"));
+    text.hidden = !text.hidden;
+    btn.setAttribute("aria-expanded", String(!text.hidden));
+}
+
 async function apiError(res, fallback) {
     try { return (await res.json()).detail || fallback; } catch { return fallback; }
 }

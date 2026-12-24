@@ -71,51 +71,51 @@
         </div>
         <div class="form-grid">
             <div class="form-group full">
-                <label class="form-label" for="f-name">Format Name <span style="color:var(--danger)">*</span></label>
+                {{ adm.label("f-name", "Format Name", required=True) }}
                 <input class="form-input" type="text" id="f-name" placeholder="e.g. Commander FFA" required>
             </div>
             <div class="form-group">
-                <label class="form-label" for="f-code">Format Code <span style="color:var(--danger)">*</span></label>
+                {{ adm.label("f-code", "Format Code", required=True) }}
                 <input class="form-input" type="text" id="f-code" placeholder="e.g. EDH" maxlength="16" style="font-family:var(--font-mono);">
                 <div class="admin-note">A short name shown on deck cards</div>
             </div>
             <div class="form-group">
-                <label class="form-label" for="f-scryfall">Scryfall Format Code</label>
+                {{ adm.label("f-scryfall", "Scryfall Format Code") }}
                 <input class="form-input" type="text" id="f-scryfall" placeholder="e.g. commander" maxlength="30" style="font-family:var(--font-mono);">
                 <div class="admin-note">Scryfall's legality key for the format, for deck legality checks</div>
             </div>
             <div class="form-group">
-                <label class="form-label" for="f-layout">Default Layout <span style="color:var(--danger)">*</span></label>
+                {{ adm.label("f-layout", "Default Layout", required=True) }}
                 <select class="form-select" id="f-layout" onchange="onLayoutChange()"></select>
                 <div class="admin-note" id="layout-info"></div>
             </div>
             <div class="form-group">
-                <label class="form-label" for="f-life">Starting Life <span style="color:var(--danger)">*</span></label>
+                {{ adm.label("f-life", "Starting Life", required=True) }}
                 <input class="form-input" type="number" id="f-life" min="1" placeholder="40">
             </div>
             <div class="form-group full">
-                <label class="form-label">Also Playable On</label>
+                {{ adm.label("f-extra-layouts", "Also Playable On", field=False) }}
                 <div class="fmt-extra-layouts" id="f-extra-layouts"></div>
                 <div class="admin-note">The tablet offers these as seat choices at game start, alongside the default. Leave life blank to use the format's starting life.</div>
             </div>
             <div class="form-group">
-                <label class="form-label" for="f-cmddmg">Commander Damage</label>
+                {{ adm.label("f-cmddmg", "Commander Damage") }}
                 {{ adm.toggle("f-cmddmg", off="No", on="Yes", also="showConditional('f-cmddmg', 'cond-maxcmd')") }}
             </div>
             <div class="form-group cond-field" id="cond-maxcmd">
-                <label class="form-label" for="f-maxcmd">Max Commander Damage</label>
+                {{ adm.label("f-maxcmd", "Max Commander Damage") }}
                 <input class="form-input" type="number" id="f-maxcmd" min="1" placeholder="21">
             </div>
             <div class="form-group">
-                <label class="form-label" for="f-poison">Poison Counters</label>
+                {{ adm.label("f-poison", "Poison Counters") }}
                 {{ adm.toggle("f-poison", off="No", on="Yes", also="showConditional('f-poison', 'cond-maxpoison')") }}
             </div>
             <div class="form-group cond-field" id="cond-maxpoison">
-                <label class="form-label" for="f-maxpoison">Max Poison Counters</label>
+                {{ adm.label("f-maxpoison", "Max Poison Counters") }}
                 <input class="form-input" type="number" id="f-maxpoison" min="1" placeholder="10">
             </div>
             <div class="form-group full">
-                <label class="form-label" for="f-rules">Rules Description <span class="text-muted" style="font-weight:400;">(optional)</span></label>
+                {{ adm.label("f-rules", "Rules Description", optional=True) }}
                 <textarea class="form-input" id="f-rules" rows="3" placeholder="Brief description of format rules…" style="resize:vertical;"></textarea>
             </div>
         </div>

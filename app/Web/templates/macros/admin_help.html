@@ -1,0 +1,61 @@
+{# ── Admin help ────────────────────────────────────────────────────────────
+   What each admin setting does, behind the "i" beside it (macros/admin.html's label() and
+   info_text()). Keyed by the field's id: (what it does, its default or usual value, or "").
+   tests/test_admin_pages.py checks that every setting has an entry. Say what the code really does,
+   including when a change takes effect.
+#}
+{% set RESTART = " A change takes effect when the server restarts." %}
+{% set ENV = " In Docker this normally comes from the .env file, which wins over what you save here." %}
+{% set HELP = {
+    "srv-host": ("The network address the server listens on. 0.0.0.0 accepts connections from other devices; 127.0.0.1 only from the server itself, so tablets and phones couldn't reach it." ~ RESTART, "0.0.0.0"),
+    "srv-port": ("The port the server listens on inside its container. If you change it, change anything that points at it too, such as a reverse proxy." ~ RESTART, "80"),
+    "srv-reload": ("Restarts the server whenever a code file changes. It's for developing the app, so leave it off for a store." ~ RESTART, "Off"),
+    "srv-secret": ("Signs every sign-in, so anyone who has it could sign in as anyone. Use at least 32 random characters and never share it. Once the server restarts, everyone has to sign in again.", "None: each store needs its own"),
+
+    "sql-server": ("Where the Postgres database runs: a host name or an IP address. With the standard Docker setup it's the database container's name." ~ ENV ~ RESTART, "db"),
+    "sql-database": ("The database that holds this store's players, decks and games. Pointing it at another one shows that one's data instead; nothing is copied." ~ ENV ~ RESTART, "mtgapi"),
+    "sql-username": ("The database account the app signs in with. It isn't anyone's login to this site." ~ ENV ~ RESTART, "lgs_app"),
+    "sql-password": ("The password for that database account. Saving it here doesn't change it in the database, so a wrong one stops the app from loading any data." ~ ENV ~ RESTART, "None: set when the store is installed"),
+
+    "log-level": ("How much the server writes to its log. Error records only problems, Info adds each request, and Debug adds the most detail, for tracking down a fault. Logs are kept in App_Files/Logs, one file a day." ~ RESTART, "Info"),
+
+    "central-enabled": ("Whether this store sends its data to UntappedMTG Central on a schedule. The store has to be registered and approved first. Turning it off keeps what Central already has.", "Off"),
+    "central-frequency": ("How long to wait between syncs. The server checks every 15 minutes, so a smaller number doesn't sync more often.", "15"),
+    "central-url": ("The address of the Central this store syncs with. Only change it if you run your own.", "https://untappedmtg.app"),
+    "sync-now": ("Syncs right away instead of waiting for the schedule. Everything new sends what changed since the last sync. Players I pick sends those players and their decks again, for when someone looks wrong on Central.", "Everything new"),
+    "central-instance-name": ("Your store's name, on this site and on Central. Use Update Record to change it once you're registered.", ""),
+    "central-contact-email": ("Where Central writes to your store, including its monthly report if that's turned on there.", ""),
+    "central-storefront-url": ("Your store's public website. Central links to it from your store's page.", "Empty"),
+    "central-address": ("Your store's street address. With the city, state and zip, it puts your store on Central's map and in its near-me search.", ""),
+    "central-city": ("The city your store is in, used with the address to find it on the map.", ""),
+    "central-state": ("The state or region, used with the address to find your store on the map.", ""),
+    "central-zip": ("The zip or postal code, used with the address to find your store on the map.", ""),
+    "central-country": ("The country, used with the address to find your store on the map. A short code such as US works.", ""),
+    "srv-ntfy": ("Sends a push notification to this ntfy topic when a game finishes, or a player or deck is added. Leave it empty for no notifications.", "Empty"),
+
+    "scry-frequency": ("How often to download Scryfall's card file, which prices, legality and card search use. Scryfall updates it about once a day, so more often rarely helps.", "Every 24 hours"),
+    "scry-time": ("When the download starts, within about 15 minutes. If it runs more than once a day, the other runs are counted from this time.", "4:00 AM"),
+    "warm-images": ("Downloads any missing images for the cards this site already shows, so its pages don't wait on Scryfall. It's safe to run at any time.", ""),
+    "warm-broad-art": ("Downloads the next batch of artwork for Scryfall's other cards, so new commanders and profile art load quickly. A batch also runs every 15 minutes on its own.", ""),
+    "archidekt-enabled": ("Whether decks linked to Archidekt update on a schedule. Decks whose card lists come from Central are skipped, because Central's lists are newer.", "Off"),
+    "archidekt-active-only": ("Yes updates only the decks marked active. No also updates retired decks, which takes longer.", "Yes"),
+    "archidekt-frequency": ("How often to check Archidekt for changes. Decks are read one at a time with a pause between them, so a big library takes a while.", "Every 24 hours"),
+    "archidekt-time": ("When the sync starts, within about 15 minutes. If it runs more than once a day, the other runs are counted from this time.", "5:00 AM"),
+    "idxmaint-enabled": ("Whether the refresh runs on a schedule. Postgres does most of this by itself, so it's an extra rather than a must.", "Off"),
+    "idxmaint-frequency": ("How often the refresh runs. Every week means Mondays.", "Every week"),
+    "idxmaint-time": ("When the refresh starts, within about 15 minutes. A quiet hour is best.", "2:30 AM"),
+
+    "f-name": ("The format's full name, as players see it when they pick a format.", ""),
+    "f-code": ("A short name for places without room for the full one, such as deck cards. Up to 16 characters.", ""),
+    "f-scryfall": ("Scryfall's name for this format, in lower case, such as commander, modern or pauper. Decks are checked against its legal cards. Without it, their legality shows as unknown.", "Empty"),
+    "f-layout": ("How the seats are arranged on the tablet, which also sets how many can play.", ""),
+    "f-life": ("The life each player starts with. Usually 40 for Commander and 20 for most other formats.", ""),
+    "f-extra-layouts": ("Other seat layouts players can choose when they start a game in this format. A life total here replaces the starting life for that layout only.", "None"),
+    "f-cmddmg": ("Whether games in this format track commander damage. Turn it on for Commander formats.", "No"),
+    "f-maxcmd": ("How much damage from one commander knocks a player out. Commander's rules say 21.", "21"),
+    "f-poison": ("Whether games in this format track poison counters.", "No"),
+    "f-maxpoison": ("How many poison counters knock a player out. The usual rule is 10.", "10"),
+    "f-rules": ("A short note about how the format is played. Up to 255 characters.", "Empty"),
+
+    "user-role": ("Admins can open these admin pages and change anything on the site. Players can edit only their own profile and decks. You can't change your own role.", "Player"),
+} %}

@@ -1,5 +1,5 @@
 /* Admin → Server Maintenance (admin_maintenance.html): Scryfall data and image caches, Archidekt sync,
-   and the index rebuild. Each card's schedule saves to config.ini; its Now buttons start the job
+   and the database statistics. Each card's schedule saves to config.ini; its Now buttons start the job
    in the background (admin.js's startJob). */
 
 async function loadMaintenanceConfig() {
@@ -49,9 +49,9 @@ function loadJobStatuses() {
         ? `Last synced ${when(d.completedAt)}: ${plural(d.deckCount, "deck")}`
         : "Never synced yet");
     loadJobStatus("/api/admin/index-maintenance/status", "idxmaint-rebuild-status", d => {
-        if (!d.completedAt) return "Never rebuilt yet";
+        if (!d.completedAt) return "Never refreshed yet";
         const failed = (d.failedTables || []).length;
-        return `Last rebuilt ${when(d.completedAt)}: ${plural(d.tableCount, "table")}${failed ? `, ${failed} failed` : ""}`;
+        return `Last refreshed ${when(d.completedAt)}: ${plural(d.tableCount, "table")}${failed ? `, ${failed} failed` : ""}`;
     });
 }
 
@@ -76,7 +76,7 @@ function saveIndexMaintenanceConfig() {
         enabled: document.getElementById("idxmaint-enabled").checked,
         rebuild_frequency_hours: parseInt(document.getElementById("idxmaint-frequency").value, 10),
         rebuild_time: document.getElementById("idxmaint-time").value || "02:30",
-    }, "idxmaint-status", "Saved. It takes effect on the next check.", "Index rebuild schedule saved");
+    }, "idxmaint-status", "Saved. It takes effect on the next check.", "Statistics refresh schedule saved");
 }
 
 onAdminReady(() => {

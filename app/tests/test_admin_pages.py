@@ -35,6 +35,16 @@ class AdminPageTests(unittest.IsolatedAsyncioTestCase):
             used = set(re.findall(r'(?:getElementById|setToggle|setNote|setStatus|value)\("([\w-]+)"', code))
             self.assertEqual(used - ids, set(), script)
 
+    def test_every_setting_has_help_and_no_help_is_left_over(self):
+        help_texts = home.templates.env.get_template("macros/admin_help.html").module.HELP
+        used, unexplained = set(), []
+        for page in (WEB / "templates").glob("admin_*.html"):
+            html = page.read_text()
+            used |= set(re.findall(r'adm\.(?:label|info_btn)\("([\w-]+)"', html))
+            unexplained += re.findall(r'<label class="form-label".*', html)
+        self.assertEqual(unexplained, [])
+        self.assertEqual(used, set(help_texts))
+
 
 if __name__ == "__main__":
     unittest.main()

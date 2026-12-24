@@ -1,3 +1,4 @@
+{% from "macros/admin_help.html" import HELP %}
 {# ── icon ──────────────────────────────────────────────────────────────────
    Line icons for the admin pages, from the same 24px stroke set as layout.html's drawer and
    quick-action bar, and the same set as Central's admin. admin.css's .admin-ico draws them in
@@ -50,4 +51,25 @@
         <svg class="admin-ico" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>
     </button>
 </div>
+{%- endmacro %}
+
+{# ── label ─────────────────────────────────────────────────────────────────
+   A setting's label with an "i" beside it, which opens its entry in macros/admin_help.html.
+   info_btn() and info_text() are its two halves, for a button or a table instead of a field.
+#}
+{% macro info_btn(id, name) -%}
+<button type="button" class="info-btn" aria-label="About {{ name }}" aria-expanded="false" aria-controls="help-{{ id }}" onclick="toggleInfo(this)">i</button>
+{%- endmacro %}
+
+{% macro info_text(id) -%}
+{% set text, usual = HELP[id] %}
+<div class="info-text" id="help-{{ id }}" hidden>{{ text }}{% if usual %}<div class="info-default">Default: <b>{{ usual }}</b></div>{% endif %}</div>
+{%- endmacro %}
+
+{% macro label(id, name, required=False, optional=False, field=True) -%}
+<div class="label-row">
+    <label class="form-label"{% if field %} for="{{ id }}"{% endif %}>{{ name }}{% if required %} <span style="color:var(--danger)">*</span>{% endif %}{% if optional %} <span class="text-muted" style="font-weight:400;">(optional)</span>{% endif %}</label>
+    {{ info_btn(id, name) }}
+</div>
+{{ info_text(id) }}
 {%- endmacro %}

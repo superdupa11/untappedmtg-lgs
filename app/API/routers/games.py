@@ -369,7 +369,8 @@ async def game_by_id(game_id: int):
                gd.TurnOrder, gd.PoisonCounters, gd.LifeTotal, gd.Team,
                gd.EliminationMethodID, em.EliminationMethod, sc.CardName, ci.IdentityCode,
                d.Commander2Name, d.Commander2ImageURL, p.RealName, u.Username, d.CommanderArtist, d.CommanderSetCode,
-               d.CommanderImageURL, d.CommanderImageScryfallID, d.Commander2ImageScryfallID
+               d.CommanderImageURL, d.CommanderImageScryfallID, d.Commander2ImageScryfallID,
+               d.Commander2Artist, d.Commander2SetCode
         FROM GameDetails gd
         JOIN Decks d ON d.DeckID = gd.DeckID
         JOIN Players p ON p.PlayerID = gd.PlayerID
@@ -391,7 +392,8 @@ async def game_by_id(game_id: int):
         sql.select(game_query, headers=['gameId', 'gameFormatId', 'gameFormatName', 'startingLife', 'maxCommanderDamage', 'maxPoisonCounters', 'winningDeckId', 'gameTime', 'createDate', 'gameCompleted'],
                    params=(game_id,)),
         sql.select(players_query, headers=['gameDetailId', 'deckId', 'description', 'deckName', 'playerId', 'playerName', 'archideckId', 'turnOrder', 'poisonCounters', 'lifeTotal', 'team', 'eliminationMethodId', 'eliminationMethod', 'eliminationCardName', 'identityCode', 'commander2Name', 'commander2ImageUrl', 'realName', 'username', 'commanderArtist', 'commanderSetCode',
-                                   'commanderImageUrl', 'commanderImageScryfallId', 'commander2ImageScryfallId'], params=(game_id,)),
+                                   'commanderImageUrl', 'commanderImageScryfallId', 'commander2ImageScryfallId',
+                                   'commander2Artist', 'commander2SetCode'], params=(game_id,)),
         sql.select(damage_query, headers=['dealingDeckId', 'damagedDeckId', 'commanderDamage', 'combatDamage', 'poisonDamage'], params=(game_id,)),
     )
 
@@ -443,6 +445,8 @@ async def game_by_id(game_id: int):
                 'hasCommander2': bool(p['commander2ImageUrl']),
                 'commanderArtist': p['commanderArtist'],
                 'commanderSetCode': p['commanderSetCode'],
+                'commander2Artist': p['commander2Artist'],
+                'commander2SetCode': p['commander2SetCode'],
                 'commanderArtUrl': commander_art_url(p['commanderImageScryfallId'], p['commanderImageUrl']),
                 'commander2ArtUrl': commander_art_url(p['commander2ImageScryfallId'], p['commander2ImageUrl']),
             },

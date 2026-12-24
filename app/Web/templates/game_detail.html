@@ -1,5 +1,5 @@
 {% extends "layout.html" %}
-{% from "macros/components.html" import mana_pip, identity_ring, identity_bar, color_dots %}
+{% from "macros/components.html" import mana_pip, identity_ring, identity_bar, color_dots, art_credit %}
 {% from "macros/event.html" import event_chip %}
 
 {% block styles %}
@@ -72,7 +72,8 @@
 
 /* Winner row: ringed art · winner panel · 2x2 tiles */
 .gd-winner-row { display: grid; grid-template-columns: 400px minmax(0, 1fr) 300px; gap: 20px; align-items: stretch; margin-bottom: 20px; }
-.gd-winner-art { min-height: 210px; }
+.gd-winner-artcol { display: flex; flex-direction: column; min-width: 0; }
+.gd-winner-art { flex: 1; min-height: 210px; }
 .gd-winner-art .id-ring__inner { position: relative; height: 100%; min-height: 204px; border-radius: 9px;
     background: repeating-linear-gradient(135deg, var(--stripe-a), var(--stripe-a) 7px, var(--stripe-b) 7px, var(--stripe-b) 14px); }
 .gd-winner-art-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
@@ -82,13 +83,7 @@
     font-size: 12px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase;
     color: var(--on-gold); background: var(--gold-fill); padding: 4px 12px; border-radius: 12px; box-shadow: var(--elev-sm);
 }
-.gd-winner-art-credit {
-    position: absolute; right: 12px; bottom: 14px; z-index: 3;
-    font-size: 9px; color: rgba(255,255,255,0.85);
-    text-shadow: 0 1px 3px rgba(0,0,0,0.9);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    max-width: calc(100% - 130px);
-}
+.gd-winner-art-credit { margin-top: 6px; padding: 0 4px; font-size: 11px; }
 .gd-winner-panel { padding: 20px 22px; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; }
 .gd-winner-chips { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
 .gd-chip { font-size: 10px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; color: var(--text-2); border: 1px solid var(--outline); padding: 3px 9px; border-radius: 12px; }
@@ -374,6 +369,7 @@ tr.winner-row td { background: rgba(255,215,0,0.08); }
     <div class="gd-winner-row">
         {% if winner %}
         {% set winner_colors = winner.commanderColors | color_chars %}
+        <div class="gd-winner-artcol">
         <div class="gd-winner-art id-ring" style="--ring: {{ identity_ring(winner_colors) }}">
             <div class="id-ring__inner">
                 {% if winner.commanderArtUrl %}
@@ -381,15 +377,14 @@ tr.winner-row td { background: rgba(255,215,0,0.08); }
                 {% endif %}
                 <div class="gd-winner-art-fade"></div>
                 <span class="gd-winner-art-label">Victor</span>
-                {% if winner.commanderArtist %}
-                <span class="gd-winner-art-credit">🎨 {{ winner.commanderArtist }}{% if winner.commanderSetCode %} · {{ winner.commanderSetCode | upper }}{% endif %}</span>
-                {% endif %}
                 {% if winner.hasCommander2 %}
                 <button type="button" class="cmdr-partner-badge" title="{{ winner.commander2Name or 'Partner commander' }}"
                         aria-label="Show partner commander: {{ winner.commander2Name or 'partner commander' }}">⚭</button>
                 <div class="cmdr-partner-overlay" {% if winner.commander2ArtUrl %}style="background-image:url('{{ winner.commander2ArtUrl }}');"{% endif %}></div>
                 {% endif %}
             </div>
+        </div>
+        {{ art_credit(winner.commanderArtist, winner.commanderSetCode, winner.hasCommander2, winner.commander2Artist, winner.commander2SetCode, 'gd-winner-art-credit') }}
         </div>
         <div class="card gd-winner-panel">
             <div>

@@ -1,4 +1,4 @@
-{% from "macros/components.html" import identity_ring, color_dots %}
+{% from "macros/components.html" import identity_ring, color_dots, art_credit %}
 {% macro render(game, search_attrs=false) %}
 {% set winner = namespace(player=none) %}
 {% for p in game.players %}
@@ -64,9 +64,6 @@
                         <div class="bc-art-img" {% if game.winnerCommanderArtUrl %}style="background-image:url('{{ game.winnerCommanderArtUrl }}');"{% endif %}></div>
                         <div class="bc-art-fade"></div>
                         <span class="bc-art-initials u-outline">{{ (winner.player.deckName[:2] if winner.player and winner.player.deckName else '??').upper() }}</span>
-                        {% if game.winnerCommanderArtist %}
-                        <span class="bc-art-credit">🎨 {{ game.winnerCommanderArtist }}{% if game.winnerCommanderSetCode %} · {{ game.winnerCommanderSetCode | upper }}{% endif %}</span>
-                        {% endif %}
                     </div>
 
                     <div class="bc-art-spacer"></div>
@@ -83,6 +80,7 @@
                             {% if is_win %}<span class="bc-win-tag">Win</span>{% endif %}
                         </div>
                         {% endfor %}
+                        {{ art_credit(game.winnerCommanderArtist, game.winnerCommanderSetCode, css_class='bc-art-credit') }}
                     </div>
 
                     <div class="bc-defense">

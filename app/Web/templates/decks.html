@@ -144,7 +144,7 @@ addEventListener('pagereveal', e => {
 {% endblock %}
 
 {% block content %}
-{% from "macros/components.html" import pagination, identity_ring, color_dots %}
+{% from "macros/components.html" import pagination, identity_ring, color_dots, art_credit %}
 <div class="page-container">
     <div class="page-header">
         <div>
@@ -264,9 +264,6 @@ addEventListener('pagereveal', e => {
                             </svg>
                             <span>Image Not Set</span>
                         </div>
-                        {% if deck.commanderArtist %}
-                        <span class="v3-art-credit">🎨 {{ deck.commanderArtist }}</span>
-                        {% endif %}
                     </div>
                     {% if deck.hasCommander2 %}
                     <div class="v3-art v3-art-back" {% if deck.commander2ArtUrl %}style="background-image:url('{{ deck.commander2ArtUrl }}');"{% endif %}>
@@ -279,6 +276,7 @@ addEventListener('pagereveal', e => {
                         aria-label="Flip card to show partner commander: {{ deck.commander2Name or 'partner commander' }}">⚭</button>
                 {% endif %}
             </div>
+            {{ art_credit(deck.commanderArtist, has_partner=deck.hasCommander2, partner_artist=deck.commander2Artist, css_class='v3-art-credit') }}
 
             {# ── Card Body ── #}
             <div class="v3-body">

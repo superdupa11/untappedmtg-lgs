@@ -144,3 +144,21 @@ radial-gradient(circle at 50% 40%, {{ c }}55 0%, {{ c }}18 45%, var(--art-inner)
     <div class="stat-card-label">{{ label }}</div>
 {% if href %}</a>{% else %}</div>{% endif %}
 {% endmacro %}
+
+
+{# ── Paint brush, tip to the upper left: marks an artist's name ── #}
+{% macro brush_icon() -%}
+<svg class="brush-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M1 1c3.4 0 6.6 1.5 7.2 4.4L5.4 8.2C2.5 7.6 1 4.4 1 1z"/><path d="M8.9 6.1l1.6 1.6-2.8 2.8-1.6-1.6z"/><path d="M11.2 8.4l3.5 4.7a1.15 1.15 0 0 1-1.6 1.6l-4.7-3.5z"/></svg>
+{%- endmacro %}
+
+{# ── Artist credit ──────────────────────────────────────────────────────────
+   A caption that goes next to an art window, never on top of the art. With a partner
+   commander, .art-credit in elderspell.css swaps to the partner's artist while that art shows. #}
+{% macro art_credit(artist, set_code=none, has_partner=false, partner_artist=none, partner_set_code=none, css_class='') -%}
+{% if artist or partner_artist %}
+<div class="art-credit {{ css_class }}">
+    <span class="cmdr-caption-primary">{% if artist %}{{ brush_icon() }}{{ artist }}{% if set_code %} · {{ set_code | upper }}{% endif %}{% endif %}</span>
+    {% if has_partner %}<span class="cmdr-caption-partner">{% if partner_artist %}{{ brush_icon() }}{{ partner_artist }}{% if partner_set_code %} · {{ partner_set_code | upper }}{% endif %}{% endif %}</span>{% endif %}
+</div>
+{% endif %}
+{%- endmacro %}

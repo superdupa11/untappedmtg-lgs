@@ -1,6 +1,6 @@
 {% extends "layout.html" %}
 {% from "macros/game_card.html" import render as game_card %}
-{% from "macros/components.html" import favorite_card_position, favorite_card_art_url, identity_ring, identity_glow, color_dots %}
+{% from "macros/components.html" import favorite_card_position, favorite_card_art_url, identity_ring, identity_glow, color_dots, art_credit %}
 
 {% block page_title %}Home{% endblock %}
 
@@ -154,25 +154,21 @@
                         <span class="pw-card-name" title="{{ p.displayName or p.playerName }}">{{ p.displayName or p.playerName }}</span>
                         {{ color_dots(fav_colors) }}
                     </div>
-                    <div style="flex:1;min-height:0;">
+                    <div class="pw-art-link">
                         <div class="pw-art{% if p.favoriteCardScryfallId %} pw-art--img{% endif %}"
                              style="--glow: {{ identity_glow(fav_colors) }};{% if p.favoriteCardScryfallId %}background-image:url('{{ favorite_card_art_url(p) }}');background-position:{{ favorite_card_position(p) }};{% endif %}">
                             <span class="pw-initials u-outline">{{ (p.displayName or p.playerName)[:2].upper() }}</span>
-                            {% if p.favoriteCardScryfallId and p.favoriteCardArtist %}
-                            <span class="pw-art-credit">🎨 {{ p.favoriteCardArtist }}{% if p.favoriteCardSetCode %} · {{ p.favoriteCardSetCode | upper }}{% endif %}</span>
-                            {% endif %}
                         </div>
                     </div>
-                    <div class="pw-typeline">
-                        <span class="pw-type-text">Legendary Planeswalker</span>
-                        <span class="pw-set-icon">✦</span>
-                    </div>
-                    <div class="pw-textbox" style="align-items:center;justify-content:center;padding:10px 11px;">
-                        <div style="text-align:center;">
-                            <div style="font-size:28px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--gold);line-height:1;">{{ p.elo }}</div>
-                            <div style="font-size:9px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:var(--track-label);margin-top:4px;">ELO Rating</div>
-                            <div style="font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text-2);margin-top:6px;line-height:1;">{{ p.gamesPlayed }}</div>
-                            <div style="font-size:8px;font-weight:700;color:var(--text-subtle);text-transform:uppercase;letter-spacing:var(--track-label);margin-top:2px;">Games Played</div>
+                    {% if p.favoriteCardScryfallId %}{{ art_credit(p.favoriteCardArtist, p.favoriteCardSetCode, css_class='pw-art-credit') }}{% endif %}
+                    <div class="hub-stats">
+                        <div class="v3-stat-box">
+                            <div class="v3-stat-val hub-stat-main">{{ p.elo }}</div>
+                            <div class="v3-stat-lbl">ELO Rating</div>
+                        </div>
+                        <div class="v3-stat-box">
+                            <div class="v3-stat-val">{{ p.gamesPlayed }}</div>
+                            <div class="v3-stat-lbl">Games</div>
                         </div>
                     </div>
                     <div class="pw-footer">
@@ -221,35 +217,25 @@
                             aria-label="Show partner commander: {{ d.commander2Name or 'partner commander' }}">⚭</button>
                     <div class="cmdr-partner-overlay" {% if d.commander2ArtUrl %}style="background-image:url('{{ d.commander2ArtUrl }}');"{% endif %}></div>
                     {% endif %}
-                    {% if d.commanderArtist %}
-                    <span class="v3-art-credit">🎨 {{ d.commanderArtist }}</span>
-                    {% endif %}
                 </div>
-                <div class="v3-body">
-                    <div class="v3-type-row">
-                        <span class="v3-type">{{ d.gameFormatCode or 'Deck' }}</span>
-                        {% if d.commanderSetCode %}<span class="v3-set">{{ d.commanderSetCode | upper }}</span>{% endif %}
+                {{ art_credit(d.commanderArtist, d.commanderSetCode, d.hasCommander2, d.commander2Artist, d.commander2SetCode, css_class='v3-art-credit') }}
+                <div class="hub-stats">
+                    <div class="v3-stat-box">
+                        <div class="v3-stat-val hub-stat-main">{{ d.winRate }}</div>
+                        <div class="v3-stat-lbl">Win Rate</div>
                     </div>
-                    <div class="v3-hero">
-                        <div style="text-align:center;">
-                            <div class="v3-big">{{ d.winRate }}</div>
-                            <div class="v3-big-lbl">Win Rate</div>
-                        </div>
-                        <div class="v3-stat-row" style="width:100%;">
-                            <div class="v3-stat-box">
-                                <div class="v3-stat-val">{{ d.winCount }}</div>
-                                <div class="v3-stat-lbl">Wins</div>
-                            </div>
-                            <div class="v3-stat-box">
-                                <div class="v3-stat-val">{{ d.gamesCount }}</div>
-                                <div class="v3-stat-lbl">Games</div>
-                            </div>
-                        </div>
+                    <div class="v3-stat-box">
+                        <div class="v3-stat-val">{{ d.winCount }}</div>
+                        <div class="v3-stat-lbl">Wins</div>
+                    </div>
+                    <div class="v3-stat-box">
+                        <div class="v3-stat-val">{{ d.gamesCount }}</div>
+                        <div class="v3-stat-lbl">Games</div>
                     </div>
                 </div>
                 <div class="v3-footer">
                     <span class="v3-owner">✦ {{ d.ownerDisplayName or d.ownerName or d.name }}</span>
-                    <span class="v3-instance">{{ colors | color_name }}</span>
+                    <span class="v3-instance">{{ d.gameFormatCode or '' }}</span>
                 </div>
               </div>
             </a>

@@ -1,5 +1,5 @@
 {% extends "layout.html" %}
-{% from "macros/components.html" import mana_pip, identity_ring, color_dots, seat_hex %}
+{% from "macros/components.html" import mana_pip, identity_ring, color_dots, seat_hex, brush_icon %}
 
 {#
   Deck Detail — "Codex" layout · drop-in replacement for deck_detail.html
@@ -58,9 +58,8 @@
    once it loads. Until then, or if the deck has no image, the placeholder shows instead. */
 .cx-art-img { display:none; }
 .cx-art--img { aspect-ratio:auto; }
-.cx-art--img .cx-art-img { display:block; width:100%; height:auto; max-height:85cqw; object-fit:contain; background:#000; }
+.cx-art--img .cx-art-img { display:block; width:100%; height:auto; max-height:85cqw; object-fit:cover; }
 .cx-art--img .cx-art-ph { display:none; }
-.cx-art .cmdr-partner-overlay { background-size:contain; background-repeat:no-repeat; background-color:#000; }
 .cx-art-ph {
   position:absolute; inset:0; display:flex; flex-direction:column;
   align-items:center; justify-content:center; gap:8px; color:var(--gold); opacity:0.28;
@@ -258,8 +257,8 @@ a.cx-chip:hover { color:var(--gold); text-decoration:none; }
         </div>
         {% if deck.commanderArtist or (deck.commander2ImageUrl and deck.commander2Artist) %}
         <div class="cx-art-credit">
-          <span class="cmdr-caption-primary">{% if deck.commanderArtist %}🎨 {{ deck.commanderArtist }}{% endif %}</span>
-          {% if deck.commander2ImageUrl %}<span class="cmdr-caption-partner">{% if deck.commander2Artist %}🎨 {{ deck.commander2Artist }}{% endif %}</span>{% endif %}
+          <span class="cmdr-caption-primary">{% if deck.commanderArtist %}{{ brush_icon() }}{{ deck.commanderArtist }}{% endif %}</span>
+          {% if deck.commander2ImageUrl %}<span class="cmdr-caption-partner">{% if deck.commander2Artist %}{{ brush_icon() }}{{ deck.commander2Artist }}{% endif %}</span>{% endif %}
         </div>
         {% endif %}
 

@@ -1,5 +1,5 @@
 {% extends "layout.html" %}
-{% from "macros/components.html" import pagination, favorite_card_position, favorite_card_art_url, identity_ring, identity_glow, color_dots %}
+{% from "macros/components.html" import pagination, favorite_card_position, favorite_card_art_url, identity_ring, identity_glow, color_dots, art_credit %}
 
 {% block page_title %}Players{% endblock %}
 {% block filter_title %}Filter Players{% endblock %}
@@ -93,11 +93,9 @@
                     <div class="pw-art{% if player.favoriteCardScryfallId %} pw-art--img{% endif %}"
                          style="--glow: {{ identity_glow(fav_colors) }};{% if player.favoriteCardScryfallId %}background-image:url('{{ favorite_card_art_url(player) }}');background-position:{{ favorite_card_position(player) }};{% endif %}">
                         <span class="pw-initials u-outline">{{ (player.realName or player.playerName)[:2].upper() }}</span>
-                        {% if player.favoriteCardScryfallId and player.favoriteCardArtist %}
-                        <span class="pw-art-credit">🎨 {{ player.favoriteCardArtist }}{% if player.favoriteCardSetCode %} · {{ player.favoriteCardSetCode | upper }}{% endif %}</span>
-                        {% endif %}
                     </div>
                 </a>
+                {% if player.favoriteCardScryfallId %}{{ art_credit(player.favoriteCardArtist, player.favoriteCardSetCode, css_class='pw-art-credit') }}{% endif %}
 
                 <!-- Type line -->
                 <div class="pw-typeline">

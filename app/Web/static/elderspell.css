@@ -1238,8 +1238,8 @@ a.stat-card:hover { transform: translateY(-2px); }
   text-decoration: none;
 }
 
-/* Art box — fills the art window. Favorite-card art is contained, never cropped or
-   stretched: a print whose crop is a different shape (retro frames) gets thin black bars.
+/* Art box — fills the art window. Favorite-card art covers it, cropped around the
+   player's focal point, so a print of another shape (retro frames) leaves no bars.
    With no art it shows a radial glow of the ring color (set inline as --glow) behind
    outlined initials. */
 .pw-art {
@@ -1249,7 +1249,7 @@ a.stat-card:hover { transform: translateY(-2px); }
   align-items: center;
   justify-content: center;
   background: var(--glow, var(--art-inner));
-  background-size: contain;
+  background-size: cover;
   background-repeat: no-repeat;
   background-position: center;
   box-shadow: 0 0 0 1px var(--border);
@@ -1266,20 +1266,37 @@ a.stat-card:hover { transform: translateY(-2px); }
   z-index: 1;
 }
 
-/* Art credit — bottom-left of the art box, mirroring a real card's artist line */
-.pw-art-credit {
-  position: absolute;
-  left: 6px;
-  bottom: 4px;
-  z-index: 1;
+/* Artist credit (art_credit in macros/components.html): a caption beside the art window, never
+   over the art, so it stays readable whatever the picture. */
+.art-credit {
+  flex-shrink: 0;
   font-family: var(--font-ui);
-  font-size: 8px;
-  color: rgba(255,255,255,0.75);
-  text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+  font-size: 10px;
+  line-height: 1.3;
+  min-height: 1.3em;
+  color: var(--text-2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: calc(100% - 12px);
+}
+.brush-icon { width: 1.1em; height: 1.1em; margin-right: 0.45em; vertical-align: -0.15em; }
+/* Show the partner's artist while the partner's art is up: revealed over the first commander's,
+   or flipped to on /decks. Without :has() the caption just stays on the first artist. */
+.cmdr-caption-partner { display: none; }
+.v3-art-flip.flipped ~ .art-credit .cmdr-caption-primary,
+:is(.v3-art, .gd-winner-art):has(.cmdr-partner-overlay.revealed) ~ .art-credit .cmdr-caption-primary { display: none; }
+.v3-art-flip.flipped ~ .art-credit .cmdr-caption-partner,
+:is(.v3-art, .gd-winner-art):has(.cmdr-partner-overlay.revealed) ~ .art-credit .cmdr-caption-partner { display: inline; }
+
+.pw-art-credit { width: 90%; align-self: center; margin-block: 2px 4px; }
+
+/* Some of Scryfall's art crops keep a sliver of the card's frame along an edge. Art in a card's art
+   window is drawn 7% larger than the window, which clips it, so those slivers fall outside. */
+.v3-art-img, .dcard-m-art img, .cx-art-img, .vault-art-img, .gd-winner-art-img { transform: scale(1.07); }
+:is(.v3-art, .cx-art, .gd-winner-art) .cmdr-partner-overlay { inset: -3.5%; }
+.pw-art--img, .v3-art[style*="url("], .art-back[style*="url("] { isolation: isolate; overflow: hidden; }
+.pw-art--img::before, .v3-art[style*="url("]::before, .art-back[style*="url("]::before {
+  content: ''; position: absolute; inset: -3.5%; z-index: -1; background: inherit;
 }
 
 /* Type line */
@@ -1717,7 +1734,7 @@ a.stat-card:hover { transform: translateY(-2px); }
 }
 
 /* Art window: a creature frame's art box — ~85% of the card's width at Scryfall's art_crop
-   ratio (626×457) — so commander art shows whole, never cropped or stretched. */
+   ratio (626×457). Art covers it, so another shape is cropped rather than barred. */
 .v3-art {
   width: 85%;
   align-self: center;
@@ -1732,14 +1749,9 @@ a.stat-card:hover { transform: translateY(-2px); }
   position: relative;
   flex-shrink: 0;
 }
-.v3-art-img { width: 100%; height: 100%; object-fit: contain; background: #000; display: block; }
-.v3-art .cmdr-partner-overlay { background-size: contain; background-repeat: no-repeat; background-color: #000; }
-.v3-art-credit {
-  position: absolute; left: 8px; bottom: 5px; z-index: 3;
-  font-size: 8px; color: rgba(255,255,255,0.85);
-  text-shadow: 0 1px 3px rgba(0,0,0,0.9);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(100% - 16px);
-}
+.v3-art-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.v3-art-credit { width: 85%; align-self: center; margin-top: 4px; }
+.v3-art-credit + .v3-body { padding-top: 6px; }
 
 .v3-body {
   flex: 1;
@@ -2290,6 +2302,12 @@ a.stat-card:hover { transform: translateY(-2px); }
   .pw-art-link { margin-block: 3px; }
   .pw-typeline { padding: 2px 8px; }
   .pw-type-text { font-size: 8.5px; }
+  /* No height to spare for a caption as well, so the credit takes the type line's strip. */
+  .pw-art-credit {
+    width: 100%; margin: 0; padding: 2px 8px; font-size: 9px;
+    background: var(--surface-3); border-block: 1px solid var(--border);
+  }
+  .pw-art-credit + .pw-typeline { display: none; }
   .pw-ability { gap: 5px; padding: 2px 8px; }
   .pw-ability-text { font-size: 9.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pw-loyalty-pip { width: 16px; height: 16px; font-size: 7.5px; }
@@ -2530,21 +2548,6 @@ a.stat-card:hover { transform: translateY(-2px); }
   background: linear-gradient(180deg, transparent 30%, #000 90%);
 }
 
-/* Art credit — top-right under the namebar, clear of the text box */
-.bc-art-credit {
-  position: absolute;
-  right: 10px;
-  top: 30px;
-  z-index: 3;
-  font-size: 8px;
-  color: rgba(255,255,255,0.85);
-  text-shadow: 0 1px 3px rgba(0,0,0,0.9);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: calc(100% - 20px);
-}
-
 /* ── TYPE LINE ── flat gold tab */
 .bc-typeline {
   margin: 0 18px;
@@ -2637,6 +2640,14 @@ a.stat-card:hover { transform: translateY(-2px); }
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Artist credit — last line of the text box, on its solid background */
+.bc-art-credit {
+  margin-top: 2px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+  font-size: 9.5px;
 }
 
 .bc-win-tag {
@@ -3223,14 +3234,15 @@ a.stat-card:hover { transform: translateY(-2px); }
 }
 
 /* ── Creature deck card: LGS-only extras ──────────────────────────────── */
-/* The base card is the CREATURE DECK CARD section above. The hub's Decks to Beat cards show a
-   big win-rate number in its text box, and LGS paints the
-   commander art as the art window's background (its print's art_crop) rather than an <img>,
+/* The base card is the CREATURE DECK CARD section above. LGS paints the commander art as the art window's background (its print's art_crop) rather than an <img>,
    so it needs cover sizing. */
 .v3-art { background-size: cover; background-position: center; }
-.v3-hero { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 10px; padding: 4px 0; min-height: 0; }
-.v3-big { font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--gold); line-height: 1; text-align: center; }
-.v3-big-lbl { font-size: 9px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: var(--track-label); margin-top: 5px; text-align: center; }
+/* The hub's Top Players and Decks to Beat cards: one row of equal boxes above the footer.
+   Aligned to the bottom, so they line up across a row even when a card has no artist credit. */
+.hub-stats { flex: 1; min-height: 0; display: flex; align-items: flex-end; gap: 6px; padding: 4px 10px 14px; }
+.hub-stats .v3-stat-box { min-width: 0; padding: 10px 2px; }
+.hub-stats .v3-stat-val { font-size: 19px; }
+.hub-stat-main { color: var(--gold); }
 
 /* ── Partner-commander badge + hover/click art overlay ──────────────────
    Dropped into any *already-positioned* commander-art container (.cx-art,
@@ -3549,7 +3561,7 @@ body.shell-locked { overflow: hidden; }
   .dcard-m .dcard-m-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px 4px; flex-shrink: 0; }
   .dcard-m .dcard-m-n { min-width: 0; font-size: 11.5px; font-weight: 800; letter-spacing: var(--track-label); text-transform: uppercase; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .dcard-m .dcard-m-art { width: 85%; align-self: center; flex-shrink: 0; aspect-ratio: 626 / 457; background: repeating-linear-gradient(135deg, var(--stripe-a), var(--stripe-a) 6px, var(--stripe-b) 6px, var(--stripe-b) 12px); box-shadow: 0 0 0 1px var(--border); position: relative; overflow: hidden; }
-  .dcard-m .dcard-m-art img { width: 100%; height: 100%; object-fit: contain; background: #000; display: block; }
+  .dcard-m .dcard-m-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .dcard-m .dcard-m-o { flex-shrink: 0; padding: 4px 8px 0; font-size: 10px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .dcard-m .dcard-m-text { flex: 1; min-height: 0; margin: 4px 6px 6px; display: flex; flex-direction: column; background: var(--surface-3); border: 1px solid var(--outline); border-radius: var(--radius-input); overflow: hidden; }
   .dcard-m .dcard-m-desc { flex: 0 1 auto; min-height: 0; margin: 0; padding: 4px 6px 0; font-size: 9.5px; line-height: 1.35; color: var(--text-2); overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
@@ -3569,7 +3581,7 @@ body.shell-locked { overflow: hidden; }
   .dcard-m .dcard-m-stat--wr b { color: var(--success); }
   /* LGS: partner commanders flip inside the art window (flipDeckCard() in decks.html) */
   .dcard-m .dcard-m-art .art-flip { position: absolute; inset: 0; width: auto; aspect-ratio: auto; }
-  .dcard-m .dcard-m-art .art-back { background-size: contain; background-position: center; background-repeat: no-repeat; background-color: #000; }
+  .dcard-m .dcard-m-art .art-back { background-size: cover; background-position: center; }
 
   /* Toast repositioned above the floating bar instead of the desktop bottom-right corner */
   .toast-container { top: auto; bottom: calc(96px + env(safe-area-inset-bottom)); left: 50%; right: auto; transform: translateX(-50%); align-items: center; }

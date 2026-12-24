@@ -612,10 +612,10 @@ _ENTRANT_COLUMNS = {'seed': 'Seed', 'placement': 'Placement'}
 async def load_tournament(tournament_id: int) -> dict | None:
     rows = await sql.select("""
         SELECT TournamentID, TournamentUUID, Name, GameFormatID, Status, BestOf, GroupCount, PlayoffSize, StartDate,
-               EndDate, UpdateDate, LimitedType, SetCode, Pairing, RoundCount
+               StartTime, EndDate, UpdateDate, LimitedType, SetCode, Pairing, RoundCount
         FROM Tournaments WHERE TournamentID = ?""",
         headers=['tournamentId', 'tournamentUuid', 'name', 'gameFormatId', 'status', 'bestOf', 'groupCount',
-                 'playoffSize', 'startDate', 'endDate', 'updateDate', 'limitedType', 'setCode', 'pairing', 'roundCount'],
+                 'playoffSize', 'startDate', 'startTime', 'endDate', 'updateDate', 'limitedType', 'setCode', 'pairing', 'roundCount'],
         params=(tournament_id,))
     if not rows:
         return None
@@ -797,7 +797,7 @@ def limited_label(tournament: dict) -> str | None:
 
 async def create_tournament(name: str, game_format_id: int, start_date, best_of: int, group_count: int,
                             playoff_size: int, limited_type: str = None, set_code: str = None, pairing: str = ROUND_ROBIN,
-                            round_count: int = None, actor: str = ACTOR) -> int:
+                            round_count: int = None, start_time=None, actor: str = ACTOR) -> int:
     """Creates a Draft event and returns its TournamentID. A Swiss event with no round_count gets one
     from its entrants when it starts."""
     _check_settings(best_of, group_count, playoff_size, pairing, round_count)
@@ -805,7 +805,7 @@ async def create_tournament(name: str, game_format_id: int, start_date, best_of:
     await entrant_size(game_format_id)
     tournament_id = await sql.insert_returning_id(
         'Tournaments', {'TournamentUUID': str(uuid.uuid4()), 'Name': name, 'GameFormatID': game_format_id,
-                        'StartDate': start_date, 'Status': DRAFT, 'BestOf': best_of, 'GroupCount': group_count,
+                        'StartDate': start_date, 'StartTime': start_time, 'Status': DRAFT, 'BestOf': best_of, 'GroupCount': group_count,
                         'PlayoffSize': playoff_size, 'LimitedType': limited_type, 'SetCode': set_code,
                         'Pairing': pairing, 'RoundCount': round_count, 'CreatorID': actor, 'UpdatorID': actor},
         'TournamentID', now_columns=['CreateDate', 'UpdateDate'])
@@ -850,15 +850,15 @@ async def add_entrant(tournament_id: int, name: str, players: list[tuple], actor
     return entrant_id
 
 
-_SETTING_COLUMNS = {'name': 'Name', 'startDate': 'StartDate', 'gameFormatId': 'GameFormatID', 'bestOf': 'BestOf',
+_SETTING_COLUMNS = {'name': 'Name', 'startDate': 'StartDate', 'startTime': 'StartTime', 'gameFormatId': 'GameFormatID', 'bestOf': 'BestOf',
                     'groupCount': 'GroupCount', 'playoffSize': 'PlayoffSize', 'limitedType': 'LimitedType',
                     'setCode': 'SetCode', 'pairing': 'Pairing', 'roundCount': 'RoundCount'}
 _DRAFT_SETTINGS = {'gameFormatId', 'bestOf', 'groupCount', 'playoffSize', 'limitedType', 'setCode', 'pairing', 'roundCount'}
 
 
 async def update_tournament(tournament_id: int, changes: dict, actor: str = ACTOR) -> None:
-    """Staff edit an event's settings (keys of _SETTING_COLUMNS). The name and date can change
-    any time, and a Live Swiss event's rounds until its playoff. Everything else only changes before it
+    """Staff edit an event's settings (keys of _SETTING_COLUMNS). The name, date and start time can
+    change any time, and a Live Swiss event's rounds until its playoff. Everything else only changes before it
     starts."""
     async with _lock:
         data = await load_tournament(tournament_id)
@@ -876,7 +876,7 @@ async def update_tournament(tournament_id: int, changes: dict, actor: str = ACTO
             if changes['roundCount'] is None or changes['roundCount'] < paired:
                 raise ValueError(f"Round {paired} is already paired, so the event needs at least {paired} round(s)")
         if t['status'] != DRAFT and changes.keys() & _DRAFT_SETTINGS - ({'roundCount'} if rounds_changed else set()):
-            raise ValueError("Only the name and date can change once the event starts")
+            raise ValueError("Only the name, date and start time can change once the event starts")
         _check_settings(changes.get('bestOf', t['bestOf']), changes.get('groupCount', t['groupCount']),
                         changes.get('playoffSize', t['playoffSize']), changes.get('pairing', t['pairing']),
                         changes.get('roundCount', t['roundCount']))
@@ -1386,7 +1386,7 @@ async def detach_game(game_id: int, actor: str = ACTOR) -> dict | None:
 async def list_tournaments() -> list[dict]:
     """Every event but the deleted ones, newest first, with its entrant count and champion."""
     return await sql.select("""
-        SELECT t.TournamentID, t.Name, t.Status, t.StartDate, t.GameFormatID, gf.GameFormatName, gf.HasTeams,
+        SELECT t.TournamentID, t.Name, t.Status, t.StartDate, t.StartTime, t.GameFormatID, gf.GameFormatName, gf.HasTeams,
                t.BestOf, t.GroupCount, t.PlayoffSize, t.LimitedType, t.SetCode, t.Pairing, t.RoundCount,
                (SELECT COUNT(*) FROM TournamentEntrants te WHERE te.TournamentID = t.TournamentID),
                (SELECT te.Name FROM TournamentEntrants te WHERE te.TournamentID = t.TournamentID AND te.Placement = 1
@@ -1395,7 +1395,7 @@ async def list_tournaments() -> list[dict]:
         LEFT JOIN GameFormats gf ON gf.GameFormatID = t.GameFormatID
         WHERE t.Status <> ?
         ORDER BY t.StartDate DESC, t.TournamentID DESC""",
-        headers=['tournamentId', 'name', 'status', 'startDate', 'gameFormatId', 'gameFormatName', 'hasTeams',
+        headers=['tournamentId', 'name', 'status', 'startDate', 'startTime', 'gameFormatId', 'gameFormatName', 'hasTeams',
                  'bestOf', 'groupCount', 'playoffSize', 'limitedType', 'setCode', 'pairing', 'roundCount', 'entrantCount', 'champion'],
         params=(DELETED,))
 

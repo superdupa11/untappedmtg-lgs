@@ -4,7 +4,8 @@ Central keep identical copies of this file too.
 Run from app/: ../.venv/bin/python -m unittest discover -s tests
 """
 import unittest
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timezone
+from zoneinfo import ZoneInfo
 
 from API.handlers.calendar_file import calendar, filename
 
@@ -27,6 +28,14 @@ class CalendarFileTest(unittest.TestCase):
             self.assertIn(line, lines)
         self.assertEqual((lines[0], lines[-2], lines[-1]), ("BEGIN:VCALENDAR", "END:VCALENDAR", ""))
         self.assertFalse([l for l in lines if l.startswith(("LOCATION", "DESCRIPTION", "URL", "X-WR"))])
+
+    def test_a_start_time_is_the_stores_own_and_follows_daylight_saving(self):
+        zone = ZoneInfo("America/Chicago")
+        for day, starts in ((date(2027, 1, 8), "20270109T003000Z"), (date(2027, 7, 9), "20270709T233000Z")):
+            lines = unfolded(calendar([event(startDate=day, startTime=time(18, 30), zone=zone)]))
+            self.assertIn(f"DTSTART:{starts}", lines)
+            self.assertIn("DURATION:PT4H", lines)
+            self.assertFalse([l for l in lines if l.startswith(("DTEND", "DTSTART;"))])
 
     def test_text_is_escaped_and_cannot_add_lines(self):
         lines = unfolded(calendar([event(name="A, B; C\\D\r\nEND:VEVENT", url="https://x.test/a\r\nb")]))

@@ -7,7 +7,7 @@ import asyncio
 import os
 import sys
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import date, time
 from unittest import mock
 
 import dbconn
@@ -85,7 +85,7 @@ async def run() -> None:
             assert len(users) == len(guests) == 2, "the test database needs two players with accounts and two without"
             own_active = await sql.select("SELECT DeckID, Active FROM Decks WHERE TournamentID IS NULL ORDER BY DeckID")
 
-            event = await tm.create_tournament("Limited test", formats["lim"], DAY, 1, 1, 2, "Sealed", "BLB")
+            event = await tm.create_tournament("Limited test", formats["lim"], DAY, 1, 1, 2, "Sealed", "BLB", start_time=time(18, 30))
             for p in users + guests:
                 await tm.add_entrant(event, f"P{p}", [(p, None)])
             plan = await tm.planned_decks(await tm.load_tournament(event))
@@ -122,7 +122,11 @@ async def run() -> None:
             [row] = [r for r in await cs._dirty_tournaments(cs.EPOCH) if r["tournamentId"] == event]
             payload = await cs._tournament_payload(row)
             assert (payload["limitedType"], payload["setCode"], payload["gameFormatCode"]) == ("Sealed", "BLB", "LIM")
-            print("ok  Central gets the event's type and set")
+            assert payload["startTime"] == "18:30:00"
+            for changed in (None, time(9, 5)):  # a start time can change, or go, after the start
+                await tm.update_tournament(event, {"startTime": changed})
+                assert (await cs._tournament_payload(row))["startTime"] == (changed and changed.isoformat())
+            print("ok  Central gets the event's type, set and start time")
 
             guest_deck = by_owner[guests[0]]
             assert await decks_repo.patch_deck(guest_deck["deckId"], {"name": guest_deck["name"], "description": "x"})

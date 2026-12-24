@@ -36,7 +36,8 @@ function renameEntrant(btn, id) {
 
 function saveSettings(e, draft) {
     e.preventDefault();
-    const body = { name: document.getElementById("setName").value.trim(), startDate: document.getElementById("setDate").value };
+    const body = { name: document.getElementById("setName").value.trim(), startDate: document.getElementById("setDate").value,
+                   startTime: document.getElementById("setTime").value || null };
     if (draft) {
         body.gameFormatId = Number(document.getElementById("setFormat").value);
         body.bestOf = Number(document.getElementById("setBestOf").value);

@@ -5,16 +5,19 @@ UntappedMTG LGS and UntappedMTG Central keep identical copies of this file (docs
 Central). Each app reads its own tables into the plain dicts below. Pure: no database, no app imports.
 
 event: uuid (TournamentUUID: the same event has the same ID from either app, so a calendar doesn't
-       show it twice), name, startDate (a date), updatedAt (a datetime; naive means this
+       show it twice), name, startDate (a date), startTime (a time or None), zone (the store's
+       tzinfo; None or left out means this machine's), updatedAt (a datetime; naive means this
        machine's zone), location, description, url. The last three can be None.
 
-Events have a date and no time, so each is an all-day entry on its start date that doesn't mark the
-day as busy. The end date isn't used: it's the day staff closed the event, not a planned one.
+An event with no start time is an all-day entry on its start date. One with a time gets TIMED_LENGTH,
+a guess, because stores don't enter an end and an entry with none shows as a sliver. Neither marks
+the person as busy. The end date isn't used: it's the day staff closed the event, not a planned one.
 """
 import re
 from datetime import date, datetime, timedelta, timezone
 
 MEDIA_TYPE = "text/calendar; charset=utf-8"
+TIMED_LENGTH = "PT4H"
 _REFRESH = "PT6H"  # how often a subscribed calendar is asked to look again; Google picks its own time
 
 
@@ -46,16 +49,26 @@ def _day(d: date) -> str:
     return f"{d:%Y%m%d}"
 
 
-def _event_lines(e: dict) -> list[str]:
+def _utc(at: datetime) -> str:
+    return f"{at.astimezone(timezone.utc):%Y%m%dT%H%M%SZ}"
+
+
+def _when(e: dict) -> list[str]:
     start: date = e["startDate"]
-    updated: datetime = e["updatedAt"].astimezone(timezone.utc)
+    if e.get("startTime"):
+        return [f"DTSTART:{_utc(datetime.combine(start, e['startTime'], e.get('zone')))}", f"DURATION:{TIMED_LENGTH}"]
+    return [f"DTSTART;VALUE=DATE:{_day(start)}",
+            f"DTEND;VALUE=DATE:{_day(start + timedelta(days=1))}"]  # the day after: DTEND is exclusive
+
+
+def _event_lines(e: dict) -> list[str]:
+    updated = _utc(e["updatedAt"])
     lines = [
         "BEGIN:VEVENT",
         f"UID:{e['uuid']}@untappedmtg",
-        f"DTSTAMP:{updated:%Y%m%dT%H%M%SZ}",
-        f"LAST-MODIFIED:{updated:%Y%m%dT%H%M%SZ}",
-        f"DTSTART;VALUE=DATE:{_day(start)}",
-        f"DTEND;VALUE=DATE:{_day(start + timedelta(days=1))}",  # the day after: DTEND is exclusive
+        f"DTSTAMP:{updated}",
+        f"LAST-MODIFIED:{updated}",
+        *_when(e),
         f"SUMMARY:{_text(e['name'])}",
     ]
     if e.get("location"):

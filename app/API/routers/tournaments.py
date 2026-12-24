@@ -2,7 +2,7 @@
 Swiss and playoff events. The engine is API/handlers/tournaments.py. Every write needs the Admin role. Each
 one ends by pushing the store's changed events to Central, when Central-Sync is on.
 """
-from datetime import date
+from datetime import date, time
 from typing import List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
@@ -48,6 +48,7 @@ class EventCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     gameFormatId: int
     startDate: date
+    startTime: Optional[time] = None  # on the store's own clock
     bestOf: int = 1
     groupCount: int = 1
     playoffSize: int = 4  # 0 for no playoff
@@ -77,7 +78,8 @@ class EventPatch(BaseModel):
     groupCount: Optional[int] = None
     playoffSize: Optional[int] = None
     pairing: Optional[str] = None
-    # null clears these three; leaving one out keeps it.
+    # null clears these four; leaving one out keeps it.
+    startTime: Optional[time] = None
     roundCount: Optional[int] = None
     limitedType: Optional[str] = None
     setCode: Optional[str] = None
@@ -147,7 +149,7 @@ async def create_event(body: EventCreate, background_tasks: BackgroundTasks,
     try:
         tournament_id = await tournaments.create_tournament(body.name.strip(), body.gameFormatId, body.startDate, body.bestOf,
                                                             body.groupCount, body.playoffSize, limited["limitedType"],
-                                                            limited["setCode"], body.pairing, body.roundCount, actor=_actor(user))
+                                                            limited["setCode"], body.pairing, body.roundCount, body.startTime, actor=_actor(user))
     except (ValueError, SystemError) as exc:
         _fail(exc)
     logger.info(f"Events API | TournamentID={tournament_id} created by {user.username}")
@@ -159,7 +161,7 @@ async def create_event(body: EventCreate, background_tasks: BackgroundTasks,
 async def update_event(tournament_id: int, body: EventPatch, background_tasks: BackgroundTasks,
                        user: UserDB = Depends(require_access("events", "edit"))):
     changes = _clean_limited({k: v for k, v in body.model_dump(exclude_unset=True).items()
-                              if v is not None or k in ('limitedType', 'setCode', 'roundCount')})
+                              if v is not None or k in ('startTime', 'limitedType', 'setCode', 'roundCount')})
     if 'name' in changes:
         changes['name'] = changes['name'].strip()
     try:

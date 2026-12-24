@@ -27,6 +27,10 @@
             <label class="form-label" for="evDate">Date</label>
             <input class="form-input" id="evDate" type="date" value="{{ today }}" required>
         </div>
+        <div class="form-group">
+            <label class="form-label" for="evTime">Start time (optional)</label>
+            <input class="form-input" id="evTime" type="time">
+        </div>
         {{ limited_fields("ev") }}
         <div class="form-group">
             <label class="form-label" for="evFormat">Format</label>

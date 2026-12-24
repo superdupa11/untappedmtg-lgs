@@ -22,6 +22,7 @@ async function createEvent(e) {
             body: JSON.stringify({
                 name: document.getElementById("evName").value.trim(),
                 startDate: document.getElementById("evDate").value,
+                startTime: document.getElementById("evTime").value || null,
                 gameFormatId: Number(document.getElementById("evFormat").value),
                 bestOf: Number(document.getElementById("evBestOf").value),
                 ...pairingValues("ev"),

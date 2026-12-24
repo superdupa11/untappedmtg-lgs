@@ -4,7 +4,7 @@ results through test_tournaments.Event. No database.
 Run from app/: ../.venv/bin/python -m unittest discover -s tests
 """
 import unittest
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
 from API.handlers.event_view import bracket_seed_order, build_event, match_label
 from API.handlers.tournaments import DRAFT, LIVE, COMPLETE
@@ -127,14 +127,14 @@ class FinishedTests(unittest.TestCase):
 class DraftTests(unittest.TestCase):
 
     def test_upcoming(self):
-        v = build_event({'name': 'Draft Night', 'status': DRAFT, 'startDate': date(2026, 11, 12), 'formatName': '2HG',
+        v = build_event({'name': 'Draft Night', 'status': DRAFT, 'startDate': date(2026, 11, 12), 'startTime': time(18, 30), 'formatName': '2HG',
                          'hasTeams': True, 'bestOf': 1, 'groupCount': 2, 'playoffSize': 4},
                         [{'key': 1, 'name': 'Team A', 'entryOrder': 1, 'groupNumber': 1, 'seed': None, 'placement': None,
                           'players': [{'name': 'Ann', 'colors': 'G', 'url': '/players/1'}, {'name': 'Bo', 'colors': '', 'url': None}],
                           'standing': None}], [])
         self.assertEqual(v['pill'], {'text': 'Upcoming', 'kind': 'upcoming'})
         self.assertFalse(v['groupsStarted'])
-        self.assertEqual(v['chips'], ['Thu, Nov 12, 2026', '2HG', '1 team', '2 groups, then playoff', 'Best of 1', 'Top 4 advance'])
+        self.assertEqual(v['chips'], ['Thu, Nov 12, 2026 · 6:30 PM', '2HG', '1 team', '2 groups, then playoff', 'Best of 1', 'Top 4 advance'])
         self.assertEqual(v['entrants'][0]['pips'], [['G'], []])
         self.assertEqual(v['sub'], '1 team entered so far')
 

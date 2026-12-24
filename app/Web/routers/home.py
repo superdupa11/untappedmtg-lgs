@@ -1605,12 +1605,13 @@ def _event_list_item(t: dict, today: date) -> dict:
         pill = {'text': 'Upcoming' if not d or d >= today else 'Not started', 'kind': 'upcoming'}
     else:
         pill = {'text': 'Final' if t.get('champion') else 'Ended', 'kind': 'final'}
-    sub = ' · '.join(x for x in (date_label(d), limited_label(t), t.get('gameFormatName'), f"{n} {noun}{'' if n == 1 else 's'}") if x)
+    sub = ' · '.join(x for x in (date_label(d, t.get('startTime')), limited_label(t), t.get('gameFormatName'), f"{n} {noun}{'' if n == 1 else 's'}") if x)
     return {
         'url': f"/events/{t['tournamentId']}", 'name': t['name'], 'live': t['status'] == 'Live',
         'month': f"{d:%b}" if d else '', 'day': d.day if d else '–', 'pill': pill,
         'sub': sub + (f" · won by {t['champion']}" if t.get('champion') else ''),
         'side': None, 'status': t['status'], 'startDate': d,
+        'startTime': t.get('startTime') or datetime.min.time(),
     }
 
 
@@ -1620,7 +1621,7 @@ async def _event_lists() -> dict:
     items = [_event_list_item(t, today) for t in await list_tournaments()]
     return {
         'live': [i for i in items if i['status'] == 'Live'],
-        'upcoming': sorted((i for i in items if i['status'] == 'Draft'), key=lambda i: (i['startDate'] or today, i['name'])),
+        'upcoming': sorted((i for i in items if i['status'] == 'Draft'), key=lambda i: (i['startDate'] or today, i['startTime'], i['name'])),
         'finished': [i for i in items if i['status'] == 'Complete'],
     }
 
@@ -1682,7 +1683,7 @@ async def event_calendar(tournament_id: int):
     central = cf.load_config("Central-Sync")
     central_url = (central.get("central_url") or "").rstrip("/") if central.get("enabled") and central.get("api_key") else ""
     text = calendar_file.calendar([{
-        'uuid': t['tournamentUuid'], 'name': t['name'], 'startDate': t['startDate'], 'updatedAt': t['updateDate'],
+        'uuid': t['tournamentUuid'], 'name': t['name'], 'startDate': t['startDate'], 'startTime': t['startTime'], 'updatedAt': t['updateDate'],
         'location': cf.get_store_name(),
         'description': ' · '.join(x for x in (limited_label(t), data['format']['name']) if x),
         'url': f"{central_url}/events/{t['tournamentUuid']}" if central_url else None,
@@ -1756,7 +1757,7 @@ async def event_manage_page(request: Request, tournament_id: int):
     """Staff run an event here: entrants and settings before it starts, then ties, games to
     attach, time calls and every match. Its buttons call /api/events (API/routers/tournaments.py)."""
     from API.handlers import event_pages, tournaments as tm
-    from API.handlers.event_view import match_label, date_label
+    from API.handlers.event_view import clock, match_label, date_label
     data = await event_pages.page(tournament_id)
     if not data:
         return templates.TemplateResponse(request, "event_manage.html", {"event": None}, status_code=404)
@@ -1831,7 +1832,7 @@ async def event_manage_page(request: Request, tournament_id: int):
         "entrants": [{**e, 'displayName': names[e['entrantId']], 'group': groups.get(e['entrantId']),
                       'playerNames': [players.get(p['playerId'], '') for p in e['players']]} for e in data['entrants']],
         "matches": matches, "unattached": unattached, "eligible": eligible, "ties": ties,
-        "warnings": data['warnings'], "date_label": date_label(t['startDate']),
+        "warnings": data['warnings'], "date_label": date_label(t['startDate']), "start_time": clock(t['startTime']),
         "has_staff_tiebreaks": any(e['staffTiebreak'] is not None for e in data['entrants']),
         "entrant_decks": entrant_decks,
         "swiss": t['pairing'] == tm.SWISS, "swiss_rows": swiss_rows, "next_step": data['nextStep'], "latest_round": latest_round,

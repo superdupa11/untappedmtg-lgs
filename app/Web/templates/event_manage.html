@@ -44,7 +44,7 @@
         <div>
             <div class="ev-eyebrow"><a href="/events">Events</a> · Run event</div>
             <h1 class="page-title">{{ t.name }}</h1>
-            <p class="page-subtitle">{{ date_label }}{% if limited %} · {{ limited }}{% endif %}{% if format %} · {{ format.name }}{% endif %} · Best of {{ t.bestOf }} · {% if swiss %}Swiss{% if t.roundCount %}, {{ t.roundCount }} round{{ 's' if t.roundCount > 1 }}{% endif %}{% else %}{{ t.groupCount }} group{{ 's' if t.groupCount > 1 }}{% endif %} · {% if t.playoffSize %}Top {{ t.playoffSize }}{% else %}No playoff{% endif %}</p>
+            <p class="page-subtitle">{{ date_label }}{% if start_time %} · {{ start_time }}{% endif %}{% if limited %} · {{ limited }}{% endif %}{% if format %} · {{ format.name }}{% endif %} · Best of {{ t.bestOf }} · {% if swiss %}Swiss{% if t.roundCount %}, {{ t.roundCount }} round{{ 's' if t.roundCount > 1 }}{% endif %}{% else %}{{ t.groupCount }} group{{ 's' if t.groupCount > 1 }}{% endif %} · {% if t.playoffSize %}Top {{ t.playoffSize }}{% else %}No playoff{% endif %}</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <span class="ev-pill ev-pill--{{ event.pill.kind }}">{{ event.pill.text }}</span>
@@ -114,11 +114,12 @@
 
     <div class="rm-card">
         <h2>Settings</h2>
-        <p class="rm-note">These lock once the event starts, except the name and date.</p>
+        <p class="rm-note">These lock once the event starts, except the name, date and start time.</p>
         <form data-on-submit="saveSettings" data-args='["$event", true]'>
             <div class="rm-row">
                 <div class="form-group"><label class="form-label" for="setName">Name</label><input class="form-input" id="setName" maxlength="100" required value="{{ t.name }}"></div>
                 <div class="form-group"><label class="form-label" for="setDate">Date</label><input class="form-input" id="setDate" type="date" required value="{{ t.startDate.isoformat() if t.startDate else '' }}"></div>
+            <div class="form-group"><label class="form-label" for="setTime">Start time</label><input class="form-input" id="setTime" type="time" value="{{ t.startTime.strftime('%H:%M') if t.startTime else '' }}"></div>
                 <div class="form-group"><label class="form-label" for="setFormat">Format</label>
                     <select class="form-select" id="setFormat">{% for f in formats %}<option value="{{ f.gameFormatId }}" data-limited="{{ 1 if f.limited else 0 }}" {% if f.gameFormatId == t.gameFormatId %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></div>
             </div>
@@ -309,6 +310,7 @@
         <form class="rm-row" data-on-submit="saveSettings" data-args='["$event", false]'>
             <div class="form-group"><label class="form-label" for="setName">Name</label><input class="form-input" id="setName" maxlength="100" required value="{{ t.name }}"></div>
             <div class="form-group"><label class="form-label" for="setDate">Date</label><input class="form-input" id="setDate" type="date" required value="{{ t.startDate.isoformat() if t.startDate else '' }}"></div>
+            <div class="form-group"><label class="form-label" for="setTime">Start time</label><input class="form-input" id="setTime" type="time" value="{{ t.startTime.strftime('%H:%M') if t.startTime else '' }}"></div>
             <button class="btn btn-secondary" type="submit">Save</button>
         </form>
     </div>

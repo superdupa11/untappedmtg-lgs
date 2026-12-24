@@ -1089,6 +1089,7 @@ CREATE TABLE public.tournaments (
     setcode character varying(10),
     pairing character varying(12) DEFAULT 'RoundRobin'::character varying NOT NULL,
     roundcount smallint,
+    starttime time(0) without time zone,
     CONSTRAINT ck_tournaments_limited CHECK ((((limitedtype IS NULL) AND (setcode IS NULL)) OR (((limitedtype)::text = ANY ((ARRAY['Booster'::character varying, 'Sealed'::character varying])::text[])) AND (setcode IS NOT NULL)))),
     CONSTRAINT ck_tournaments_pairing CHECK (((((pairing)::text = 'RoundRobin'::text) AND (roundcount IS NULL)) OR (((pairing)::text = 'Swiss'::text) AND ((roundcount IS NULL) OR (roundcount > 0))))),
     CONSTRAINT tournaments_name_check CHECK ((char_length((name)::text) <= 100))

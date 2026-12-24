@@ -6,8 +6,8 @@ static/events.css (docs/lgs_parity.md). Each app reads its own tables into the p
 with its own URLs and public names, and this turns them into the page. Pure: no database, no app
 imports.
 
-event:    name, status ('Draft', 'Live' or 'Complete'), startDate (a date or None), formatName,
-          hasTeams, bestOf, groupCount, playoffSize (0 for no playoff), pairing ('RoundRobin' or
+event:    name, status ('Draft', 'Live' or 'Complete'), startDate (a date or None), startTime
+          (a time or None), formatName, hasTeams, bestOf, groupCount, playoffSize (0 for no playoff), pairing ('RoundRobin' or
           'Swiss'), roundCount (Swiss only; None until the event starts)
 entrants: key, name, entryOrder, groupNumber, seed, placement, dropped,
           players [{name, colors (a color code such as 'WU'), url or None}],
@@ -66,8 +66,9 @@ def clock(at) -> str:
     return f"{at.hour % 12 or 12}:{at.minute:02d} {'PM' if at.hour >= 12 else 'AM'}" if at else ''
 
 
-def date_label(d) -> str:
-    return f"{d:%a}, {d:%b} {d.day}, {d.year}" if d else ''
+def date_label(d, at=None) -> str:
+    """'Fri, Jan 8, 2027', with ' · 6:30 PM' if the time is known."""
+    return f"{d:%a}, {d:%b} {d.day}, {d.year}" + (f" · {clock(at)}" if at else '') if d else ''
 
 
 def signed(n) -> str:
@@ -370,7 +371,7 @@ def build_event(event: dict, entrants: list[dict], matches: list[dict]) -> dict:
     else:
         stage_chip = 'Round robin' if group_count == 1 else f"{group_count} groups"
     chips = [c for c in (
-        date_label(event.get('startDate')),
+        date_label(event.get('startDate'), event.get('startTime')),
         event.get('formatName'),
         f"{len(entrants)} {noun}{'' if len(entrants) == 1 else 's'}" if entrants else '',
         stage_chip + (', then playoff' if has_playoff else ''),

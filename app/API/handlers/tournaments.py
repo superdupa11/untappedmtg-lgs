@@ -11,8 +11,12 @@ call time on a group match with the games level. Group ties go to points from th
 tied entrants, then margin, then the staff's pick (StaffTiebreak). A game's margin is the winner's
 life minus the loser's, floored at 0. An entrant's margin adds its wins' margins and subtracts its
 losses'. Schema: Migrations/2026-11-03_01_tournaments.sql.
+
+A draft or sealed event (LimitedType and SetCode) makes each player a deck when it starts, and sets
+those decks inactive once it's over, since most are taken apart.
 """
 import asyncio
+import re
 import uuid
 from collections import defaultdict
 from fractions import Fraction
@@ -32,6 +36,9 @@ BEST_OF = (1, 3)
 PLAYOFF_SIZES = (2, 4, 8)
 WIN_POINTS, DRAW_POINTS = 3, 1
 ACTOR = 'MTG-EVENTS-API'
+# LimitedType and how it reads. 'Booster', because an event's Status already uses 'Draft'.
+LIMITED_TYPES = {'Booster': 'Draft', 'Sealed': 'Sealed'}
+_SET_CODE = re.compile(r'[A-Z0-9]{2,10}')
 
 # Every event write runs under this lock: attaching a game and building the playoff each read
 # then write, and the app runs in one process.
@@ -395,10 +402,10 @@ _ENTRANT_COLUMNS = {'seed': 'Seed', 'placement': 'Placement'}
 async def load_tournament(tournament_id: int) -> dict | None:
     rows = await sql.select("""
         SELECT TournamentID, TournamentUUID, Name, GameFormatID, Status, BestOf, GroupCount, PlayoffSize, StartDate,
-               EndDate, UpdateDate
+               EndDate, UpdateDate, LimitedType, SetCode
         FROM Tournaments WHERE TournamentID = ?""",
         headers=['tournamentId', 'tournamentUuid', 'name', 'gameFormatId', 'status', 'bestOf', 'groupCount',
-                 'playoffSize', 'startDate', 'endDate', 'updateDate'],
+                 'playoffSize', 'startDate', 'endDate', 'updateDate', 'limitedType', 'setCode'],
         params=(tournament_id,))
     if not rows:
         return None
@@ -463,6 +470,12 @@ def _touch(tournament_id: int, actor: str, status: str = None) -> tuple:
     return ("UPDATE Tournaments SET UpdateDate = CURRENT_TIMESTAMP, UpdatorID = ? WHERE TournamentID = ?", (actor, tournament_id))
 
 
+def _set_decks_active(tournament_id: int, active: bool, actor: str) -> tuple:
+    """Only the decks the event made, never a player's own."""
+    return ("UPDATE Decks SET Active = ?, UpdateDate = CURRENT_TIMESTAMP, UpdatorID = ? WHERE TournamentID = ? AND Active <> ?",
+            (int(active), actor, tournament_id, int(active)))
+
+
 def _insert_match(tournament_id: int, m: dict, actor: str) -> tuple:
     return ("""INSERT INTO TournamentMatches (MatchUUID, TournamentID, Stage, GroupNumber, RoundNumber, BracketSlot,
                    Entrant1ID, Entrant2ID, Status, CreateDate, CreatorID, UpdateDate, UpdatorID)
@@ -489,6 +502,8 @@ async def _recompute(tournament_id: int, actor: str) -> dict | None:
             statements.append(_update('TournamentEntrants', 'EntrantID', e['entrantId'], _ENTRANT_COLUMNS, changes, actor))
     if statements or state['status'] != t['status']:
         statements.append(_touch(tournament_id, actor, state['status'] if state['status'] != t['status'] else None))
+        if state['status'] != t['status']:
+            statements.append(_set_decks_active(tournament_id, state['status'] == LIVE, actor))
         if not await sql.exec_transaction(statements):
             raise SystemError(f"Couldn't save TournamentID={tournament_id}'s results")
         logger.info(f"Tournaments | TournamentID={tournament_id} | Saved {len(statements)} change(s), Status={state['status']}")
@@ -539,15 +554,33 @@ def _check_settings(best_of: int, group_count: int, playoff_size: int) -> None:
         raise ValueError("An event needs at least one group")
 
 
+def _check_limited(limited_type: str | None, set_code: str | None) -> None:
+    if limited_type is None and set_code is None:
+        return
+    if limited_type is None:
+        raise ValueError("Only a draft or sealed event has a set code")
+    if limited_type not in LIMITED_TYPES:
+        raise ValueError(f"The event type must be one of {tuple(LIMITED_TYPES)}")
+    if not set_code or not _SET_CODE.fullmatch(set_code):
+        raise ValueError("A draft or sealed event needs a set code: 2 to 10 letters or numbers, such as BLB")
+
+
+def limited_label(tournament: dict) -> str | None:
+    """'Sealed · BLB' for a draft or sealed event, else None."""
+    kind = LIMITED_TYPES.get(tournament.get('limitedType'))
+    return f"{kind} · {tournament['setCode']}" if kind else None
+
+
 async def create_tournament(name: str, game_format_id: int, start_date, best_of: int, group_count: int,
-                            playoff_size: int, actor: str = ACTOR) -> int:
+                            playoff_size: int, limited_type: str = None, set_code: str = None, actor: str = ACTOR) -> int:
     """Creates a Draft event and returns its TournamentID."""
     _check_settings(best_of, group_count, playoff_size)
+    _check_limited(limited_type, set_code)
     await entrant_size(game_format_id)
     tournament_id = await sql.insert_returning_id(
         'Tournaments', {'TournamentUUID': str(uuid.uuid4()), 'Name': name, 'GameFormatID': game_format_id,
                         'StartDate': start_date, 'Status': DRAFT, 'BestOf': best_of, 'GroupCount': group_count,
-                        'PlayoffSize': playoff_size, 'CreatorID': actor, 'UpdatorID': actor},
+                        'PlayoffSize': playoff_size, 'LimitedType': limited_type, 'SetCode': set_code, 'CreatorID': actor, 'UpdatorID': actor},
         'TournamentID', now_columns=['CreateDate', 'UpdateDate'])
     if tournament_id is None:
         raise SystemError("Couldn't create the event")
@@ -591,13 +624,14 @@ async def add_entrant(tournament_id: int, name: str, players: list[tuple], actor
 
 
 _SETTING_COLUMNS = {'name': 'Name', 'startDate': 'StartDate', 'gameFormatId': 'GameFormatID', 'bestOf': 'BestOf',
-                    'groupCount': 'GroupCount', 'playoffSize': 'PlayoffSize'}
-_DRAFT_SETTINGS = {'gameFormatId', 'bestOf', 'groupCount', 'playoffSize'}
+                    'groupCount': 'GroupCount', 'playoffSize': 'PlayoffSize', 'limitedType': 'LimitedType',
+                    'setCode': 'SetCode'}
+_DRAFT_SETTINGS = {'gameFormatId', 'bestOf', 'groupCount', 'playoffSize', 'limitedType', 'setCode'}
 
 
 async def update_tournament(tournament_id: int, changes: dict, actor: str = ACTOR) -> None:
     """Staff edit an event's settings (keys of _SETTING_COLUMNS). The name and date can change
-    any time. The format, match length, groups and playoff size only change before it starts."""
+    any time. Everything else only changes before it starts."""
     async with _lock:
         data = await load_tournament(tournament_id)
         if not data or data['tournament']['status'] == DELETED:
@@ -607,9 +641,10 @@ async def update_tournament(tournament_id: int, changes: dict, actor: str = ACTO
         if not changes:
             return
         if t['status'] != DRAFT and changes.keys() & _DRAFT_SETTINGS:
-            raise ValueError("The format, match length, groups and playoff size can only change before the event starts")
+            raise ValueError("Only the name and date can change once the event starts")
         _check_settings(changes.get('bestOf', t['bestOf']), changes.get('groupCount', t['groupCount']),
                         changes.get('playoffSize', t['playoffSize']))
+        _check_limited(changes.get('limitedType', t['limitedType']), changes.get('setCode', t['setCode']))
         if 'gameFormatId' in changes:
             size = await entrant_size(changes['gameFormatId'])
             if any(len(e['players']) != size for e in data['entrants']):
@@ -627,6 +662,7 @@ async def delete_tournament(tournament_id: int, actor: str = ACTOR) -> None:
         if not rows or rows[0]['status'] == DELETED:
             raise ValueError(f"TournamentID={tournament_id} Not Found")
         if not await sql.exec_transaction([("DELETE FROM TournamentGames WHERE TournamentID = ?", (tournament_id,)),
+                                           _set_decks_active(tournament_id, False, actor),
                                            _touch(tournament_id, actor, DELETED)]):
             raise SystemError(f"Couldn't delete TournamentID={tournament_id}")
         logger.info(f"Tournaments | TournamentID={tournament_id} deleted by {actor}")
@@ -645,7 +681,8 @@ async def end_tournament(tournament_id: int, actor: str = ACTOR) -> dict | None:
             raise ValueError(f"The event is {rows[0]['status']}, not Live")
         if not await sql.exec_transaction([
                 ("UPDATE Tournaments SET Status = ?, EndDate = CAST(CURRENT_TIMESTAMP AS date), UpdateDate = CURRENT_TIMESTAMP, "
-                 "UpdatorID = ? WHERE TournamentID = ?", (COMPLETE, actor, tournament_id))]):
+                 "UpdatorID = ? WHERE TournamentID = ?", (COMPLETE, actor, tournament_id)),
+                _set_decks_active(tournament_id, False, actor)]):
             raise SystemError(f"Couldn't end TournamentID={tournament_id}")
         logger.info(f"Tournaments | TournamentID={tournament_id} ended by {actor}")
         return await _recompute(tournament_id, actor)
@@ -663,7 +700,8 @@ async def reopen_tournament(tournament_id: int, actor: str = ACTOR) -> dict | No
             raise ValueError(f"The event is {rows[0]['status']}, not Complete")
         if not await sql.exec_transaction([
                 ("UPDATE Tournaments SET Status = ?, EndDate = NULL, UpdateDate = CURRENT_TIMESTAMP, UpdatorID = ? "
-                 "WHERE TournamentID = ?", (LIVE, actor, tournament_id))]):
+                 "WHERE TournamentID = ?", (LIVE, actor, tournament_id)),
+                _set_decks_active(tournament_id, True, actor)]):
             raise SystemError(f"Couldn't reopen TournamentID={tournament_id}")
         logger.info(f"Tournaments | TournamentID={tournament_id} reopened by {actor}")
         return await _recompute(tournament_id, actor)
@@ -726,9 +764,52 @@ async def move_entrant(entrant_id: int, offset: int, actor: str = ACTOR) -> None
             raise SystemError(f"Couldn't move EntrantID={entrant_id}")
 
 
+def deck_names(player: dict, event_part: str, taken: set[str]) -> tuple[str, str | None]:
+    """A player's event deck: its Name, and its CentralName or None when Central gets the same. Both
+    go by the username. A player with no account has none, and PlayerName can be a real name, which
+    Central never shows, so there the name is the event's part alone. taken: the lowercased names of
+    the player's other decks; a repeat gets (2), (3) and so on."""
+    base, n = f"{player['username'] or player['playerName']} - {event_part}", 1
+    while (name := base if n == 1 else f"{base} ({n})").lower() in taken:
+        n += 1
+    if player['username']:
+        return name, None
+    return name, event_part if n == 1 else f"{event_part} ({n})"
+
+
+async def planned_decks(data: dict) -> list[dict]:
+    """The decks a draft or sealed event (load_tournament's data) makes when it starts: one for each
+    player who hasn't got one set. Empty for any other event."""
+    t = data['tournament']
+    waiting = [(e['entrantId'], p['playerId']) for e in data['entrants'] for p in e['players'] if p['deckId'] is None]
+    if not t['limitedType'] or not waiting:
+        return []
+    marks = ','.join('?' for _ in waiting)
+    ids = tuple(p for _, p in waiting)
+    rows, owned = await asyncio.gather(
+        sql.select(f"""
+            SELECT p.PlayerID, p.PlayerName,
+                   (SELECT u.Username FROM APIUsers u WHERE u.PlayerID = p.PlayerID ORDER BY u.UserID
+                    OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY)
+            FROM Players p WHERE p.PlayerID IN ({marks})""",
+            headers=['playerId', 'playerName', 'username'], params=ids),
+        sql.select(f"SELECT OwnerID, Name FROM Decks WHERE OwnerID IN ({marks})", headers=['ownerId', 'name'], params=ids))
+    players = {r['playerId']: r for r in rows}
+    taken = defaultdict(set)
+    for r in owned:
+        taken[r['ownerId']].add(r['name'].lower())
+    event_part = f"{t['setCode']} {LIMITED_TYPES[t['limitedType']]} {t['startDate']:%Y-%m-%d}"
+    decks = []
+    for entrant_id, player_id in waiting:
+        name, central_name = deck_names(players[player_id], event_part, taken[player_id])
+        decks.append({'entrantId': entrant_id, 'playerId': player_id, 'name': name, 'centralName': central_name})
+    return decks
+
+
 async def start_tournament(tournament_id: int, actor: str = ACTOR) -> None:
     """Starts a Draft event: splits the entrants into groups by entry order, makes every group
-    round, and sets it Live."""
+    round, and sets it Live. A draft or sealed event also makes its players' decks (planned_decks).
+    All of it or none."""
     async with _lock:
         data = await load_tournament(tournament_id)
         if not data:
@@ -748,8 +829,29 @@ async def start_tournament(tournament_id: int, actor: str = ACTOR) -> None:
                        (g, actor, e)) for g, ids in enumerate(groups, start=1) for e in ids]
         statements += [_insert_match(tournament_id, m, actor) for m in group_matches(groups)]
         statements.append(_touch(tournament_id, actor, LIVE))
-        if not await sql.exec_transaction(statements):
+        decks = await planned_decks(data)
+        try:
+            async with db.transaction() as crsr:
+                for d in decks:
+                    # ArchidektID 1 is "no Archidekt deck".
+                    await crsr.execute(
+                        db.insert_returning_id_sql(
+                            'Decks', ['Name', 'CentralName', 'Description', 'GameFormatID', 'Active', 'ArchidektID', 'OwnerID',
+                                      'TournamentID', 'DeckUUID', 'CreatorID', 'UpdatorID'], 'DeckID',
+                            now_columns=['CreateDate', 'UpdateDate']),
+                        (d['name'], d['centralName'], '', t['gameFormatId'], 1, 1, d['playerId'], tournament_id,
+                         str(uuid.uuid4()), actor, actor))
+                    deck_id = int((await crsr.fetchone())[0])
+                    await crsr.execute("UPDATE TournamentEntrantPlayers SET DeckID = ?, UpdateDate = CURRENT_TIMESTAMP, "
+                                       "UpdatorID = ? WHERE EntrantID = ? AND PlayerID = ?",
+                                       (deck_id, actor, d['entrantId'], d['playerId']))
+                for query, params in statements:
+                    await crsr.execute(query, params)
+        except Exception as exc:
+            logger.error(f"Tournaments | start TournamentID={tournament_id} | {exc}")
             raise SystemError(f"Couldn't start TournamentID={tournament_id}")
+        if decks:
+            logger.info(f"Tournaments | TournamentID={tournament_id} | Made {len(decks)} deck(s)")
 
 
 async def call_time(match_id: int, called: bool = True, actor: str = ACTOR) -> dict | None:
@@ -944,7 +1046,7 @@ async def list_tournaments() -> list[dict]:
     """Every event but the deleted ones, newest first, with its entrant count and champion."""
     return await sql.select("""
         SELECT t.TournamentID, t.Name, t.Status, t.StartDate, t.GameFormatID, gf.GameFormatName, gf.HasTeams,
-               t.BestOf, t.GroupCount, t.PlayoffSize,
+               t.BestOf, t.GroupCount, t.PlayoffSize, t.LimitedType, t.SetCode,
                (SELECT COUNT(*) FROM TournamentEntrants te WHERE te.TournamentID = t.TournamentID),
                (SELECT te.Name FROM TournamentEntrants te WHERE te.TournamentID = t.TournamentID AND te.Placement = 1
                 ORDER BY te.EntrantID OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY)
@@ -953,7 +1055,7 @@ async def list_tournaments() -> list[dict]:
         WHERE t.Status <> ?
         ORDER BY t.StartDate DESC, t.TournamentID DESC""",
         headers=['tournamentId', 'name', 'status', 'startDate', 'gameFormatId', 'gameFormatName', 'hasTeams',
-                 'bestOf', 'groupCount', 'playoffSize', 'entrantCount', 'champion'],
+                 'bestOf', 'groupCount', 'playoffSize', 'limitedType', 'setCode', 'entrantCount', 'champion'],
         params=(DELETED,))
 
 

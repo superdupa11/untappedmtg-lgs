@@ -1,5 +1,7 @@
 {% extends "layout.html" %}
 
+{% from "macros/event_limited.html" import limited_fields %}
+
 {% block title %}New Event · {{ store_brand() }}{% endblock %}
 {% block page_title %}New Event{% endblock %}
 
@@ -25,10 +27,11 @@
             <label class="form-label" for="evDate">Date</label>
             <input class="form-input" id="evDate" type="date" value="{{ today }}" required>
         </div>
+        {{ limited_fields("ev") }}
         <div class="form-group">
             <label class="form-label" for="evFormat">Format</label>
             <select class="form-select" id="evFormat" data-on-change="formatChanged">
-                {% for f in formats %}<option value="{{ f.gameFormatId }}" data-teams="{{ 1 if f.hasTeams else 0 }}">{{ f.name }}{% if f.hasTeams %} (teams of {{ f.teamSize }}){% endif %}</option>{% endfor %}
+                {% for f in formats %}<option value="{{ f.gameFormatId }}" data-teams="{{ 1 if f.hasTeams else 0 }}" data-limited="{{ 1 if f.limited else 0 }}">{{ f.name }}{% if f.hasTeams %} (teams of {{ f.teamSize }}){% endif %}</option>{% endfor %}
             </select>
         </div>
         <div class="form-group">
@@ -60,5 +63,6 @@
     {% endif %}
 </div>
 
+<script src="/static/pages/event_limited.js?version={{ asset_version('pages/event_limited.js') }}"></script>
 <script src="/static/pages/event_new.js?version={{ asset_version('pages/event_new.js') }}"></script>
 {% endblock %}

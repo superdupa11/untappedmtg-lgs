@@ -114,7 +114,9 @@ def view(loaded: dict) -> dict:
             'entrant1Wins': m['entrant1Wins'], 'entrant2Wins': m['entrant2Wins'], 'winner': m['winnerEntrantId'],
             'status': m['status'], 'timeCalled': m['timeCalledAt'] is not None, 'games': games,
         })
-    event = {'name': t['name'], 'status': t['status'], 'startDate': t['startDate'], 'formatName': loaded['format']['name'],
+    limited = tournaments.limited_label(t)
+    format_name = ' · '.join(x for x in (limited, loaded['format']['name']) if x)
+    event = {'name': t['name'], 'status': t['status'], 'startDate': t['startDate'], 'formatName': format_name,
              'hasTeams': has_teams, 'bestOf': t['bestOf'], 'groupCount': t['groupCount'], 'playoffSize': t['playoffSize']}
     return build_event(event, entrants, matches)
 

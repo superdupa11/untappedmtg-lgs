@@ -26,6 +26,7 @@ async function createEvent(e) {
                 bestOf: Number(document.getElementById("evBestOf").value),
                 groupCount: Number(document.getElementById("evGroups").value),
                 playoffSize: Number(document.getElementById("evTop").value),
+                ...limitedValues("ev"),
             }),
         });
         const data = await res.json().catch(() => ({}));

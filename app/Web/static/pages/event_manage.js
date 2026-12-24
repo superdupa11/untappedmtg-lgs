@@ -42,6 +42,7 @@ function saveSettings(e, draft) {
         body.bestOf = Number(document.getElementById("setBestOf").value);
         body.groupCount = Number(document.getElementById("setGroups").value);
         body.playoffSize = Number(document.getElementById("setTop").value);
+        Object.assign(body, limitedValues("set"));
     }
     evApi("PATCH", `/api/events/${TOURNAMENT_ID}`, body);
 }

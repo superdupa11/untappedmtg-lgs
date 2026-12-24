@@ -1,0 +1,16 @@
+{# An event's type and, for a draft or sealed event, its set. static/pages/event_limited.js shows the
+   set code when it applies and narrows the format list (id prefix ~ "Format") to Limited formats. #}
+{% macro limited_fields(prefix, type=None, set_code=None) %}
+<div class="form-group">
+    <label class="form-label" for="{{ prefix }}Type">Event type</label>
+    <select class="form-select" id="{{ prefix }}Type" data-on-change="limitedChanged" data-args='{{ [prefix] | tojson }}'>
+        <option value="">Players bring decks</option>
+        <option value="Booster"{% if type == "Booster" %} selected{% endif %}>Draft</option>
+        <option value="Sealed"{% if type == "Sealed" %} selected{% endif %}>Sealed</option>
+    </select>
+</div>
+<div class="form-group" id="{{ prefix }}SetCodeGroup"{% if not type %} style="display:none;"{% endif %}>
+    <label class="form-label" for="{{ prefix }}SetCode">Set code</label>
+    <input class="form-input" id="{{ prefix }}SetCode" minlength="2" maxlength="10" pattern="[A-Za-z0-9]+" title="Letters and numbers only" autocomplete="off" placeholder="e.g. BLB" value="{{ set_code or '' }}" style="text-transform:uppercase;">
+</div>
+{% endmacro %}

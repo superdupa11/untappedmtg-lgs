@@ -396,7 +396,7 @@ _DECK_FROM = """FROM Decks d
             JOIN Players p ON p.PlayerID = d.OwnerID
             LEFT JOIN GameFormats gf ON gf.GameFormatID = d.GameFormatID
             LEFT JOIN ColorIdentities ci ON ci.IdentityID = d.ColorIdentityID"""
-_DECK_COLUMNS = """d.DeckUUID, p.PlayerUUID AS OwnerPlayerUUID, d.Name, RTRIM(gf.GameFormatCode) AS GameFormatCode,
+_DECK_COLUMNS = """d.DeckUUID, p.PlayerUUID AS OwnerPlayerUUID, COALESCE(d.CentralName, d.Name) AS Name, RTRIM(gf.GameFormatCode) AS GameFormatCode,
                    ci.IdentityCode AS ColorIdentityCode, d.CMC, d.Active, d.CreateDate, d.UpdateDate,
                    CASE WHEN d.ArchidektID IN (0, 1) THEN NULL ELSE d.ArchidektID END AS ArchidektID,
                    d.CommanderImageURL, d.CommanderImageScryfallID, d.CommanderArtist, d.CommanderSetCode,

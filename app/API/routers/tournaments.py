@@ -51,6 +51,19 @@ class EventCreate(BaseModel):
     bestOf: int = 1
     groupCount: int = 1
     playoffSize: int = 4
+    # A draft ('Booster') or sealed ('Sealed') event and its set, or neither.
+    limitedType: Optional[str] = None
+    setCode: Optional[str] = None
+
+
+def _clean_limited(values: dict) -> dict:
+    """An empty type or set code is none, and set codes are kept in capitals."""
+    for key in ('limitedType', 'setCode'):
+        if key in values:
+            values[key] = (values[key] or '').strip() or None
+    if values.get('setCode'):
+        values['setCode'] = values['setCode'].upper()
+    return values
 
 
 class EventPatch(BaseModel):
@@ -60,6 +73,9 @@ class EventPatch(BaseModel):
     bestOf: Optional[int] = None
     groupCount: Optional[int] = None
     playoffSize: Optional[int] = None
+    # null clears these two; leaving one out keeps it.
+    limitedType: Optional[str] = None
+    setCode: Optional[str] = None
 
 
 class EntrantPlayer(BaseModel):
@@ -112,9 +128,11 @@ async def get_event(tournament_id: int):
 @router.post("", status_code=201)
 async def create_event(body: EventCreate, background_tasks: BackgroundTasks,
                        user: UserDB = Depends(require_access("events", "edit"))):
+    limited = _clean_limited({"limitedType": body.limitedType, "setCode": body.setCode})
     try:
         tournament_id = await tournaments.create_tournament(body.name.strip(), body.gameFormatId, body.startDate, body.bestOf,
-                                                            body.groupCount, body.playoffSize, actor=_actor(user))
+                                                            body.groupCount, body.playoffSize, limited["limitedType"],
+                                                            limited["setCode"], actor=_actor(user))
     except (ValueError, SystemError) as exc:
         _fail(exc)
     logger.info(f"Events API | TournamentID={tournament_id} created by {user.username}")
@@ -125,7 +143,8 @@ async def create_event(body: EventCreate, background_tasks: BackgroundTasks,
 @router.patch("/{tournament_id}")
 async def update_event(tournament_id: int, body: EventPatch, background_tasks: BackgroundTasks,
                        user: UserDB = Depends(require_access("events", "edit"))):
-    changes = body.model_dump(exclude_none=True)
+    changes = _clean_limited({k: v for k, v in body.model_dump(exclude_unset=True).items()
+                              if v is not None or k in ('limitedType', 'setCode')})
     if 'name' in changes:
         changes['name'] = changes['name'].strip()
     try:

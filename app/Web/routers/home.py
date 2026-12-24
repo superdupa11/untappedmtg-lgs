@@ -1595,6 +1595,7 @@ async def deck_detail(request: Request, deck_id: int, current_user: UserDB | Non
 def _event_list_item(t: dict, today: date) -> dict:
     """One row of an event list (macros/event.html's event_card)."""
     from API.handlers.event_view import date_label
+    from API.handlers.tournaments import limited_label
     d = t.get('startDate')
     noun = 'team' if t.get('hasTeams') else 'player'
     n = t.get('entrantCount') or 0
@@ -1604,7 +1605,7 @@ def _event_list_item(t: dict, today: date) -> dict:
         pill = {'text': 'Upcoming' if not d or d >= today else 'Not started', 'kind': 'upcoming'}
     else:
         pill = {'text': 'Final' if t.get('champion') else 'Ended', 'kind': 'final'}
-    sub = ' · '.join(x for x in (date_label(d), t.get('gameFormatName'), f"{n} {noun}{'' if n == 1 else 's'}") if x)
+    sub = ' · '.join(x for x in (date_label(d), limited_label(t), t.get('gameFormatName'), f"{n} {noun}{'' if n == 1 else 's'}") if x)
     return {
         'url': f"/events/{t['tournamentId']}", 'name': t['name'], 'live': t['status'] == 'Live',
         'month': f"{d:%b}" if d else '', 'day': d.day if d else '–', 'pill': pill,
@@ -1628,7 +1629,7 @@ async def _event_formats() -> list[dict]:
     """The formats an event can use: a duel, or two teams."""
     rows = await sql_h.select("SELECT GameFormatID, GameFormatName, PlayerCount, HasTeams FROM GameFormats ORDER BY GameFormatName, GameFormatID",
                               headers=['gameFormatId', 'name', 'playerCount', 'hasTeams'])
-    return [{**r, 'teamSize': r['playerCount'] // 2 if r['hasTeams'] else 1} for r in rows
+    return [{**r, 'teamSize': r['playerCount'] // 2 if r['hasTeams'] else 1, 'limited': 'limited' in r['name'].lower()} for r in rows
             if (r['hasTeams'] and r['playerCount'] % 2 == 0) or (not r['hasTeams'] and r['playerCount'] == 2)]
 
 
@@ -1756,6 +1757,10 @@ async def event_manage_page(request: Request, tournament_id: int):
     if t['status'] == tm.DRAFT and data['entrants']:
         split = tm.split_groups([e['entrantId'] for e in data['entrants']], t['groupCount'])
         groups = {e: tm.group_letter(g) for g, ids in enumerate(split, start=1) for e in ids}
+    new_decks = {}
+    if t['status'] == tm.DRAFT:
+        for d in await tm.planned_decks(data):
+            new_decks.setdefault(d['entrantId'], []).append(d['name'])
     ties = [{'entrantIds': tie['entrantIds'], 'blocking': tie['blocking'],
              'names': [names.get(e, f"Entrant {e}") for e in tie['entrantIds']]} for tie in data['ties']]
     try:
@@ -1765,7 +1770,8 @@ async def event_manage_page(request: Request, tournament_id: int):
         entrant_decks = []
 
     return templates.TemplateResponse(request, "event_manage.html", {
-        "event": data['view'], "t": t, "tournament_id": tournament_id, "format": fmt, "formats": formats,
+        "event": data['view'], "t": t, "limited": tm.limited_label(t), "new_decks": new_decks,
+        "tournament_id": tournament_id, "format": fmt, "formats": formats,
         "entrants": [{**e, 'displayName': names[e['entrantId']], 'group': groups.get(e['entrantId']),
                       'playerNames': [players.get(p['playerId'], '') for p in e['players']]} for e in data['entrants']],
         "matches": matches, "unattached": unattached, "eligible": eligible, "ties": ties,

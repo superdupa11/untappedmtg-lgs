@@ -8,7 +8,8 @@ from itertools import combinations
 
 from API.handlers.tournaments import (
     BYE, COMPLETE, LIVE, OPEN, PENDING, PLAYOFF, GROUP,
-    bracket_seed_order, compute, entrants_for_game, group_matches, round_robin, split_groups)
+    _check_limited, bracket_seed_order, compute, deck_names, entrants_for_game, group_matches, limited_label,
+    round_robin, split_groups)
 
 
 class Event:
@@ -422,6 +423,34 @@ class AttachTests(unittest.TestCase):
     def test_one_v_one(self):
         self.assertEqual(entrants_for_game({7: None, 8: None}, {1: {7}, 2: {8}, 3: {9}}), (1, 2))
         self.assertIsNone(entrants_for_game({7: None, 8: None, 9: None}, {1: {7}, 2: {8}, 3: {9}}))
+
+
+class LimitedTests(unittest.TestCase):
+    PART = 'BLB Sealed 2026-08-24'
+
+    def test_deck_goes_by_the_username_here_and_on_central(self):
+        self.assertEqual(deck_names({'username': 'alice', 'playerName': 'Alice Chen'}, self.PART, set()),
+                         ('alice - BLB Sealed 2026-08-24', None))
+
+    def test_a_player_without_an_account_isnt_named_on_central(self):
+        self.assertEqual(deck_names({'username': None, 'playerName': 'Alice Chen'}, self.PART, set()),
+                         ('Alice Chen - BLB Sealed 2026-08-24', self.PART))
+
+    def test_a_repeated_name_is_numbered(self):
+        taken = {'alice chen - blb sealed 2026-08-24', 'alice chen - blb sealed 2026-08-24 (2)'}
+        self.assertEqual(deck_names({'username': None, 'playerName': 'Alice Chen'}, self.PART, taken),
+                         ('Alice Chen - BLB Sealed 2026-08-24 (3)', 'BLB Sealed 2026-08-24 (3)'))
+
+    def test_type_and_set_code_go_together(self):
+        for fine in ((None, None), ('Booster', 'BLB'), ('Sealed', 'CUBE')):
+            _check_limited(*fine)
+        for bad in (('Sealed', None), (None, 'BLB'), ('Draft', 'BLB'), ('Sealed', 'blb'), ('Sealed', 'B-1'), ('Sealed', 'B')):
+            with self.assertRaises(ValueError, msg=bad):
+                _check_limited(*bad)
+
+    def test_label(self):
+        self.assertEqual(limited_label({'limitedType': 'Booster', 'setCode': 'BLB'}), 'Draft · BLB')
+        self.assertIsNone(limited_label({'limitedType': None, 'setCode': None}))
 
 
 if __name__ == '__main__':

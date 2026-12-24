@@ -40,7 +40,12 @@ PATCH_COLUMNS = {
 
 
 async def patch_deck(deck_id: int, changes: dict, updator: str = None) -> bool:
-    """MTG_Stats_Patch_Deck. `changes` uses the API's field names; None values are left alone."""
+    """MTG_Stats_Patch_Deck. `changes` uses the API's field names; None values are left alone. A new
+    name also goes to Central, in place of the one an event gave the deck (CentralName)."""
+    name = next((v for k, v in changes.items() if k.lower() == 'name'), None)
+    if name is not None and not await sql.execute_ok(
+            "UPDATE Decks SET CentralName = NULL WHERE DeckID = ? AND CentralName IS NOT NULL AND Name <> ?", (deck_id, clip(255)(name))):
+        return False
     return await patch('Decks', 'DeckID', deck_id, changes, PATCH_COLUMNS,
                        stamp={'UpdateDate': None, 'UpdatorID': updator or PATCH_UPDATOR})
 

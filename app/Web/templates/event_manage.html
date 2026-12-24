@@ -1,5 +1,7 @@
 {% extends "layout.html" %}
 
+{% from "macros/event_limited.html" import limited_fields %}
+
 {% block title %}Run {{ event.name if event else 'Event' }} · {{ store_brand() }}{% endblock %}
 {% block page_title %}Run Event{% endblock %}
 
@@ -42,7 +44,7 @@
         <div>
             <div class="ev-eyebrow"><a href="/events">Events</a> · Run event</div>
             <h1 class="page-title">{{ t.name }}</h1>
-            <p class="page-subtitle">{{ date_label }}{% if format %} · {{ format.name }}{% endif %} · Best of {{ t.bestOf }} · {{ t.groupCount }} group{{ 's' if t.groupCount > 1 }} · Top {{ t.playoffSize }}</p>
+            <p class="page-subtitle">{{ date_label }}{% if limited %} · {{ limited }}{% endif %}{% if format %} · {{ format.name }}{% endif %} · Best of {{ t.bestOf }} · {{ t.groupCount }} group{{ 's' if t.groupCount > 1 }} · Top {{ t.playoffSize }}</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <span class="ev-pill ev-pill--{{ event.pill.kind }}">{{ event.pill.text }}</span>
@@ -76,7 +78,7 @@
             <tr>
                 <td class="ev-num">{{ loop.index }}</td>
                 {% if t.groupCount > 1 %}<td>{{ e.group }}</td>{% endif %}
-                <td style="font-weight:600;">{{ e.displayName }}</td>
+                <td><span style="font-weight:600;">{{ e.displayName }}</span>{% for name in new_decks.get(e.entrantId, []) %}<div class="rm-sub">Deck: {{ name }}</div>{% endfor %}</td>
                 {% if has_teams %}<td class="rm-sub">{{ e.playerNames | join(' · ') }}</td>{% endif %}
                 <td><div class="rm-actions">
                     <button class="btn btn-secondary btn-sm" {% if loop.first %}disabled{% endif %} data-on-click="evApi" data-args='{{ ["POST", ("/api/events/entrants/" ~ e.entrantId ~ "/move"), {"offset": -1}] | tojson }}' aria-label="Move up">↑</button>
@@ -117,7 +119,10 @@
                 <div class="form-group"><label class="form-label" for="setName">Name</label><input class="form-input" id="setName" maxlength="100" required value="{{ t.name }}"></div>
                 <div class="form-group"><label class="form-label" for="setDate">Date</label><input class="form-input" id="setDate" type="date" required value="{{ t.startDate.isoformat() if t.startDate else '' }}"></div>
                 <div class="form-group"><label class="form-label" for="setFormat">Format</label>
-                    <select class="form-select" id="setFormat">{% for f in formats %}<option value="{{ f.gameFormatId }}" {% if f.gameFormatId == t.gameFormatId %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></div>
+                    <select class="form-select" id="setFormat">{% for f in formats %}<option value="{{ f.gameFormatId }}" data-limited="{{ 1 if f.limited else 0 }}" {% if f.gameFormatId == t.gameFormatId %}selected{% endif %}>{{ f.name }}</option>{% endfor %}</select></div>
+            </div>
+            <div class="rm-row" style="margin-top:10px;">
+                {{ limited_fields("set", t.limitedType, t.setCode) }}
             </div>
             <div class="rm-row" style="margin-top:10px;">
                 <div class="form-group"><label class="form-label" for="setBestOf">Match length</label>
@@ -134,7 +139,7 @@
     <div class="rm-card">
         <h2>Start</h2>
         {% set needed = [2 * t.groupCount, t.playoffSize] | max %}
-        <p class="rm-note">Starting makes every group round's pairings. After that, games logged in {{ format.name if format else 'this format' }} attach to their match by who played them. {% if entrants | length < needed %}This event needs at least {{ needed }} {{ 'teams' if has_teams else 'players' }}.{% endif %}</p>
+        <p class="rm-note">Starting makes every group round's pairings. After that, games logged in {{ format.name if format else 'this format' }} attach to their match by who played them. {% if limited %}It also makes the decks listed above, ready to pick on the tablet. They turn inactive when the event ends. {% endif %}{% if entrants | length < needed %}This event needs at least {{ needed }} {{ 'teams' if has_teams else 'players' }}.{% endif %}</p>
         <button class="btn btn-primary" {% if entrants | length < needed %}disabled{% endif %} data-on-click="evApi" data-args='{{ ["POST", ("/api/events/" ~ tournament_id ~ "/start"), none, "Start the event? Entrants and settings lock."] | tojson }}'>Start event</button>
     </div>
 
@@ -281,6 +286,7 @@
 
 {% if event %}
 <script type="application/json" id="event-manage-data">{{ {"tournamentId": tournament_id} | tojson }}</script>
+<script src="/static/pages/event_limited.js?version={{ asset_version('pages/event_limited.js') }}"></script>
 <script src="/static/pages/event_manage.js?version={{ asset_version('pages/event_manage.js') }}"></script>
 {% endif %}
 {% endblock %}

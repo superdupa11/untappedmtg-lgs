@@ -247,6 +247,8 @@ CREATE TABLE public.decks (
     commander2imagescryfallid character varying(36),
     commander2artist character varying(255),
     commander2setcode character varying(10),
+    tournamentid integer,
+    centralname character varying(255),
     CONSTRAINT decks_name_check CHECK ((char_length((name)::text) <= 255))
 );
 
@@ -1080,6 +1082,9 @@ CREATE TABLE public.tournaments (
     creatorid character varying(50) NOT NULL,
     updatedate timestamp(3) without time zone NOT NULL,
     updatorid character varying(50) NOT NULL,
+    limitedtype character varying(10),
+    setcode character varying(10),
+    CONSTRAINT ck_tournaments_limited CHECK ((((limitedtype IS NULL) AND (setcode IS NULL)) OR (((limitedtype)::text = ANY ((ARRAY['Booster'::character varying, 'Sealed'::character varying])::text[])) AND (setcode IS NOT NULL)))),
     CONSTRAINT tournaments_name_check CHECK ((char_length((name)::text) <= 100))
 );
 
@@ -1439,6 +1444,13 @@ ALTER TABLE ONLY public.tournamentstandings
 
 
 --
+-- Name: ix_decks_tournamentid; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_decks_tournamentid ON public.decks USING btree (tournamentid) WHERE (tournamentid IS NOT NULL);
+
+
+--
 -- Name: ix_gamedetails_gameid_positionid; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1549,6 +1561,14 @@ CREATE UNIQUE INDEX uq_tournaments_tournamentuuid ON public.tournaments USING bt
 
 ALTER TABLE ONLY public.apiusers
     ADD CONSTRAINT fk_apiusers_roles FOREIGN KEY (roleid) REFERENCES public.roles(roleid);
+
+
+--
+-- Name: decks fk_decks_tournaments; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.decks
+    ADD CONSTRAINT fk_decks_tournaments FOREIGN KEY (tournamentid) REFERENCES public.tournaments(tournamentid);
 
 
 --

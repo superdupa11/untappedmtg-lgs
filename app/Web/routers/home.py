@@ -339,6 +339,23 @@ def viewer_context(request: Request) -> dict:
             "can": lambda area, level: bool(viewer and viewer.can(area, level))}
 
 
+def short_date(value: str) -> str:
+    """games_list's "12-02-2026" as "Dec 2", with the year when it isn't this one."""
+    try:
+        day = datetime.strptime(value, "%m-%d-%Y")
+    except (TypeError, ValueError):
+        return value or ""
+    return f"{day:%b} {day.day}" + ("" if day.year == datetime.now().year else f", {day.year}")
+
+
+def short_time(value: str) -> str:
+    """games_list's "01h 05m" as "1h 05m", and "00h 42m" as "42m"."""
+    hours, _, minutes = str(value or "").partition("h ")
+    if not (hours.isdigit() and minutes[:-1].isdigit()):
+        return value or ""
+    return f"{int(hours)}h {minutes}" if int(hours) else f"{int(minutes[:-1])}m"
+
+
 templates = Jinja2Templates(directory=_WEB_DIR / "templates", context_processors=[viewer_context])
 # A template rendered without a request sees what a guest does.
 templates.env.globals.update(access=None, can=lambda area, level: False)
@@ -346,6 +363,8 @@ templates.env.filters['deck_abbr'] = _deck_abbr
 # Identity rings / color dots (macros/components.html) take color letters in WUBRG order.
 templates.env.filters['color_chars'] = color_identity_chars
 templates.env.filters['color_name'] = color_identity_name
+templates.env.filters['short_date'] = short_date
+templates.env.filters['short_time'] = short_time
 # Nav wordmark on every page. Not `store_name`: a few routes already pass that in their context,
 # which would shadow a global of the same name.
 templates.env.globals['store_brand'] = cf.get_store_name

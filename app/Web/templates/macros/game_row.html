@@ -1,0 +1,47 @@
+{% from "macros/components.html" import identity_ring %}
+{# ── game_row ──────────────────────────────────────────────────────────────
+   A game on the phone's /games list: who won with what, then a row per seat with its deck
+   and how it went out (the winner's row has their final life). The whole card links to the game.
+   game: one of games_list's games
+   viewer_player_id: the signed-in player, for the WIN/LOSS badge; none for no badge
+#}
+{% macro render(game, viewer_player_id=none) %}
+{% set winner = (game.players | selectattr('deckId','equalto',game.winningDeckId) | first) if game.winningDeckId else none %}
+{# In a team game the winning deck's teammates won too: its player first, then theirs #}
+{% set winners = ([winner] + (game.players | selectattr('won') | rejectattr('deckId','equalto',game.winningDeckId) | list)) if winner else [] %}
+{% set mine = (game.players | selectattr('playerId','equalto',viewer_player_id) | list) if viewer_player_id else [] %}
+<a class="gamerow" href="/games/{{ game.gameId }}" data-recent='{{ {"type": "game", "label": "Game #" ~ game.gameId, "url": "/games/" ~ game.gameId} | tojson }}'>
+    <div class="gr-top">
+        {# The winner's art in a ring of the winning deck's colors #}
+        <span class="gr-art id-ring" style="--ring: {{ identity_ring((winner.commanderColors if winner else none) | color_chars) }}"><span class="id-ring__inner" {% if game.winnerCommanderArtUrl %}style="background-image:url('{{ game.winnerCommanderArtUrl }}');"{% endif %}></span></span>
+        <div class="gr-body">
+            <div class="gr-line">
+                <span class="gr-winner">{% if winner %}<span class="gr-star" aria-label="Winner">★</span> {% for p in winners %}{{ p.displayName or p.playerName }}{% if not loop.last %} &amp; {% endif %}{% endfor %}{% else %}No winner{% endif %}</span>
+                {% if game.createDate %}<span class="gr-date">{{ game.createDate | short_date }}</span>{% endif %}
+            </div>
+            {% if winner %}<div class="gr-deck">{{ winners | map(attribute='deckName') | join(' & ') }}</div>{% endif %}
+            <div class="gr-line">
+                <span class="gr-meta">#{{ game.gameId }}{% if game.gameFormatCode or game.gameFormatName %} · {{ game.gameFormatCode or game.gameFormatName }}{% endif %}{% if game.gameTime %} · {{ game.gameTime | short_time }}{% endif %}</span>
+                {% if mine and winner %}{% set won = mine | selectattr('won') | list %}<span class="badge {{ 'badge-success' if won else 'badge-muted' }}">{{ 'WIN' if won else 'LOSS' }}</span>{% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="gr-seats">
+        {% for p in game.players %}
+        <div class="gr-seat{% if p.won %} gr-seat--won{% endif %}">
+            <span class="gr-num" style="--ring: {{ identity_ring(p.commanderColors | color_chars) }}"><span>{{ p.turnOrder if p.turnOrder is not none else '·' }}</span></span>
+            <div class="gr-who">
+                <span class="gr-name">{{ p.displayName or p.playerName }}</span>
+                <span class="gr-with">{{ p.deckName }}</span>
+            </div>
+            <span class="gr-end">
+                {%- if p.won and (p.lifeTotal or 0) <= 0 %}Won
+                {%- elif not p.won and (p.eliminationCardName or p.eliminationMethod) %}{{ p.eliminationCardName or p.eliminationMethod }}
+                {%- elif p.lifeTotal is not none %}<strong>{{ p.lifeTotal }}</strong> life
+                {%- endif -%}
+            </span>
+        </div>
+        {% endfor %}
+    </div>
+</a>
+{% endmacro %}

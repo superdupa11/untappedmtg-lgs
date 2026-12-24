@@ -3467,7 +3467,7 @@ body.shell-locked { overflow: hidden; }
   .mstat .v { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--text); line-height: 1; }
   .mstat .l { font-size: 10px; font-weight: 700; letter-spacing: var(--track-label); text-transform: uppercase; color: var(--text-muted); margin-top: 6px; }
 
-  /* ── Mobile row card (recent games, leaderboard rows, games list) ── */
+  /* ── Mobile row card (recent games, leaderboard rows) ── */
   .rowcard {
     display: flex; align-items: center; gap: 12px; background: var(--surface-lit); border: 1px solid var(--border);
     border-radius: var(--radius); box-shadow: var(--elev); padding: 12px; margin-bottom: 8px; min-height: 64px;
@@ -3478,7 +3478,7 @@ body.shell-locked { overflow: hidden; }
     background: repeating-linear-gradient(135deg, var(--stripe-a), var(--stripe-a) 5px, var(--stripe-b) 5px, var(--stripe-b) 10px);
     background-size: cover; background-position: center;
   }
-  /* Game rows: the winner's art in a ring of the winning deck's colors */
+  /* Home's game rows: the winner's art in a ring of the winning deck's colors */
   .rowcard .art-ring { width: 46px; height: 46px; flex: none; --ring-w: 2.5px; border-radius: 10px; box-shadow: none; }
   .rowcard .art-ring .art { width: 100%; height: 100%; border: none; border-radius: 7.5px; background-color: var(--art-inner); }
   .rowcard .body { flex: 1; min-width: 0; }
@@ -3487,6 +3487,35 @@ body.shell-locked { overflow: hidden; }
   .rowcard .pips { display: flex; gap: 3px; flex: none; }
   .rowcard .pip { width: 17px; height: 17px; display: block; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.6)); }
   .rowcard .wr { font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--success); flex: none; }
+
+  /* ── Games list card: the winner on top, then a row per seat (macros/game_row.html) ── */
+  .gamerow {
+    display: block; background: var(--surface-lit); border: 1px solid var(--border); border-radius: var(--radius-lg);
+    box-shadow: var(--elev); margin-bottom: 12px; overflow: hidden; color: inherit;
+  }
+  .gamerow, .gamerow:hover { color: var(--text); text-decoration: none; }
+  .gr-top { display: flex; align-items: center; gap: 11px; padding: 11px 12px 9px; }
+  .gr-art { width: 52px; height: 52px; flex: none; --ring-w: 2.5px; border-radius: 10px; box-shadow: none; }
+  .gr-art .id-ring__inner { border-radius: 7.5px; background-size: cover; background-position: center; }
+  .gr-body, .gr-who { flex: 1; min-width: 0; }
+  .gr-line { display: flex; align-items: center; gap: 8px; }
+  .gr-winner, .gr-deck, .gr-meta, .gr-name, .gr-with, .gr-end { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gr-winner { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; }
+  .gr-star { color: var(--gold); }
+  .gr-deck { font-size: 13px; color: var(--text-2); }
+  .gr-meta { flex: 1; min-width: 0; font-size: 12px; color: var(--text-muted); }
+  .gr-date { flex: none; font-size: 12px; color: var(--text-muted); }
+  .gr-seat { display: flex; align-items: center; gap: 9px; padding: 7px 12px; border-top: 1px solid var(--hairline); }
+  .gr-seat--won { background: var(--gold-band); }
+  .gr-num { width: 20px; height: 20px; flex: none; padding: 2px; border-radius: 50%; background: var(--ring, var(--border)); }
+  .gr-num span { display: grid; place-items: center; height: 100%; border-radius: 50%; background: #0a0a09; color: #fff; font-size: 10px; font-weight: 700; line-height: 1; }
+  .gr-name, .gr-with { display: block; }
+  .gr-name { font-size: 13px; font-weight: 600; }
+  .gr-seat--won .gr-name { color: var(--gold); }
+  .gr-with { font-size: 11.5px; color: var(--text-muted); }
+  .gr-end { flex: none; max-width: 38%; font-size: 12px; color: var(--text-muted); }
+  .gr-end strong { font-size: 14px; font-variant-numeric: tabular-nums; }
+  .gr-seat--won .gr-end strong { color: var(--success); }
 
   /* ── Leaderboard mobile rows — rank | avatar | name + secondary stats + last-5 form | sort stat ── */
   .lbrow { gap: 10px; padding: 10px 12px; }

@@ -1,6 +1,7 @@
 {% extends "layout.html" %}
 {% from "macros/game_card.html" import render as game_card %}
-{% from "macros/components.html" import pagination, identity_ring %}
+{% from "macros/game_row.html" import render as game_row %}
+{% from "macros/components.html" import pagination %}
 
 {% block page_title %}Games{% endblock %}
 {% block filter_title %}Filter Games{% endblock %}
@@ -100,18 +101,7 @@
 
     <div class="mobile-shell-only" id="gameMobileList">
         {% for game in games %}
-        {% set winner = (game.players | selectattr('deckId','equalto',game.winningDeckId) | first) %}
-        <a class="rowcard" href="/games/{{ game.gameId }}" data-recent='{{ {"type": "game", "label": "Game #" ~ game.gameId, "url": "/games/" ~ game.gameId} | tojson }}'>
-            {# The winner's art in a ring of the winning deck's colors #}
-            <span class="art-ring id-ring" style="--ring: {{ identity_ring((winner.commanderColors if winner else none) | color_chars) }}"><span class="art id-ring__inner" {% if game.winnerCommanderArtUrl %}style="background-image:url('{{ game.winnerCommanderArtUrl }}');"{% endif %}></span></span>
-            <div class="body">
-                <div class="t">Game #{{ game.gameId }}{% if winner %} · {{ winner.deckName }}{% endif %}</div>
-                <div class="s">Winner {{ winner.displayName or winner.playerName if winner else '—' }} · {{ game.players | length }} players{% if game.gameTime %} · {{ game.gameTime }}{% endif %}</div>
-            </div>
-            {% if viewer_player_id and game.players | selectattr('playerId','equalto',viewer_player_id) | list %}
-            <span class="badge {% if winner and winner.playerId == viewer_player_id %}badge-success{% else %}badge-muted{% endif %}">{% if winner and winner.playerId == viewer_player_id %}WIN{% else %}LOSS{% endif %}</span>
-            {% endif %}
-        </a>
+        {{ game_row(game, viewer_player_id) }}
         {% else %}
         <div class="card">
             <div class="empty-state">

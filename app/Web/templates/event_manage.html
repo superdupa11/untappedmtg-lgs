@@ -44,11 +44,12 @@
         <div>
             <div class="ev-eyebrow"><a href="/events">Events</a> · Run event</div>
             <h1 class="page-title">{{ t.name }}</h1>
-            <p class="page-subtitle">{{ date_label }}{% if limited %} · {{ limited }}{% endif %}{% if format %} · {{ format.name }}{% endif %} · Best of {{ t.bestOf }} · {{ t.groupCount }} group{{ 's' if t.groupCount > 1 }} · Top {{ t.playoffSize }}</p>
+            <p class="page-subtitle">{{ date_label }}{% if limited %} · {{ limited }}{% endif %}{% if format %} · {{ format.name }}{% endif %} · Best of {{ t.bestOf }} · {% if swiss %}Swiss{% if t.roundCount %}, {{ t.roundCount }} round{{ 's' if t.roundCount > 1 }}{% endif %}{% else %}{{ t.groupCount }} group{{ 's' if t.groupCount > 1 }}{% endif %} · {% if t.playoffSize %}Top {{ t.playoffSize }}{% else %}No playoff{% endif %}</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <span class="ev-pill ev-pill--{{ event.pill.kind }}">{{ event.pill.text }}</span>
             <a class="btn btn-secondary btn-sm" href="/events/{{ tournament_id }}">Live page</a>
+            <a class="btn btn-secondary btn-sm" href="/events/{{ tournament_id }}/pairings?tv=1">Pairings screen</a>
             <a class="btn btn-secondary btn-sm" href="/events/{{ tournament_id }}?tv=1">TV view</a>
         </div>
     </div>
@@ -69,7 +70,7 @@
     {% set has_teams = format and format.hasTeams %}
     <div class="rm-card">
         <h2>{{ 'Teams' if has_teams else 'Players' }} ({{ entrants | length }})</h2>
-        <p class="rm-note">The order here splits the groups and sets the pairings{% if t.groupCount > 1 %}: entrants are cut into {{ t.groupCount }} groups in this order{% endif %}.{% if has_teams %} Team names show publicly on UntappedMTG Central.{% endif %}</p>
+        <p class="rm-note">{% if swiss %}The order here sets round 1: the top half plays the bottom half, first against first. For a draft, list the players in seat order and everyone plays the player across the table.{% else %}The order here splits the groups and sets the pairings{% if t.groupCount > 1 %}: entrants are cut into {{ t.groupCount }} groups in this order{% endif %}.{% endif %}{% if has_teams %} Team names show publicly on UntappedMTG Central.{% endif %}</p>
         {% if entrants %}
         <table class="rm-table">
             <thead><tr><th>#</th>{% if t.groupCount > 1 %}<th>Group</th>{% endif %}<th>{{ 'Team' if has_teams else 'Player' }}</th>{% if has_teams %}<th>Players</th>{% endif %}<th></th></tr></thead>
@@ -127,10 +128,14 @@
             <div class="rm-row" style="margin-top:10px;">
                 <div class="form-group"><label class="form-label" for="setBestOf">Match length</label>
                     <select class="form-select" id="setBestOf">{% for b in (1, 3) %}<option value="{{ b }}" {% if b == t.bestOf %}selected{% endif %}>Best of {{ b }}</option>{% endfor %}</select></div>
-                <div class="form-group"><label class="form-label" for="setGroups">Groups</label>
-                    <select class="form-select" id="setGroups">{% for g in (1, 2, 3, 4) %}<option value="{{ g }}" {% if g == t.groupCount %}selected{% endif %}>{{ g }}</option>{% endfor %}</select></div>
-                <div class="form-group"><label class="form-label" for="setTop">Advance</label>
-                    <select class="form-select" id="setTop">{% for n in (2, 4, 8) %}<option value="{{ n }}" {% if n == t.playoffSize %}selected{% endif %}>Top {{ n }}</option>{% endfor %}</select></div>
+                <div class="form-group"><label class="form-label" for="setPairing">Pairings</label>
+                    <select class="form-select" id="setPairing" data-on-change="pairingChanged" data-args='["set"]'><option value="RoundRobin">Round robin</option><option value="Swiss" {% if swiss %}selected{% endif %}>Swiss</option></select></div>
+                <div class="form-group" id="setRoundsGroup"><label class="form-label" for="setRounds">Rounds</label>
+                    <select class="form-select" id="setRounds"><option value="">Automatic ({{ suggested_rounds }} now)</option>{% for n in range(1, max_rounds + 1) %}<option value="{{ n }}" {% if n == t.roundCount %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
+                <div class="form-group" id="setGroupsGroup"><label class="form-label" for="setGroups">Groups</label>
+                    <select class="form-select" id="setGroups" data-on-change="pairingChanged" data-args='["set"]'>{% for g in (1, 2, 3, 4) %}<option value="{{ g }}" {% if g == t.groupCount %}selected{% endif %}>{{ g }}</option>{% endfor %}</select></div>
+                <div class="form-group"><label class="form-label" for="setTop">Playoff</label>
+                    <select class="form-select" id="setTop"><option value="0" {% if t.playoffSize == 0 %}selected{% endif %}>No playoff</option>{% for n in (2, 4, 8) %}<option value="{{ n }}" {% if n == t.playoffSize %}selected{% endif %}>Top {{ n }}</option>{% endfor %}</select></div>
                 <button class="btn btn-secondary" type="submit">Save settings</button>
             </div>
         </form>
@@ -139,19 +144,68 @@
     <div class="rm-card">
         <h2>Start</h2>
         {% set needed = [2 * t.groupCount, t.playoffSize] | max %}
-        <p class="rm-note">Starting makes every group round's pairings. After that, games logged in {{ format.name if format else 'this format' }} attach to their match by who played them. {% if limited %}It also makes the decks listed above, ready to pick on the tablet. They turn inactive when the event ends. {% endif %}{% if entrants | length < needed %}This event needs at least {{ needed }} {{ 'teams' if has_teams else 'players' }}.{% endif %}</p>
+        <p class="rm-note">{% if swiss %}Starting pairs round 1. You pair each later round here once the last one is finished.{% else %}Starting makes every group round's pairings.{% endif %} After that, games logged in {{ format.name if format else 'this format' }} attach to their match by who played them. {% if limited %}It also makes the decks listed above, ready to pick on the tablet. They turn inactive when the event ends. {% endif %}{% if entrants | length < needed %}This event needs at least {{ needed }} {{ 'teams' if has_teams else 'players' }}.{% endif %}</p>
         <button class="btn btn-primary" {% if entrants | length < needed %}disabled{% endif %} data-on-click="evApi" data-args='{{ ["POST", ("/api/events/" ~ tournament_id ~ "/start"), none, "Start the event? Entrants and settings lock."] | tojson }}'>Start event</button>
     </div>
 
     {% else %}
     {# ── Running or finished ── #}
+    {% if swiss and t.status == 'Live' and not playoff_started %}
+    <div class="rm-card">
+        <h2>Round {{ latest_round }} of {{ t.roundCount }}</h2>
+        {% if next_step and next_step.kind == 'round' %}
+        <p class="rm-note">Every match is finished. Check the results and drop anyone who's leaving, then pair the next round.</p>
+        <button class="btn btn-primary" data-on-click="evApi" data-args='{{ ["POST", ("/api/events/" ~ tournament_id ~ "/rounds"), {"round": next_step.number}] | tojson }}'>Pair round {{ next_step.number }}</button>
+        {% elif next_step %}
+        <p class="rm-note">Every round is finished. Check the results and drop anyone who's leaving, then start the playoff with the top {{ next_step.size }}.</p>
+        <button class="btn btn-primary" data-on-click="evApi" data-args='{{ ["POST", ("/api/events/" ~ tournament_id ~ "/playoff"), none, ("Start the playoff with the top " ~ next_step.size ~ "?")] | tojson }}'>Start the playoff</button>
+        {% elif ties %}
+        <p class="rm-note">Every round is finished. Break the tie below to carry on.</p>
+        {% else %}
+        <p class="rm-note">{% if latest_round < t.roundCount %}You can pair round {{ latest_round + 1 }} once every match is finished.{% else %}This is the last round.{% endif %}</p>
+        {% endif %}
+        {% if can_pair_again %}<button class="btn btn-secondary" data-on-click="evApi" data-args='{{ ["POST", ("/api/events/" ~ tournament_id ~ "/rounds"), {"round": latest_round, "again": true}, ("Replace round " ~ latest_round ~ "'s pairings with new ones?")] | tojson }}'>Pair round {{ latest_round }} again</button>{% endif %}
+        <form class="rm-row" style="margin-top:14px;" data-on-submit="saveRounds" data-args='["$event"]'>
+            <div class="form-group" style="flex:0 1 160px;"><label class="form-label" for="liveRounds">Number of rounds</label>
+                <select class="form-select" id="liveRounds">{% for n in range(latest_round, max_rounds + 1) %}<option value="{{ n }}" {% if n == t.roundCount %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
+            <button class="btn btn-secondary" type="submit">Save</button>
+        </form>
+    </div>
+    {% endif %}
+
+    {% if swiss_rows %}
+    <div class="rm-card">
+        <h2>Standings</h2>
+        <p class="rm-note">Someone who drops keeps their results but isn't paired again. If their match isn't finished, their opponent wins it.</p>
+        <div style="overflow-x:auto;">
+        <table class="rm-table">
+            <thead><tr><th>#</th><th>{{ 'Team' if format and format.hasTeams else 'Player' }}</th><th>Pts</th><th>W–L–D</th><th>Opp %</th><th>Game %</th><th>Opp game %</th><th>Margin</th><th></th></tr></thead>
+            <tbody>
+            {% for r in swiss_rows %}
+            <tr>
+                <td class="ev-num">{{ r.place }}{% if r.tied %}={% endif %}</td>
+                <td style="font-weight:600;">{{ r.name }}{% if r.dropped %} <span class="ev-dropped">Dropped</span>{% endif %}</td>
+                <td class="ev-num">{{ r.points }}</td><td class="ev-num" style="white-space:nowrap;">{{ r.wins }}–{{ r.losses }}–{{ r.draws }}</td>
+                <td class="ev-num">{{ r.opponentWinPct }}</td><td class="ev-num">{{ r.gameWinPct }}</td><td class="ev-num">{{ r.opponentGameWinPct }}</td><td class="ev-num">{{ r.margin }}</td>
+                <td><div class="rm-actions">{% if t.status == 'Live' and not playoff_started %}
+                    {% if r.dropped %}<button class="btn btn-secondary btn-sm" data-on-click="evApi" data-args='{{ ["POST", ("/api/events/entrants/" ~ r.entrantId ~ "/drop"), {"dropped": false}] | tojson }}'>Bring back</button>
+                    {% else %}<button class="btn btn-secondary btn-sm" data-name="{{ r.name }}" data-on-click="dropEntrant" data-args='{{ ["$el", r.entrantId] | tojson }}'>Drop</button>{% endif %}
+                {% endif %}</div></td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+    </div>
+    {% endif %}
+
     {% if ties %}
     <div class="rm-card">
         <h2>Ties to break</h2>
-        <p class="rm-note">Points between the tied entrants and margin didn't settle these. Put each in order, best first.</p>
+        <p class="rm-note">{% if swiss %}Opponents' win %, game win % and margin{% else %}Points between the tied entrants and margin{% endif %} didn't settle these. Put each in order, best first.</p>
         {% for tie in ties %}
         <div class="rm-tie" data-tie='{{ tie.entrantIds | tojson }}'>
-            <span class="rm-sub">{% if tie.blocking %}The playoff waits on this one.{% else %}Doesn't change who advances.{% endif %}</span>
+            <span class="rm-sub">{% if tie.blocking %}{{ 'The playoff waits on this one.' if t.playoffSize else 'The winner waits on this one.' }}{% else %}{{ "Doesn't change who advances." if t.playoffSize else "Doesn't change who wins." }}{% endif %}</span>
             <ol>{% for name in tie.names %}<li data-entrant="{{ tie.entrantIds[loop.index0] }}"><span>{{ name }}</span>
                 <button class="btn btn-secondary btn-sm" type="button" data-on-click="moveTie" data-args='["$el", -1]' aria-label="Move up">↑</button>
                 <button class="btn btn-secondary btn-sm" type="button" data-on-click="moveTie" data-args='["$el", 1]' aria-label="Move down">↓</button></li>{% endfor %}</ol>
@@ -223,13 +277,13 @@
 
     <div class="rm-card">
         <h2>Matches</h2>
-        <p class="rm-note">Call time when a round runs long: the side ahead wins{% if t.bestOf > 1 %}, level group matches are a draw, and a level playoff match plays one more game{% else %}, and a group match with no result is a draw{% endif %}. Detach a game that landed in the wrong match.</p>
+        <p class="rm-note">When time runs out, finish the turn, then play {{ '3' if format and format.hasTeams else '5' }} more turns in total. If the game still isn't finished, don't log it. Call time: the side ahead on games wins{% if t.bestOf > 1 %}, and a level match is a draw{% else %}, and a match with no game is a draw{% endif %}. If your store gives an unfinished game to the most life, log it with that side as the winner instead.{% if t.playoffSize %} A playoff match can't be a draw: if it's level, log the unfinished game for the side with the most life. If life is level too, play on until one side has more.{% endif %} Detach a game that landed in the wrong match.</p>
         <table class="rm-table">
             <thead><tr><th>Match</th><th>Sides</th><th>Score</th><th>Games</th><th></th></tr></thead>
             <tbody>
             {% set ns = namespace(stage='') %}
             {% for m in matches %}
-            {% set stage = 'Playoff' if m.stage == 'Playoff' else ('Group stage' if t.groupCount == 1 else 'Group ' ~ ('ABCDEFGH'[m.groupNumber - 1])) %}
+            {% set stage = 'Playoff' if m.stage == 'Playoff' else ('Swiss rounds' if swiss else 'Group stage' if t.groupCount == 1 else 'Group ' ~ ('ABCDEFGH'[m.groupNumber - 1])) %}
             {% if stage != ns.stage %}{% set ns.stage = stage %}<tr><td colspan="5" class="rm-stage">{{ stage }}</td></tr>{% endif %}
             <tr>
                 <td style="white-space:nowrap;font-weight:600;">{{ m.label }}<div class="rm-sub">{{ m.status }}{% if m.timeCalledAt %} · time called{% endif %}</div></td>
@@ -266,11 +320,11 @@
         <button class="btn btn-secondary" data-on-click="evApi" data-args='{{ ["POST", ("/api/events/" ~ tournament_id ~ "/end"), none, "End the event now, with no champion?"] | tojson }}'>End event</button>
         {% elif ended_early %}
         <h2>Ended early</h2>
-        <p class="rm-note">Staff ended this event before its final. Reopen it to carry on.</p>
+        <p class="rm-note">Staff ended this event before it had a winner. Reopen it to carry on.</p>
         <button class="btn btn-secondary" data-on-click="evApi" data-args='{{ ["POST", ("/api/events/" ~ tournament_id ~ "/reopen")] | tojson }}'>Reopen event</button>
         {% else %}
         <h2>Finished</h2>
-        <p class="rm-note">The final decided this event. Detach or delete the final's game to reopen it.</p>
+        <p class="rm-note">{% if t.playoffSize and playoff_started %}The final decided this event. Detach or delete the final's game to reopen it.{% else %}The standings decided this event. Detach or delete a game from its last round to reopen it.{% endif %}</p>
         {% endif %}
     </div>
     {% endif %}
@@ -287,6 +341,7 @@
 {% if event %}
 <script type="application/json" id="event-manage-data">{{ {"tournamentId": tournament_id} | tojson }}</script>
 <script src="/static/pages/event_limited.js?version={{ asset_version('pages/event_limited.js') }}"></script>
+{% if t.status == 'Draft' %}<script src="/static/pages/event_pairing.js?version={{ asset_version('pages/event_pairing.js') }}"></script>{% endif %}
 <script src="/static/pages/event_manage.js?version={{ asset_version('pages/event_manage.js') }}"></script>
 {% endif %}
 {% endblock %}

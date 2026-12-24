@@ -24,8 +24,7 @@ async function createEvent(e) {
                 startDate: document.getElementById("evDate").value,
                 gameFormatId: Number(document.getElementById("evFormat").value),
                 bestOf: Number(document.getElementById("evBestOf").value),
-                groupCount: Number(document.getElementById("evGroups").value),
-                playoffSize: Number(document.getElementById("evTop").value),
+                ...pairingValues("ev"),
                 ...limitedValues("ev"),
             }),
         });

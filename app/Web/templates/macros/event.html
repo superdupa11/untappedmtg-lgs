@@ -40,7 +40,7 @@
     {%- endfor %}
     <div class="ev-foot">
         {%- if m.state == 'done' %}
-        <span class="ev-num">{{ m.time }}{% if m.drawn %} · Draw{% endif %}{% if m.timeCalled %} · Time called{% endif %}</span>
+        <span class="ev-num">{{ m.time }}{% if m.drawn %} · Draw{% endif %}{% if m.timeCalled %} · Time called{% endif %}{% if m.byDrop %}Won: the opponent dropped{% endif %}</span>
         {%- elif m.state == 'live' %}
         <span class="ev-playing">Playing now{% if m.progress %} · {{ m.progress }}{% endif %}</span>
         {%- elif m.state == 'pending' %}
@@ -108,9 +108,9 @@
         {% endif %}
     </section>
     {% else %}
-    <section class="ev-sec" aria-label="Group stage">
+    <section class="ev-sec" aria-label="{{ ev.stageTitle }}">
         <div class="ev-sec-head">
-            <h2 class="ev-sec-title">Group stage</h2>
+            <h2 class="ev-sec-title">{{ ev.stageTitle }}</h2>
             <p class="ev-sec-note">{{ ev.groupNote }}</p>
         </div>
         {% for g in ev.groups %}
@@ -122,15 +122,16 @@
                         <th>#</th><th>{{ ev.noun | capitalize }}</th>
                         {% for r in g.roundNumbers %}<th class="c">R{{ r }}</th>{% endfor %}
                         {% if ev.showPoints %}<th class="r">Pts</th>{% endif %}
-                        <th class="r">Margin</th><th class="r">W–L{% if ev.showPoints %}–D{% endif %}</th>
+                        {% if ev.swiss %}<th class="r" title="Opponents' match win %: the first tiebreaker">Opp %</th>{% endif %}<th class="r">Margin</th><th class="r">W–L{% if ev.showPoints %}–D{% endif %}</th>
                     </tr></thead>
                     <tbody>
                         {% for row in g.rows %}
                         <tr{% if row.advanced %} class="ev-adv"{% endif %}>
                             <td class="ev-rank ev-num">{{ row.place if row.place else '–' }}{% if row.tied %}<span class="ev-tie" title="Tied: staff will break it">=</span>{% endif %}</td>
-                            <td>{{ entrant_cell(row.entrant) }}</td>
+                            <td>{{ entrant_cell(row.entrant) }}{% if row.entrant.dropped %}<span class="ev-dropped">Dropped</span>{% endif %}</td>
                             {% for f in row.form %}<td class="c">{% if f.mark %}<span class="ev-form{% if f.kind %} ev-form--{{ f.kind }}{% endif %}"{% if f.title %} title="{{ f.title }}"{% endif %}>{{ f.mark }}</span>{% endif %}</td>{% endfor %}
                             {% if ev.showPoints %}<td class="r ev-num">{{ row.points }}</td>{% endif %}
+                            {% if ev.swiss %}<td class="r ev-margin ev-num">{{ row.opponentWinPct }}</td>{% endif %}
                             <td class="r ev-margin ev-num">{{ row.margin }}</td>
                             <td class="r ev-record ev-num">{{ row.record }}</td>
                         </tr>
@@ -156,6 +157,7 @@
     </section>
     {% endif %}
 
+    {% if ev.hasPlayoff %}
     <section class="ev-sec" aria-label="Playoff">
         <div class="ev-sec-head">
             <h2 class="ev-sec-title">Playoff</h2>
@@ -197,6 +199,7 @@
             </div>
         </div>
     </section>
+    {% endif %}
 </div>
 {%- endmacro %}
 

@@ -814,7 +814,9 @@ async def _tournament_payload(row: dict) -> dict | None:
             "entrantUuid": e["entrantUuid"],
             "name": e["name"] if has_teams else None,
             "entryOrder": e["entryOrder"], "groupNumber": e["groupNumber"], "seed": e["seed"], "placement": e["placement"],
-            "standing": {k: s[k] for k in ("place", "points", "wins", "draws", "losses", "played", "margin", "tied")} if s else None,
+            "dropped": e["droppedAfterRound"] is not None,
+            "standing": {**{k: s[k] for k in ("place", "points", "wins", "draws", "losses", "played", "margin", "tied")},
+                         "opponentWinPct": s.get("opponentWinPct")} if s else None,
             "players": [{"playerUuid": p["playerUuid"], "deckUuid": p["deckUuid"], "colorIdentity": p["colors"] or None}
                         for p in loaded["players"].get(e["entrantId"], [])],
         })
@@ -842,6 +844,7 @@ async def _tournament_payload(row: dict) -> dict | None:
         **base, "name": t["name"], "status": t["status"],
         "gameFormatCode": loaded["format"]["code"], "gameFormatName": loaded["format"]["name"], "hasTeams": has_teams,
         "bestOf": t["bestOf"], "groupCount": t["groupCount"], "playoffSize": t["playoffSize"],
+        "pairing": t["pairing"], "roundCount": t["roundCount"],
         "startDate": _date_iso(t["startDate"]), "endDate": _date_iso(t["endDate"]),
         "entrants": entrants, "matches": matches,
     }

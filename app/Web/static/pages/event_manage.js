@@ -40,8 +40,7 @@ function saveSettings(e, draft) {
     if (draft) {
         body.gameFormatId = Number(document.getElementById("setFormat").value);
         body.bestOf = Number(document.getElementById("setBestOf").value);
-        body.groupCount = Number(document.getElementById("setGroups").value);
-        body.playoffSize = Number(document.getElementById("setTop").value);
+        Object.assign(body, pairingValues("set"));
         Object.assign(body, limitedValues("set"));
     }
     evApi("PATCH", `/api/events/${TOURNAMENT_ID}`, body);
@@ -72,4 +71,14 @@ async function deleteEvent() {
         if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Couldn't delete it");
         location.href = "/events";
     } catch (err) { toast(err.message, "error"); }
+}
+
+function saveRounds(e) {
+    e.preventDefault();
+    evApi("PATCH", `/api/events/${TOURNAMENT_ID}`, { roundCount: Number(document.getElementById("liveRounds").value) });
+}
+
+function dropEntrant(btn, id) {
+    evApi("POST", `/api/events/entrants/${id}/drop`, { dropped: true },
+        `Drop ${btn.dataset.name}? They keep their results but aren't paired again, and a match they haven't finished goes to their opponent.`);
 }

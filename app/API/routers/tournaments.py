@@ -1,5 +1,5 @@
-"""Events API ("Events" in the UI; Tournament* in the tables): staff set up and run round-robin and
-playoff events. The engine is API/handlers/tournaments.py. Every write needs the Admin role. Each
+"""Events API ("Events" in the UI; Tournament* in the tables): staff set up and run round-robin,
+Swiss and playoff events. The engine is API/handlers/tournaments.py. Every write needs the Admin role. Each
 one ends by pushing the store's changed events to Central, when Central-Sync is on.
 """
 from datetime import date
@@ -50,7 +50,10 @@ class EventCreate(BaseModel):
     startDate: date
     bestOf: int = 1
     groupCount: int = 1
-    playoffSize: int = 4
+    playoffSize: int = 4  # 0 for no playoff
+    # 'RoundRobin' or 'Swiss'. A Swiss event with no roundCount gets one from its entrants at the start.
+    pairing: str = tournaments.ROUND_ROBIN
+    roundCount: Optional[int] = None
     # A draft ('Booster') or sealed ('Sealed') event and its set, or neither.
     limitedType: Optional[str] = None
     setCode: Optional[str] = None
@@ -73,7 +76,9 @@ class EventPatch(BaseModel):
     bestOf: Optional[int] = None
     groupCount: Optional[int] = None
     playoffSize: Optional[int] = None
-    # null clears these two; leaving one out keeps it.
+    pairing: Optional[str] = None
+    # null clears these three; leaving one out keeps it.
+    roundCount: Optional[int] = None
     limitedType: Optional[str] = None
     setCode: Optional[str] = None
 
@@ -104,6 +109,16 @@ class TieOrder(BaseModel):
     entrantIds: List[int]
 
 
+class PairRound(BaseModel):
+    round: int
+    # Pair the latest round again, while no game is attached to it.
+    again: bool = False
+
+
+class DropEntrant(BaseModel):
+    dropped: bool = True
+
+
 class AttachGame(BaseModel):
     gameId: int
 
@@ -132,7 +147,7 @@ async def create_event(body: EventCreate, background_tasks: BackgroundTasks,
     try:
         tournament_id = await tournaments.create_tournament(body.name.strip(), body.gameFormatId, body.startDate, body.bestOf,
                                                             body.groupCount, body.playoffSize, limited["limitedType"],
-                                                            limited["setCode"], actor=_actor(user))
+                                                            limited["setCode"], body.pairing, body.roundCount, actor=_actor(user))
     except (ValueError, SystemError) as exc:
         _fail(exc)
     logger.info(f"Events API | TournamentID={tournament_id} created by {user.username}")
@@ -144,7 +159,7 @@ async def create_event(body: EventCreate, background_tasks: BackgroundTasks,
 async def update_event(tournament_id: int, body: EventPatch, background_tasks: BackgroundTasks,
                        user: UserDB = Depends(require_access("events", "edit"))):
     changes = _clean_limited({k: v for k, v in body.model_dump(exclude_unset=True).items()
-                              if v is not None or k in ('limitedType', 'setCode')})
+                              if v is not None or k in ('limitedType', 'setCode', 'roundCount')})
     if 'name' in changes:
         changes['name'] = changes['name'].strip()
     try:
@@ -257,6 +272,42 @@ async def start_event(tournament_id: int, background_tasks: BackgroundTasks,
     except (ValueError, SystemError) as exc:
         _fail(exc)
     logger.info(f"Events API | TournamentID={tournament_id} started by {user.username}")
+    _pushed(background_tasks)
+    return _summary(state)
+
+
+@router.post("/{tournament_id}/rounds")
+async def pair_round(tournament_id: int, body: PairRound, background_tasks: BackgroundTasks,
+                     user: UserDB = Depends(require_access("events", "edit"))):
+    """Pairs a Swiss event's next round, or its latest one again."""
+    try:
+        state = await tournaments.pair_round(tournament_id, body.round, body.again, actor=_actor(user))
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
+    _pushed(background_tasks)
+    return _summary(state)
+
+
+@router.post("/{tournament_id}/playoff")
+async def start_playoff(tournament_id: int, background_tasks: BackgroundTasks,
+                        user: UserDB = Depends(require_access("events", "edit"))):
+    """Starts a Swiss event's playoff. A round robin's starts by itself."""
+    try:
+        state = await tournaments.start_playoff(tournament_id, actor=_actor(user))
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
+    _pushed(background_tasks)
+    return _summary(state)
+
+
+@router.post("/entrants/{entrant_id}/drop")
+async def drop_entrant(entrant_id: int, body: DropEntrant, background_tasks: BackgroundTasks,
+                       user: UserDB = Depends(require_access("events", "edit"))):
+    """Drops an entrant from a Swiss event, or brings them back."""
+    try:
+        state = await tournaments.drop_entrant(entrant_id, body.dropped, actor=_actor(user))
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
     _pushed(background_tasks)
     return _summary(state)
 

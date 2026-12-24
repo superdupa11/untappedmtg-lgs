@@ -1,5 +1,5 @@
 """What an event page shows ("Events" in the UI): the hero, the podium or what's on the tables, each
-group's standings and rounds, and the playoff bracket. macros/event.html renders it.
+group's standings and rounds (round robin or Swiss), and the playoff bracket if there is one. macros/event.html renders it.
 
 UntappedMTG LGS and UntappedMTG Central keep identical copies of this file, macros/event.html and
 static/events.css (docs/lgs_parity.md). Each app reads its own tables into the plain dicts below,
@@ -7,10 +7,12 @@ with its own URLs and public names, and this turns them into the page. Pure: no 
 imports.
 
 event:    name, status ('Draft', 'Live' or 'Complete'), startDate (a date or None), formatName,
-          hasTeams, bestOf, groupCount, playoffSize, ended (staff ended it before a champion)
-entrants: key, name, entryOrder, groupNumber, seed, placement,
+          hasTeams, bestOf, groupCount, playoffSize (0 for no playoff), pairing ('RoundRobin' or
+          'Swiss'), roundCount (Swiss only; None until the event starts)
+entrants: key, name, entryOrder, groupNumber, seed, placement, dropped,
           players [{name, colors (a color code such as 'WU'), url or None}],
-          standing {place, points, wins, draws, losses, played, margin, tied} or None
+          standing {place, points, wins, draws, losses, played, margin, tied,
+          opponentWinPct (Swiss only)} or None
 matches:  key, stage ('Group' or 'Playoff'), groupNumber, roundNumber, bracketSlot,
           entrant1, entrant2 (entrant keys, or None until known), entrant1Wins, entrant2Wins,
           winner (an entrant key, or None), status ('Pending', 'Open', 'Complete' or 'Bye'),
@@ -21,6 +23,7 @@ from collections import defaultdict
 
 DRAFT, LIVE, COMPLETE = 'Draft', 'Live', 'Complete'
 GROUP, PLAYOFF = 'Group', 'Playoff'
+SWISS = 'Swiss'
 PENDING, OPEN, BYE = 'Pending', 'Open', 'Bye'
 
 _COLOR_ORDER = 'WUBRGC'
@@ -93,6 +96,7 @@ def _entrant_view(e: dict, has_teams: bool) -> dict:
         'placement': e.get('placement'),
         'groupNumber': e.get('groupNumber') or 1,
         'standing': e.get('standing'),
+        'dropped': bool(e.get('dropped')),
     }
 
 
@@ -102,6 +106,9 @@ def build_event(event: dict, entrants: list[dict], matches: list[dict]) -> dict:
     best_of = event.get('bestOf') or 1
     group_count = event.get('groupCount') or 1
     noun = 'team' if has_teams else 'player'
+    swiss = event.get('pairing') == SWISS
+    round_count = event.get('roundCount') if swiss else None
+    stage_name = 'Swiss' if swiss else 'groups'
     entrants = sorted(entrants, key=lambda e: e.get('entryOrder') or 0)
     views = {e['key']: _entrant_view(e, has_teams) for e in entrants}
     entry = {e['key']: i for i, e in enumerate(entrants)}
@@ -110,7 +117,9 @@ def build_event(event: dict, entrants: list[dict], matches: list[dict]) -> dict:
     group_stage = [m for m in matches if m['stage'] == GROUP]
     playoff = sorted((m for m in matches if m['stage'] == PLAYOFF), key=lambda m: (m['roundNumber'], m['bracketSlot']))
     playoff_rounds = playoff[-1]['roundNumber'] if playoff else 0
-    playoff_size = 2 * sum(1 for m in playoff if m['roundNumber'] == 1) if playoff else event.get('playoffSize') or 2
+    playoff_size = 2 * sum(1 for m in playoff if m['roundNumber'] == 1) if playoff else event.get('playoffSize')
+    playoff_size = 2 if playoff_size is None else playoff_size
+    has_playoff = playoff_size > 0
     any_draws = any((e.get('standing') or {}).get('draws') for e in entrants)
     live = status == LIVE
 
@@ -171,7 +180,8 @@ def build_event(event: dict, entrants: list[dict], matches: list[dict]) -> dict:
         return {
             'key': m['key'], 'label': label(m), 'state': st, 'seeded': seeded, 'rows': rows,
             'time': clock(max(times)) if times else '', 'links': links,
-            'drawn': st == 'done' and m['winner'] is None, 'timeCalled': bool(m.get('timeCalled')),
+            'drawn': st == 'done' and m['winner'] is None,
+            'byDrop': swiss and m['stage'] == GROUP and st == 'done' and m['winner'] is not None and not games, 'timeCalled': bool(m.get('timeCalled')),
             'scoreTitle': 'Life at the end' + (' (the team\'s shared total)' if has_teams else '')
                           if best_of == 1 else 'Games won',
             'live': st == 'live', 'bestOf': best_of,
@@ -187,7 +197,8 @@ def build_event(event: dict, entrants: list[dict], matches: list[dict]) -> dict:
         members = [v for v in views.values() if v['groupNumber'] == g]
         members.sort(key=lambda v: ((v['standing'] or {}).get('place') or 999, entry[v['key']]))
         played_any = any(states[m['key']] == 'done' for m in ms)
-        done = bool(ms) and all(states[m['key']] in ('done', 'bye') for m in ms)
+        done = (bool(ms) and all(states[m['key']] in ('done', 'bye') for m in ms)
+                and (not swiss or round_numbers[-1] >= (round_count or 1)))
         rows = []
         for v in members:
             s = v['standing'] or {}
@@ -198,7 +209,7 @@ def build_event(event: dict, entrants: list[dict], matches: list[dict]) -> dict:
                 if mine is None:
                     form.append({'mark': '', 'kind': ''})
                 elif st == 'bye':
-                    form.append({'mark': 'B', 'kind': 'bye', 'title': 'Bye'})
+                    form.append({'mark': 'B', 'kind': 'bye', 'title': 'Bye: counts as a win' if swiss else 'Bye'})
                 elif st == 'done':
                     kind = 'w' if mine['winner'] == v['key'] else 'd' if mine['winner'] is None else 'l'
                     form.append({'mark': kind.upper(), 'kind': kind, 'title': {'w': 'Won', 'l': 'Lost', 'd': 'Drew'}[kind]})
@@ -209,6 +220,7 @@ def build_event(event: dict, entrants: list[dict], matches: list[dict]) -> dict:
             record = f"{s.get('wins', 0)}–{s.get('losses', 0)}" + (f"–{s.get('draws', 0)}" if any_draws else '')
             rows.append({'entrant': v, 'place': s.get('place') if played_any else None, 'tied': bool(s.get('tied')) and played_any,
                          'form': form, 'margin': signed(s.get('margin')), 'points': s.get('points', 0), 'record': record,
+                         'opponentWinPct': f"{s['opponentWinPct']:.1f}%" if s.get('opponentWinPct') is not None else '–',
                          'advanced': v['seed'] is not None})
         rounds = []
         for r in round_numbers:
@@ -234,7 +246,7 @@ def build_event(event: dict, entrants: list[dict], matches: list[dict]) -> dict:
         groups.append({
             'number': g, 'title': f"Group {group_letter(g)}" if len(group_numbers) > 1 else 'Standings',
             'rows': rows, 'roundNumbers': round_numbers, 'rounds': rounds, 'roundStart': round_start,
-            'tag': 'Final · sets playoff seeds' if done else 'Provisional' if played_any
+            'tag': ('Final · sets playoff seeds' if has_playoff else 'Final') if done else 'Provisional' if played_any
                    else 'In play' if any(states[m['key']] == 'live' for m in ms) else 'Not started' if ms else '',
         })
     groups_started = bool(group_stage)
@@ -244,8 +256,10 @@ def build_event(event: dict, entrants: list[dict], matches: list[dict]) -> dict:
         bracket = [{'name': playoff_round_name(r, playoff_rounds),
                     'matches': [match_view(m, seeded=True) for m in playoff if m['roundNumber'] == r]}
                    for r in range(1, playoff_rounds + 1)]
+    elif not has_playoff:
+        bracket = []
     else:
-        size = max(2, playoff_size)
+        size = playoff_size
         rounds_needed, n = 0, size
         while n > 1:
             rounds_needed, n = rounds_needed + 1, n // 2
@@ -279,7 +293,7 @@ def build_event(event: dict, entrants: list[dict], matches: list[dict]) -> dict:
                      and champion_key in (m['entrant1'], m['entrant2']))
         parts = [f"{champion['seed']} seed"] if champion['seed'] else []
         if s:
-            parts.append(f"groups {s.get('wins', 0)}–{s.get('losses', 0)}" + (f"–{s.get('draws', 0)}" if s.get('draws') else ''))
+            parts.append(f"{stage_name} {s.get('wins', 0)}–{s.get('losses', 0)}" + (f"–{s.get('draws', 0)}" if s.get('draws') else ''))
         if playoff:
             parts.append(f"playoff {wins}–{losses}")
         champion_note = ' · '.join(parts)
@@ -305,15 +319,16 @@ def build_event(event: dict, entrants: list[dict], matches: list[dict]) -> dict:
     # Phones show one round at a time: open on the round being played.
     bracket_start = next((i for i, rnd in enumerate(bracket) if rnd['live']), 0)
 
-    pairs =[f"{order_pair[0]} v {order_pair[1]}" for order_pair in
-             zip(bracket_seed_order(playoff_size)[0::2], bracket_seed_order(playoff_size)[1::2])]
+    pairs = [f"{order_pair[0]} v {order_pair[1]}" for order_pair in
+             zip(bracket_seed_order(playoff_size)[0::2], bracket_seed_order(playoff_size)[1::2])] if has_playoff else []
     playoff_note = (f"The top {playoff_size} advance, "
-                    + ("seeded across groups by group place, then record, then margin" if group_count > 1
+                    + ("seeded by the Swiss standings" if swiss
+                       else "seeded across groups by group place, then record, then margin" if group_count > 1
                        else "seeded by the group stage")
                     + f": {_names(pairs)}."
                     + (" There's no third-place game: both semifinal losers place 3rd" if playoff_size >= 4 else '')
                     + (", and quarterfinal losers 5th" if playoff_size >= 8 else '')
-                    + ('.' if playoff_size >= 4 else ''))
+                    + ('.' if playoff_size >= 4 else '')) if has_playoff else ''
 
     # ── Hero ──
     live_matches = [m for m in matches if states[m['key']] == 'live']
@@ -321,7 +336,10 @@ def build_event(event: dict, entrants: list[dict], matches: list[dict]) -> dict:
         r = min(m['roundNumber'] for m in live_matches if m['stage'] == PLAYOFF)
         phase = f"{playoff_round_name(r, playoff_rounds)} in play"
     elif current_round:
-        phase = f"Round {min(current_round.values())} in play"
+        phase = f"Round {min(current_round.values())}{f' of {round_count}' if round_count else ''} in play"
+    elif swiss and groups_started and not playoff:
+        paired = max(m['roundNumber'] for m in group_stage)
+        phase = f"Round {paired} of {round_count} done" if paired < (round_count or 0) else 'Swiss rounds done'
     elif groups_started and not playoff:
         phase = 'Group stage done'
     else:
@@ -337,23 +355,27 @@ def build_event(event: dict, entrants: list[dict], matches: list[dict]) -> dict:
     if status == COMPLETE and champion:
         sub = f"Champion {champion['name']}" + (f", from the {champion['seed']} seed" if champion['seed'] else '')
     elif status == COMPLETE:
-        sub = 'Staff ended the event before a final.'
+        sub = 'Staff ended the event before a final.' if has_playoff else 'Staff ended the event early.'
     elif status == LIVE and finished:
         at, g, m = finished[-1]
         winner, loser = (m['entrant1'], m['entrant2']) if g['winner'] == 1 else (m['entrant2'], m['entrant1'])
         sub = f"Last result {clock(at)}: {name(winner)} beat {name(loser)}"
     elif status == LIVE:
-        sub = 'Pairings are set for every round' if groups_started else ''
+        sub = ('Round 1 pairings are up' if swiss else 'Pairings are set for every round') if groups_started else ''
     else:
         sub = f"{len(entrants)} {noun}{'' if len(entrants) == 1 else 's'} entered so far" if entrants else 'Entries open'
 
+    if swiss:
+        stage_chip = f"Swiss, {round_count} round{'' if round_count == 1 else 's'}" if round_count else 'Swiss'
+    else:
+        stage_chip = 'Round robin' if group_count == 1 else f"{group_count} groups"
     chips = [c for c in (
         date_label(event.get('startDate')),
         event.get('formatName'),
         f"{len(entrants)} {noun}{'' if len(entrants) == 1 else 's'}" if entrants else '',
-        'Round robin, then playoff' if group_count == 1 else f"{group_count} groups, then playoff",
+        stage_chip + (', then playoff' if has_playoff else ''),
         f"Best of {best_of}",
-        f"Top {event.get('playoffSize')} advance",
+        f"Top {playoff_size} advance" if has_playoff else 'No playoff',
     ) if c]
 
     podium = []
@@ -362,12 +384,25 @@ def build_event(event: dict, entrants: list[dict], matches: list[dict]) -> dict:
         for v in placed[:4]:
             s = v['standing'] or {}
             parts = ([f"{v['seed']} seed"] if v['seed'] else []) + \
-                    ([f"groups {s.get('wins', 0)}–{s.get('losses', 0)}" + (f"–{s['draws']}" if s.get('draws') else '')] if s else [])
+                    ([f"{stage_name} {s.get('wins', 0)}–{s.get('losses', 0)}" + (f"–{s['draws']}" if s.get('draws') else '')] if s else [])
             podium.append({'entrant': v, 'label': ordinal(v['placement']), 'medal': min(v['placement'], 4),
                            'sub': ' · '.join(parts)})
 
     now_playing = [{'text': f"{name(m['entrant1'])} v {name(m['entrant2'])}", 'where': label(m)}
                    for m in sorted(live_matches, key=lambda m: (m['stage'] != PLAYOFF, m['groupNumber'] or 0, m['roundNumber'], m['bracketSlot']))]
+
+    numbers_note = ("The numbers on a finished game are each team's shared life when it ended. " if has_teams and best_of == 1 else
+                    "The numbers on a finished game are each player's life when it ended. " if best_of == 1 else
+                    "The numbers on a match are games won. ")
+    margin_note = "margin: the winner's life minus the loser's, added for wins and subtracted for losses."
+    if swiss:
+        group_note = (f"Each round pairs {noun}s on the same points who haven't met. A win or a bye is 3 points and a draw 1. "
+                      + numbers_note + "Ties go to opponents' match win % (Opp %), then game win %, then opponents' game win %, then "
+                      + margin_note)
+    else:
+        group_note = (f"Every {noun} plays every other {noun} in its group once"
+                      + (", best of 3" if best_of > 1 else '') + ". A win is 3 points and a draw 1. " + numbers_note
+                      + f"Ties go to points from the matches between the tied {noun}s, then " + margin_note)
 
     return {
         'name': event['name'], 'status': status, 'pill': pill, 'sub': sub, 'chips': chips,
@@ -375,12 +410,7 @@ def build_event(event: dict, entrants: list[dict], matches: list[dict]) -> dict:
         'entrants': list(views.values()), 'groups': groups, 'groupsStarted': groups_started,
         'playoffStarted': bool(playoff), 'bracket': bracket, 'bracketStart': bracket_start, 'playoffNote': playoff_note,
         'champion': champion, 'championNote': champion_note,
-        'podium': podium, 'nowPlaying': now_playing, 'showPoints': any_draws,
-        'groupNote': (f"Every {noun} plays every other {noun} in its group once"
-                      + (", best of 3" if best_of > 1 else '') + ". A win is 3 points and a draw 1. "
-                      + ("The numbers on a finished game are each team's shared life when it ended. " if has_teams and best_of == 1 else
-                         "The numbers on a finished game are each player's life when it ended. " if best_of == 1 else
-                         "The numbers on a match are games won. ")
-                      + f"Ties go to points from the matches between the tied {noun}s, then margin: the winner's life minus "
-                      + "the loser's, added for wins and subtracted for losses."),
+        'podium': podium, 'nowPlaying': now_playing, 'showPoints': any_draws or swiss,
+        'swiss': swiss, 'roundCount': round_count, 'hasPlayoff': has_playoff,
+        'stageTitle': 'Swiss rounds' if swiss else 'Group stage', 'groupNote': group_note,
     }

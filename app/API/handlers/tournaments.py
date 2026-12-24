@@ -1,5 +1,5 @@
-"""Tournament events ("Events" in the UI): a round-robin group stage, then a single-elimination
-playoff for the top 2, 4 or 8. Staff run events in this app. Games attach to matches by who played
+"""Tournament events ("Events" in the UI): a round-robin group stage or Swiss rounds, then a
+single-elimination playoff for the top 2, 4 or 8, or none. Staff run events in this app. Games attach to matches by who played
 them, so the tablet app needs no changes.
 
 Everything is recomputed from the attached games each time (recompute_tournament), so a deleted
@@ -12,10 +12,16 @@ tied entrants, then margin, then the staff's pick (StaffTiebreak). A game's marg
 life minus the loser's, floored at 0. An entrant's margin adds its wins' margins and subtracts its
 losses'. Schema: Migrations/2026-11-03_01_tournaments.sql.
 
+A Swiss event is one group (Stage 'Group') whose rounds staff pair one at a time (pair_round). Its
+ties go to the Magic Tournament Rules' tiebreakers: opponents' match-win %, game-win % and opponents'
+game-win %, then margin, then the staff's pick. Paired rounds never change by themselves: when an
+earlier result does, staff get a warning and can pair the latest round again until it has a game.
+
 A draft or sealed event (LimitedType and SetCode) makes each player a deck when it starts, and sets
 those decks inactive once it's over, since most are taken apart.
 """
 import asyncio
+import random
 import re
 import uuid
 from collections import defaultdict
@@ -33,7 +39,11 @@ DRAFT, LIVE, COMPLETE, DELETED = 'Draft', 'Live', 'Complete', 'Deleted'
 GROUP, PLAYOFF = 'Group', 'Playoff'
 PENDING, OPEN, BYE = 'Pending', 'Open', 'Bye'  # a match's other status is COMPLETE
 BEST_OF = (1, 3)
-PLAYOFF_SIZES = (2, 4, 8)
+PLAYOFF_SIZES = (0, 2, 4, 8)  # 0 is no playoff
+ROUND_ROBIN, SWISS = 'RoundRobin', 'Swiss'
+PAIRINGS = (ROUND_ROBIN, SWISS)
+MAX_SWISS_ROUNDS = 15
+MIN_WIN_PCT = Fraction(33, 100)  # the tiebreakers' floor
 WIN_POINTS, DRAW_POINTS = 3, 1
 ACTOR = 'MTG-EVENTS-API'
 # LimitedType and how it reads. 'Booster', because an event's Status already uses 'Draft'.
@@ -74,6 +84,65 @@ def round_robin(entrant_ids: list) -> list[list[tuple]]:
     return rounds
 
 
+def suggested_rounds(entrant_count: int) -> int:
+    """Enough Swiss rounds to leave one entrant unbeaten: 3 for 5 to 8, 4 for 9 to 16, 5 for 17 to 32."""
+    return max(1, (entrant_count - 1).bit_length())
+
+
+def most_rounds(entrant_count: int) -> int:
+    """The rounds a field can play with no rematches and no second bye."""
+    return entrant_count if entrant_count % 2 else entrant_count - 1
+
+
+def first_swiss_round(entrant_ids: list) -> list[tuple]:
+    """Round 1: the top half of the entry order plays the bottom half, so entrants listed in their
+    draft seats play the player across the table. An odd field's last entrant has the bye."""
+    ids = list(entrant_ids)
+    bye = [(ids.pop(), None)] if len(ids) % 2 else []
+    half = len(ids) // 2
+    return list(zip(ids[:half], ids[half:])) + bye
+
+
+def _pair_off(ids: list, points: dict, met: dict, budget: list, rematches: bool) -> list[tuple] | None:
+    """Pairs everyone in ids (most points first), each with the closest on points they can play, going
+    back a step when someone is left with no one. None when there's no way, or budget[0] runs out."""
+    if not ids:
+        return []
+    budget[0] -= 1
+    if budget[0] < 0:
+        return None
+    first, rest = ids[0], ids[1:]
+    options = [e for e in rest if rematches or not met.get(frozenset((first, e)))]
+    options.sort(key=lambda e: (met.get(frozenset((first, e)), 0), points[first] - points[e]))
+    for e in options:
+        pairs = _pair_off([x for x in rest if x != e], points, met, budget, rematches)
+        if pairs is not None:
+            return [(first, e)] + pairs
+        if budget[0] < 0:
+            return None
+    return None
+
+
+def swiss_round(ranked: list, points: dict, met: dict, byes: dict, rng: random.Random) -> list[tuple]:
+    """A Swiss round after the first, the most points first and any bye last. ranked are the entrants
+    still in, best first; met counts each pair's matches, by frozenset; byes counts each entrant's.
+    Entrants play others on their points, in random order, and no one twice. The bye goes to the
+    lowest-ranked of those with the fewest. Only a field with no other pairing left gets a rematch."""
+    ids = list(ranked)
+    rng.shuffle(ids)
+    ids.sort(key=lambda e: -points[e])
+    byes_to_try = [None]
+    if len(ids) % 2:
+        fewest = min(byes.get(e, 0) for e in ids)
+        byes_to_try = [e for e in reversed(ranked) if byes.get(e, 0) == fewest]
+    for rematches in (False, True):
+        for bye in byes_to_try:
+            pairs = _pair_off([e for e in ids if e != bye], points, met, [5000], rematches)
+            if pairs is not None:
+                return pairs + ([(bye, None)] if bye is not None else [])
+    raise ValueError("That round can't be paired")
+
+
 def bracket_seed_order(size: int) -> list[int]:
     """Seeds in bracket order, so the top seeds meet as late as possible: [1, 4, 2, 3] for 4 and
     [1, 8, 4, 5, 2, 7, 3, 6] for 8. Each adjacent pair is a first-round match."""
@@ -101,6 +170,13 @@ def group_matches(groups: list[list]) -> list[dict]:
             for slot, (a, b) in enumerate(pairs, start=1):
                 matches.append(_new_match(GROUP, group_number, round_number, slot, a, b, BYE if b is None else OPEN))
     return matches
+
+
+def swiss_matches(round_number: int, pairs: list[tuple], points: dict) -> list[dict]:
+    """A Swiss round's match rows, with the points each side had when it was paired."""
+    return [{**_new_match(GROUP, 1, round_number, slot, a, b, BYE if b is None else OPEN),
+             'entrant1Points': points.get(a, 0), 'entrant2Points': None if b is None else points.get(b, 0)}
+            for slot, (a, b) in enumerate(pairs, start=1)]
 
 
 def playoff_matches(seeded: list) -> list[dict]:
@@ -246,6 +322,77 @@ def group_standings(entrant_ids: list, matches: list[dict], games_by_match: dict
     return rows, ties
 
 
+def swiss_points(matches: list[dict], before_round: int) -> dict:
+    """Each entrant's points from the rounds before before_round. A bye is a win."""
+    points = defaultdict(int)
+    for m in matches:
+        if m['roundNumber'] >= before_round:
+            continue
+        if m['status'] == BYE:
+            points[m['entrant1Id']] += WIN_POINTS
+        elif m['status'] == COMPLETE:
+            for e in (m['entrant1Id'], m['entrant2Id']):
+                points[e] += DRAW_POINTS if m['winnerEntrantId'] is None else WIN_POINTS if m['winnerEntrantId'] == e else 0
+    return points
+
+
+def swiss_standings(entrant_ids: list, matches: list[dict], games_by_match: dict, players_of: dict,
+                    entrants_by_id: dict, best_of: int) -> tuple[list[dict], list[set]]:
+    """group_standings for Swiss rounds, by Appendix C of the Magic Tournament Rules. A bye is a won
+    match with no games lost, and isn't an opponent. No percentage counts as less than 33%."""
+    to_win = best_of // 2 + 1
+    stats = {e: {'entrantId': e, 'points': 0, 'wins': 0, 'draws': 0, 'losses': 0, 'played': 0, 'margin': 0}
+             for e in entrant_ids}
+    won, games, opponents = defaultdict(int), defaultdict(int), defaultdict(list)
+    for m in matches:
+        e1, e2 = m['entrant1Id'], m['entrant2Id']
+        if m['status'] == BYE:
+            s = stats[e1]
+            s['played'], s['wins'], s['points'] = s['played'] + 1, s['wins'] + 1, s['points'] + WIN_POINTS
+            won[e1] += to_win
+            games[e1] += to_win
+            continue
+        for g in games_by_match.get(m['matchId'], []):
+            winner = game_winner(g, e1, e2, players_of)
+            if winner is None:
+                continue
+            loser = e2 if winner == e1 else e1
+            margin = game_margin(g, winner, loser, players_of)
+            stats[winner]['margin'] += margin
+            stats[loser]['margin'] -= margin
+        if m['status'] != COMPLETE:
+            continue
+        for e, other, wins in ((e1, e2, m['entrant1Wins']), (e2, e1, m['entrant2Wins'])):
+            s = stats[e]
+            s['played'] += 1
+            opponents[e].append(other)
+            won[e] += wins
+            games[e] += m['entrant1Wins'] + m['entrant2Wins']
+            if m['winnerEntrantId'] is None:
+                s['draws'] += 1
+                s['points'] += DRAW_POINTS
+            elif m['winnerEntrantId'] == e:
+                s['wins'] += 1
+                s['points'] += WIN_POINTS
+            else:
+                s['losses'] += 1
+    match_pct = {e: max(MIN_WIN_PCT, Fraction(stats[e]['points'], WIN_POINTS * (stats[e]['played'] or 1))) for e in entrant_ids}
+    game_pct = {e: max(MIN_WIN_PCT, Fraction(won[e], games[e] or 1)) for e in entrant_ids}
+
+    def average(pct, e):
+        return sum(pct[o] for o in opponents[e]) / len(opponents[e]) if opponents[e] else MIN_WIN_PCT
+    breakers = {e: (average(match_pct, e), game_pct[e], average(game_pct, e)) for e in entrant_ids}
+    rows, ties = [], []
+    for level in _tiers(entrant_ids, key=lambda e: (-stats[e]['points'], *(-b for b in breakers[e]), -stats[e]['margin'])):
+        for tier in _staff_order(level, entrants_by_id):
+            if len(tier) > 1:
+                ties.append(set(tier))
+            for e in tier:
+                pcts = {k: round(float(b) * 100, 1) for k, b in zip(('opponentWinPct', 'gameWinPct', 'opponentGameWinPct'), breakers[e])}
+                rows.append({**stats[e], **pcts, 'place': len(rows) + 1, 'tied': len(tier) > 1})
+    return rows, ties
+
+
 def overall_ranking(standings: dict, entrants_by_id: dict) -> tuple[list, list[set]]:
     """Every entrant, best first, across groups: group place, then points per match played, then
     margin, then the staff's pick. This orders the playoff seeds and the places of those who don't
@@ -262,11 +409,16 @@ def overall_ranking(standings: dict, entrants_by_id: dict) -> tuple[list, list[s
     return order, ties
 
 
-def compute(tournament: dict, entrants: list[dict], matches: list[dict], games: list[dict]) -> dict:
+def compute(tournament: dict, entrants: list[dict], matches: list[dict], games: list[dict],
+            start_playoff: bool = False) -> dict:
     """The event's state from its attached games: each match's result, the group standings, the
     playoff (built once every group match is done and no tie blocks the seeds), seeds, placements
     and status, plus the ties staff must break and warnings for staff. Pure: the caller writes
     what differs from what's stored.
+
+    A Swiss event's playoff waits for staff too (start_playoff), so they can fix a result or drop
+    someone first. 'nextStep' is what they can pair now: {'kind': 'round', 'number'},
+    {'kind': 'playoff', 'size'} or None. With no playoff, the last result ends the event.
 
     entrants carry 'players' ([{'playerId', 'deckId'}]). games are the attached games, each with
     'matchId', 'winnerPlayerId' (the player of the winning deck) and 'life' ({playerId: life})."""
@@ -279,6 +431,8 @@ def compute(tournament: dict, entrants: list[dict], matches: list[dict], games: 
     name = lambda e: entrants_by_id[e]['name'] if e in entrants_by_id else f'Entrant {e}'
     warnings = []
     result = {}
+    swiss = tournament.get('pairing') == SWISS
+    dropped = {e['entrantId']: e['droppedAfterRound'] for e in entrants if e.get('droppedAfterRound') is not None}
 
     def settle(m, e1, e2):
         attached = games_by_match.get(m['matchId'], [])
@@ -290,24 +444,46 @@ def compute(tournament: dict, entrants: list[dict], matches: list[dict], games: 
     group_stage = [m for m in matches if m['stage'] == GROUP]
     for m in group_stage:
         settle(m, m['entrant1Id'], m['entrant2Id'])
+        r = result[m['matchId']]
+        if swiss and r['status'] == OPEN:
+            # Someone who drops mid-match gives it to their opponent, by the games it takes to win.
+            staying = [side for side in (1, 2) if dropped.get(m[f'entrant{side}Id'], m['roundNumber']) >= m['roundNumber']]
+            if len(staying) < 2:
+                r['status'] = COMPLETE
+            if len(staying) == 1:
+                r['winnerEntrantId'] = m[f'entrant{staying[0]}Id']
+                r[f'entrant{staying[0]}Wins'] = tournament['bestOf'] // 2 + 1
     standings = {}
     for g in sorted({e['groupNumber'] for e in entrants}):
         ids = [e['entrantId'] for e in entrants if e['groupNumber'] == g]
         ms = [{**m, **result[m['matchId']]} for m in group_stage if m['groupNumber'] == g]
-        standings[g] = group_standings(ids, ms, games_by_match, players_of, entrants_by_id)
-    groups_done = bool(group_stage) and all(result[m['matchId']]['status'] in (COMPLETE, BYE) for m in group_stage)
+        standings[g] = (swiss_standings(ids, ms, games_by_match, players_of, entrants_by_id, tournament['bestOf']) if swiss
+                        else group_standings(ids, ms, games_by_match, players_of, entrants_by_id))
+    rounds_done = bool(group_stage) and all(result[m['matchId']]['status'] in (COMPLETE, BYE) for m in group_stage)
+    latest = max((m['roundNumber'] for m in group_stage), default=0)
+    groups_done = rounds_done and (not swiss or latest >= tournament['roundCount'])
     order, ties = overall_ranking(standings, entrants_by_id)
     position = {e: i + 1 for i, e in enumerate(order)}
 
     playoff = sorted((m for m in matches if m['stage'] == PLAYOFF), key=lambda m: (m['roundNumber'], m['bracketSlot']))
+    # Those who dropped keep their place in the standings, but don't take a playoff seed.
+    field = [e for e in order if e not in dropped]
     size = 2 * sum(1 for m in playoff if m['roundNumber'] == 1) if playoff else tournament['playoffSize']
-    blocking = [t for t in ties if min(position[e] for e in t) <= size]
+    if swiss and not playoff:
+        while size > len(field):
+            size = size // 2 if size > 2 else 0
+    has_playoff = size > 0
+    if has_playoff:
+        cut = set(field[:size])
+        blocking = [t for t in ties if len(t - dropped.keys()) > 1 and t & cut]
+    else:
+        blocking = [t for t in ties if min(position[e] for e in t) == 1]
     if groups_done:
         for t in ties:
             tied = [name(e) for e in sorted(t, key=position.get)]
             names = ', '.join(tied[:-1]) + ' and ' + tied[-1]
             if t in blocking and not playoff:
-                warnings.append(f"Break the tie between {names} to start the playoff.")
+                warnings.append(f"Break the tie between {names} to {'start the playoff' if has_playoff else 'decide the winner'}.")
             else:
                 warnings.append(f"{names} are tied. They're listed in entry order until staff break the tie.")
 
@@ -316,15 +492,23 @@ def compute(tournament: dict, entrants: list[dict], matches: list[dict], games: 
 
     seeds = {e['entrantId']: e['seed'] for e in entrants if e['seed'] is not None}
     new_matches = []
+    next_step = None
+    if swiss and not playoff:
+        warnings += _swiss_warnings([{**m, **result[m['matchId']]} for m in group_stage], latest, name)
+        if tournament['status'] == LIVE and rounds_done and not groups_done:
+            next_step = {'kind': 'round', 'number': latest + 1}
     if not playoff:
         seeds = {}
-        if tournament['status'] == LIVE and groups_done and not blocking:
-            seeds = {e: i + 1 for i, e in enumerate(order[:size])}
-            new_matches = playoff_matches(order[:size])
+        if tournament['status'] == LIVE and groups_done and not blocking and has_playoff:
+            if swiss and not start_playoff:
+                next_step = {'kind': 'playoff', 'size': size}
+            else:
+                seeds = {e: i + 1 for i, e in enumerate(field[:size])}
+                new_matches = playoff_matches(field[:size])
     else:
         if not groups_done:
             warnings.append("A group match is open again, but the playoff has started. The bracket wasn't reseeded.")
-        elif not blocking and order[:size] != sorted(seeds, key=seeds.get):
+        elif not blocking and field[:size] != sorted(seeds, key=seeds.get):
             warnings.append("The group standings changed after the playoff started. The bracket wasn't reseeded.")
         by_slot = {(m['roundNumber'], m['bracketSlot']): m for m in playoff}
         round_count = playoff[-1]['roundNumber']
@@ -355,8 +539,11 @@ def compute(tournament: dict, entrants: list[dict], matches: list[dict], games: 
         unseeded = [e for e in order if e not in seeds]
         for i, e in enumerate(unseeded):
             placements[e] = size + i + 1
+    elif not playoff and not has_playoff and groups_done and not blocking:
+        status = COMPLETE
+        placements = dict(position)
     elif status == COMPLETE and not tournament.get('endDate'):
-        # The final's result went away. An event staff ended early (EndDate set) stays ended.
+        # The deciding result went away. An event staff ended early (EndDate set) stays ended.
         status = LIVE
 
     return {
@@ -367,9 +554,32 @@ def compute(tournament: dict, entrants: list[dict], matches: list[dict], games: 
         'standings': {g: rows for g, (rows, _) in standings.items()},
         'ranking': order,
         'groupsComplete': groups_done,
+        'nextStep': next_step,
         'ties': open_ties,
         'warnings': warnings,
     }
+
+
+def _swiss_warnings(matches: list[dict], latest: int, name) -> list[str]:
+    """What staff should know about the latest Swiss round: an earlier match that's open again, points
+    that changed since it was paired, and any rematch or second bye in it."""
+    out = []
+    for r in sorted({m['roundNumber'] for m in matches if m['status'] == OPEN and m['roundNumber'] < latest}):
+        out.append(f"A round {r} match is open again, but round {latest} is already paired. Its pairings weren't changed.")
+    points = swiss_points(matches, latest)
+    current = [m for m in matches if m['roundNumber'] == latest]
+    earlier = [m for m in matches if m['roundNumber'] < latest]
+    if not out and any(m.get(f'entrant{side}Points') is not None and m[f'entrant{side}Points'] != points[m[f'entrant{side}Id']]
+                       for m in current for side in (1, 2)):
+        out.append(f"An earlier result changed after round {latest} was paired. Its pairings weren't changed.")
+    met = {frozenset((m['entrant1Id'], m['entrant2Id'])) for m in earlier if m['status'] != BYE}
+    had_bye = {m['entrant1Id'] for m in earlier if m['status'] == BYE}
+    for m in current:
+        if m['status'] == BYE and m['entrant1Id'] in had_bye:
+            out.append(f"{name(m['entrant1Id'])} has a second bye in round {latest}: everyone left has had one.")
+        elif m['status'] != BYE and frozenset((m['entrant1Id'], m['entrant2Id'])) in met:
+            out.append(f"{name(m['entrant1Id'])} v {name(m['entrant2Id'])} in round {latest} is a rematch: no other pairing was left.")
+    return out
 
 
 def entrants_for_game(seats: dict, entrants: dict):
@@ -402,18 +612,20 @@ _ENTRANT_COLUMNS = {'seed': 'Seed', 'placement': 'Placement'}
 async def load_tournament(tournament_id: int) -> dict | None:
     rows = await sql.select("""
         SELECT TournamentID, TournamentUUID, Name, GameFormatID, Status, BestOf, GroupCount, PlayoffSize, StartDate,
-               EndDate, UpdateDate, LimitedType, SetCode
+               EndDate, UpdateDate, LimitedType, SetCode, Pairing, RoundCount
         FROM Tournaments WHERE TournamentID = ?""",
         headers=['tournamentId', 'tournamentUuid', 'name', 'gameFormatId', 'status', 'bestOf', 'groupCount',
-                 'playoffSize', 'startDate', 'endDate', 'updateDate', 'limitedType', 'setCode'],
+                 'playoffSize', 'startDate', 'endDate', 'updateDate', 'limitedType', 'setCode', 'pairing', 'roundCount'],
         params=(tournament_id,))
     if not rows:
         return None
     entrants, players, matches, games, seats = await asyncio.gather(
         sql.select("""
-            SELECT EntrantID, EntrantUUID, Name, EntryOrder, GroupNumber, StaffTiebreak, Seed, Placement
+            SELECT EntrantID, EntrantUUID, Name, EntryOrder, GroupNumber, StaffTiebreak, Seed, Placement,
+                   DroppedAfterRound
             FROM TournamentEntrants WHERE TournamentID = ? ORDER BY EntryOrder""",
-            headers=['entrantId', 'entrantUuid', 'name', 'entryOrder', 'groupNumber', 'staffTiebreak', 'seed', 'placement'],
+            headers=['entrantId', 'entrantUuid', 'name', 'entryOrder', 'groupNumber', 'staffTiebreak', 'seed', 'placement',
+                     'droppedAfterRound'],
             params=(tournament_id,)),
         sql.select("""
             SELECT tep.EntrantID, tep.PlayerID, tep.DeckID
@@ -423,11 +635,12 @@ async def load_tournament(tournament_id: int) -> dict | None:
             headers=['entrantId', 'playerId', 'deckId'], params=(tournament_id,)),
         sql.select("""
             SELECT MatchID, MatchUUID, Stage, GroupNumber, RoundNumber, BracketSlot, Entrant1ID, Entrant2ID,
-                   Entrant1Wins, Entrant2Wins, WinnerEntrantID, Status, TimeCalledAt
+                   Entrant1Wins, Entrant2Wins, WinnerEntrantID, Status, TimeCalledAt, Entrant1Points, Entrant2Points
             FROM TournamentMatches WHERE TournamentID = ?
             ORDER BY Stage DESC, GroupNumber, RoundNumber, BracketSlot""",
             headers=['matchId', 'matchUuid', 'stage', 'groupNumber', 'roundNumber', 'bracketSlot', 'entrant1Id',
-                     'entrant2Id', 'entrant1Wins', 'entrant2Wins', 'winnerEntrantId', 'status', 'timeCalledAt'],
+                     'entrant2Id', 'entrant1Wins', 'entrant2Wins', 'winnerEntrantId', 'status', 'timeCalledAt',
+                     'entrant1Points', 'entrant2Points'],
             params=(tournament_id,)),
         sql.select("""
             SELECT tg.MatchID, g.GameID, w.PlayerID, g.CreateDate
@@ -478,18 +691,18 @@ def _set_decks_active(tournament_id: int, active: bool, actor: str) -> tuple:
 
 def _insert_match(tournament_id: int, m: dict, actor: str) -> tuple:
     return ("""INSERT INTO TournamentMatches (MatchUUID, TournamentID, Stage, GroupNumber, RoundNumber, BracketSlot,
-                   Entrant1ID, Entrant2ID, Status, CreateDate, CreatorID, UpdateDate, UpdatorID)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, ?)""",
+                   Entrant1ID, Entrant2ID, Status, Entrant1Points, Entrant2Points, CreateDate, CreatorID, UpdateDate, UpdatorID)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, ?)""",
             (str(uuid.uuid4()), tournament_id, m['stage'], m['groupNumber'], m['roundNumber'], m['bracketSlot'],
-             m['entrant1Id'], m['entrant2Id'], m['status'], actor, actor))
+             m['entrant1Id'], m['entrant2Id'], m['status'], m.get('entrant1Points'), m.get('entrant2Points'), actor, actor))
 
 
-async def _recompute(tournament_id: int, actor: str) -> dict | None:
+async def _recompute(tournament_id: int, actor: str, start_playoff: bool = False) -> dict | None:
     data = await load_tournament(tournament_id)
     if not data or data['tournament']['status'] not in (LIVE, COMPLETE):
         return None
     t = data['tournament']
-    state = compute(t, data['entrants'], data['matches'], data['games'])
+    state = compute(t, data['entrants'], data['matches'], data['games'], start_playoff)
     statements = []
     for m in data['matches']:
         changes = {k: v for k, v in state['matches'][m['matchId']].items() if m[k] != v}
@@ -523,9 +736,9 @@ async def tournament_state(tournament_id: int) -> dict | None:
     if not data:
         return None
     if not data['matches']:
-        return {**data, 'standings': {}, 'ranking': [], 'groupsComplete': False, 'ties': [], 'warnings': []}
+        return {**data, 'standings': {}, 'ranking': [], 'groupsComplete': False, 'nextStep': None, 'ties': [], 'warnings': []}
     state = compute(data['tournament'], data['entrants'], data['matches'], data['games'])
-    return {**data, **{k: state[k] for k in ('standings', 'ranking', 'groupsComplete', 'ties', 'warnings')}}
+    return {**data, **{k: state[k] for k in ('standings', 'ranking', 'groupsComplete', 'nextStep', 'ties', 'warnings')}}
 
 
 # ── Setup ────────────────────────────────────────────────────────
@@ -545,13 +758,24 @@ async def entrant_size(game_format_id: int) -> int:
     raise ValueError("Events need a two-sided format: a duel, or two teams")
 
 
-def _check_settings(best_of: int, group_count: int, playoff_size: int) -> None:
+def _check_settings(best_of: int, group_count: int, playoff_size: int, pairing: str = ROUND_ROBIN,
+                    round_count: int | None = None) -> None:
     if best_of not in BEST_OF:
         raise ValueError(f"Best of must be one of {BEST_OF}")
     if playoff_size not in PLAYOFF_SIZES:
         raise ValueError(f"Top {playoff_size} can't advance. Pick one of {PLAYOFF_SIZES}")
     if group_count < 1:
         raise ValueError("An event needs at least one group")
+    if pairing not in PAIRINGS:
+        raise ValueError(f"The pairing must be one of {PAIRINGS}")
+    if pairing == SWISS and group_count != 1:
+        raise ValueError("A Swiss event has one group")
+    if pairing != SWISS and round_count is not None:
+        raise ValueError("Only a Swiss event has a number of rounds")
+    if round_count is not None and not 1 <= round_count <= MAX_SWISS_ROUNDS:
+        raise ValueError(f"A Swiss event has 1 to {MAX_SWISS_ROUNDS} rounds")
+    if playoff_size == 0 and group_count > 1:
+        raise ValueError("An event with several groups needs a playoff to decide its winner")
 
 
 def _check_limited(limited_type: str | None, set_code: str | None) -> None:
@@ -572,15 +796,18 @@ def limited_label(tournament: dict) -> str | None:
 
 
 async def create_tournament(name: str, game_format_id: int, start_date, best_of: int, group_count: int,
-                            playoff_size: int, limited_type: str = None, set_code: str = None, actor: str = ACTOR) -> int:
-    """Creates a Draft event and returns its TournamentID."""
-    _check_settings(best_of, group_count, playoff_size)
+                            playoff_size: int, limited_type: str = None, set_code: str = None, pairing: str = ROUND_ROBIN,
+                            round_count: int = None, actor: str = ACTOR) -> int:
+    """Creates a Draft event and returns its TournamentID. A Swiss event with no round_count gets one
+    from its entrants when it starts."""
+    _check_settings(best_of, group_count, playoff_size, pairing, round_count)
     _check_limited(limited_type, set_code)
     await entrant_size(game_format_id)
     tournament_id = await sql.insert_returning_id(
         'Tournaments', {'TournamentUUID': str(uuid.uuid4()), 'Name': name, 'GameFormatID': game_format_id,
                         'StartDate': start_date, 'Status': DRAFT, 'BestOf': best_of, 'GroupCount': group_count,
-                        'PlayoffSize': playoff_size, 'LimitedType': limited_type, 'SetCode': set_code, 'CreatorID': actor, 'UpdatorID': actor},
+                        'PlayoffSize': playoff_size, 'LimitedType': limited_type, 'SetCode': set_code,
+                        'Pairing': pairing, 'RoundCount': round_count, 'CreatorID': actor, 'UpdatorID': actor},
         'TournamentID', now_columns=['CreateDate', 'UpdateDate'])
     if tournament_id is None:
         raise SystemError("Couldn't create the event")
@@ -625,13 +852,14 @@ async def add_entrant(tournament_id: int, name: str, players: list[tuple], actor
 
 _SETTING_COLUMNS = {'name': 'Name', 'startDate': 'StartDate', 'gameFormatId': 'GameFormatID', 'bestOf': 'BestOf',
                     'groupCount': 'GroupCount', 'playoffSize': 'PlayoffSize', 'limitedType': 'LimitedType',
-                    'setCode': 'SetCode'}
-_DRAFT_SETTINGS = {'gameFormatId', 'bestOf', 'groupCount', 'playoffSize', 'limitedType', 'setCode'}
+                    'setCode': 'SetCode', 'pairing': 'Pairing', 'roundCount': 'RoundCount'}
+_DRAFT_SETTINGS = {'gameFormatId', 'bestOf', 'groupCount', 'playoffSize', 'limitedType', 'setCode', 'pairing', 'roundCount'}
 
 
 async def update_tournament(tournament_id: int, changes: dict, actor: str = ACTOR) -> None:
     """Staff edit an event's settings (keys of _SETTING_COLUMNS). The name and date can change
-    any time. Everything else only changes before it starts."""
+    any time, and a Live Swiss event's rounds until its playoff. Everything else only changes before it
+    starts."""
     async with _lock:
         data = await load_tournament(tournament_id)
         if not data or data['tournament']['status'] == DELETED:
@@ -640,10 +868,18 @@ async def update_tournament(tournament_id: int, changes: dict, actor: str = ACTO
         changes = {k: v for k, v in changes.items() if t[k] != v}
         if not changes:
             return
-        if t['status'] != DRAFT and changes.keys() & _DRAFT_SETTINGS:
+        rounds_changed = 'roundCount' in changes and t['status'] == LIVE and t['pairing'] == SWISS
+        if rounds_changed:
+            paired = max(m['roundNumber'] for m in data['matches'] if m['stage'] == GROUP)
+            if any(m['stage'] == PLAYOFF for m in data['matches']):
+                raise ValueError("The rounds can't change once the playoff starts")
+            if changes['roundCount'] is None or changes['roundCount'] < paired:
+                raise ValueError(f"Round {paired} is already paired, so the event needs at least {paired} round(s)")
+        if t['status'] != DRAFT and changes.keys() & _DRAFT_SETTINGS - ({'roundCount'} if rounds_changed else set()):
             raise ValueError("Only the name and date can change once the event starts")
         _check_settings(changes.get('bestOf', t['bestOf']), changes.get('groupCount', t['groupCount']),
-                        changes.get('playoffSize', t['playoffSize']))
+                        changes.get('playoffSize', t['playoffSize']), changes.get('pairing', t['pairing']),
+                        changes.get('roundCount', t['roundCount']))
         _check_limited(changes.get('limitedType', t['limitedType']), changes.get('setCode', t['setCode']))
         if 'gameFormatId' in changes:
             size = await entrant_size(changes['gameFormatId'])
@@ -651,6 +887,8 @@ async def update_tournament(tournament_id: int, changes: dict, actor: str = ACTO
                 raise ValueError(f"That format needs {size} player(s) per entrant. Remove the entrants that don't fit first")
         if not await sql.exec_transaction([_update('Tournaments', 'TournamentID', tournament_id, _SETTING_COLUMNS, changes, actor)]):
             raise SystemError(f"Couldn't save TournamentID={tournament_id}'s settings")
+        if rounds_changed:
+            await _recompute(tournament_id, actor)
 
 
 async def delete_tournament(tournament_id: int, actor: str = ACTOR) -> None:
@@ -808,7 +1046,7 @@ async def planned_decks(data: dict) -> list[dict]:
 
 async def start_tournament(tournament_id: int, actor: str = ACTOR) -> None:
     """Starts a Draft event: splits the entrants into groups by entry order, makes every group
-    round, and sets it Live. A draft or sealed event also makes its players' decks (planned_decks).
+    round (only the first for Swiss, see pair_round), and sets it Live. A draft or sealed event also makes its players' decks (planned_decks).
     All of it or none."""
     async with _lock:
         data = await load_tournament(tournament_id)
@@ -827,7 +1065,15 @@ async def start_tournament(tournament_id: int, actor: str = ACTOR) -> None:
         groups = split_groups([e['entrantId'] for e in entrants], t['groupCount'])
         statements = [("UPDATE TournamentEntrants SET GroupNumber = ?, UpdateDate = CURRENT_TIMESTAMP, UpdatorID = ? WHERE EntrantID = ?",
                        (g, actor, e)) for g, ids in enumerate(groups, start=1) for e in ids]
-        statements += [_insert_match(tournament_id, m, actor) for m in group_matches(groups)]
+        if t['pairing'] == SWISS:
+            rounds = t['roundCount'] or suggested_rounds(len(entrants))
+            if rounds > most_rounds(len(entrants)):
+                raise ValueError(f"{len(entrants)} entrants can play at most {most_rounds(len(entrants))} round(s) without a rematch")
+            statements.append(("UPDATE Tournaments SET RoundCount = ? WHERE TournamentID = ?", (rounds, tournament_id)))
+            matches = swiss_matches(1, first_swiss_round(groups[0]), {})
+        else:
+            matches = group_matches(groups)
+        statements += [_insert_match(tournament_id, m, actor) for m in matches]
         statements.append(_touch(tournament_id, actor, LIVE))
         decks = await planned_decks(data)
         try:
@@ -852,6 +1098,101 @@ async def start_tournament(tournament_id: int, actor: str = ACTOR) -> None:
             raise SystemError(f"Couldn't start TournamentID={tournament_id}")
         if decks:
             logger.info(f"Tournaments | TournamentID={tournament_id} | Made {len(decks)} deck(s)")
+
+
+async def _live_swiss(tournament_id: int) -> tuple[dict, dict]:
+    """A Live Swiss event's data and computed state, before its playoff. ValueError for any other."""
+    data = await load_tournament(tournament_id)
+    if not data or data['tournament']['status'] == DELETED:
+        raise ValueError(f"TournamentID={tournament_id} Not Found")
+    t = data['tournament']
+    if t['pairing'] != SWISS:
+        raise ValueError("Only a Swiss event is paired a round at a time")
+    if t['status'] != LIVE:
+        raise ValueError(f"The event is {t['status']}, not Live")
+    if any(m['stage'] == PLAYOFF for m in data['matches']):
+        raise ValueError("The playoff has already started")
+    return data, compute(t, data['entrants'], data['matches'], data['games'])
+
+
+async def pair_round(tournament_id: int, round_number: int, again: bool = False, actor: str = ACTOR) -> dict | None:
+    """Staff pair a Swiss event's next round, or its latest one again while no game is attached to it.
+    Naming the round keeps a double click from pairing two. Returns the event's recomputed state."""
+    async with _lock:
+        data, state = await _live_swiss(tournament_id)
+        matches = [{**m, **state['matches'][m['matchId']]} for m in data['matches']]
+        latest = max(m['roundNumber'] for m in matches)
+        replaced = [m['matchId'] for m in matches if again and m['roundNumber'] == round_number]
+        if again:
+            if round_number != latest:
+                raise ValueError(f"Round {latest} is the latest, so only it can be paired again")
+            if any(g['matchId'] in replaced for g in data['games']):
+                raise ValueError(f"Round {round_number} already has a game. Detach it first to pair the round again")
+        else:
+            if round_number != latest + 1:
+                raise ValueError(f"Round {round_number} can't be paired now: round {latest} is the latest")
+            if round_number > data['tournament']['roundCount']:
+                raise ValueError(f"The event has {data['tournament']['roundCount']} round(s)")
+        earlier = [m for m in matches if m['roundNumber'] < round_number]
+        if any(m['status'] == OPEN for m in earlier):
+            raise ValueError("Finish every match in the earlier rounds first")
+        active = {e['entrantId'] for e in data['entrants'] if e['droppedAfterRound'] is None}
+        if len(active) < 2:
+            raise ValueError("Fewer than two entrants are left. End the event, or lower its number of rounds")
+        points = swiss_points(earlier, round_number)
+        if round_number == 1:
+            pairs = first_swiss_round([e['entrantId'] for e in data['entrants'] if e['entrantId'] in active])
+        else:
+            met, byes = defaultdict(int), defaultdict(int)
+            for m in earlier:
+                if m['status'] == BYE:
+                    byes[m['entrant1Id']] += 1
+                else:
+                    met[frozenset((m['entrant1Id'], m['entrant2Id']))] += 1
+            pairs = swiss_round([e for e in state['ranking'] if e in active], points, met, byes, random.Random())
+        statements = [("DELETE FROM TournamentMatches WHERE MatchID = ?", (m,)) for m in replaced]
+        statements += [_insert_match(tournament_id, m, actor) for m in swiss_matches(round_number, pairs, points)]
+        if not await sql.exec_transaction(statements + [_touch(tournament_id, actor)]):
+            raise SystemError(f"Couldn't pair round {round_number} of TournamentID={tournament_id}")
+        logger.info(f"Tournaments | TournamentID={tournament_id} | Round {round_number} paired{' again' if again else ''} by {actor}")
+        return await _recompute(tournament_id, actor)
+
+
+async def start_playoff(tournament_id: int, actor: str = ACTOR) -> dict | None:
+    """Staff start a Swiss event's playoff once its rounds are done. Returns the recomputed state."""
+    async with _lock:
+        _, state = await _live_swiss(tournament_id)
+        if (state['nextStep'] or {}).get('kind') != 'playoff':
+            raise ValueError("The playoff can't start yet: finish every round and break any tie for a seed first")
+        return await _recompute(tournament_id, actor, start_playoff=True)
+
+
+async def drop_entrant(entrant_id: int, dropped: bool = True, actor: str = ACTOR) -> dict | None:
+    """Staff drop an entrant from a Swiss event, or bring them back. They keep their results and place
+    but aren't paired again, and a match they haven't finished goes to their opponent. Returns the
+    event's recomputed state."""
+    async with _lock:
+        tournament_id = (await _entrant(entrant_id))['tournamentId']
+        data, state = await _live_swiss(tournament_id)
+        entrant = next(e for e in data['entrants'] if e['entrantId'] == entrant_id)
+        was = entrant['droppedAfterRound']
+        if dropped == (was is not None):
+            return state
+        latest = max(m['roundNumber'] for m in data['matches'])
+        after = None
+        if dropped:
+            playing = [m['roundNumber'] for m in data['matches'] if state['matches'][m['matchId']]['status'] == OPEN
+                       and entrant_id in (m['entrant1Id'], m['entrant2Id'])]
+            after = min(playing) - 1 if playing else latest
+        elif was + 1 < latest and any(m['roundNumber'] == was + 1 and entrant_id in (m['entrant1Id'], m['entrant2Id'])
+                                      for m in data['matches']):
+            raise ValueError(f"Their round {was + 1} match went to their opponent and later rounds were paired on it, so they can't come back")
+        if not await sql.exec_transaction([
+                ("UPDATE TournamentEntrants SET DroppedAfterRound = ?, UpdateDate = CURRENT_TIMESTAMP, UpdatorID = ? WHERE EntrantID = ?",
+                 (after, actor, entrant_id)),
+                _touch(tournament_id, actor)]):
+            raise SystemError(f"Couldn't {'drop' if dropped else 'bring back'} EntrantID={entrant_id}")
+        return await _recompute(tournament_id, actor)
 
 
 async def call_time(match_id: int, called: bool = True, actor: str = ACTOR) -> dict | None:
@@ -1046,7 +1387,7 @@ async def list_tournaments() -> list[dict]:
     """Every event but the deleted ones, newest first, with its entrant count and champion."""
     return await sql.select("""
         SELECT t.TournamentID, t.Name, t.Status, t.StartDate, t.GameFormatID, gf.GameFormatName, gf.HasTeams,
-               t.BestOf, t.GroupCount, t.PlayoffSize, t.LimitedType, t.SetCode,
+               t.BestOf, t.GroupCount, t.PlayoffSize, t.LimitedType, t.SetCode, t.Pairing, t.RoundCount,
                (SELECT COUNT(*) FROM TournamentEntrants te WHERE te.TournamentID = t.TournamentID),
                (SELECT te.Name FROM TournamentEntrants te WHERE te.TournamentID = t.TournamentID AND te.Placement = 1
                 ORDER BY te.EntrantID OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY)
@@ -1055,7 +1396,7 @@ async def list_tournaments() -> list[dict]:
         WHERE t.Status <> ?
         ORDER BY t.StartDate DESC, t.TournamentID DESC""",
         headers=['tournamentId', 'name', 'status', 'startDate', 'gameFormatId', 'gameFormatName', 'hasTeams',
-                 'bestOf', 'groupCount', 'playoffSize', 'limitedType', 'setCode', 'entrantCount', 'champion'],
+                 'bestOf', 'groupCount', 'playoffSize', 'limitedType', 'setCode', 'pairing', 'roundCount', 'entrantCount', 'champion'],
         params=(DELETED,))
 
 

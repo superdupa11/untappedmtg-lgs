@@ -39,7 +39,8 @@ def view_of(event: Event, has_teams=False, status=None, best_of=None):
     t = event.tournament
     return build_event({'name': 'Test Event', 'status': status or t['status'], 'startDate': date(2026, 11, 5),
                         'formatName': 'Standard', 'hasTeams': has_teams, 'bestOf': best_of or t['bestOf'],
-                        'groupCount': t['groupCount'], 'playoffSize': t['playoffSize']}, entrants, matches)
+                        'groupCount': t['groupCount'], 'playoffSize': t['playoffSize'],
+                        'pairing': t.get('pairing'), 'roundCount': t.get('roundCount')}, entrants, matches)
 
 
 class BracketTests(unittest.TestCase):

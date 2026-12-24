@@ -91,6 +91,7 @@ a.ev-name:hover, .ev-name a:hover { color: var(--gold); }
 .ev-form--d { background: var(--warning-bg); color: var(--warning); }
 .ev-form--p { background: var(--gold-glow); color: var(--gold); }
 .ev-form--bye { background: transparent; color: var(--text-subtle); border: 1px dashed var(--border); }
+.ev-dropped { display: inline-block; margin-top: 4px; font-size: 11px; font-weight: 700; color: var(--text-muted); border: 1px solid var(--border-muted); border-radius: 4px; padding: 1px 6px; }
 .ev-record { font-weight: 800; font-size: 15px; white-space: nowrap; }
 .ev-margin { color: var(--text-2); font-weight: 600; white-space: nowrap; }
 

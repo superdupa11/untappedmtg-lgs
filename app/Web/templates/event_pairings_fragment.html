@@ -1,0 +1,40 @@
+{# The part of event_pairings.html its polling swaps in (static/pages/event_pairings.js). #}
+{% import "macros/event.html" as ev with context %}
+{% set shown = pairings.shown %}
+<div class="mu" id="pairingsBody" data-status="{{ event.status }}">
+    <header class="mu-head">
+        <div>
+            <div class="ev-eyebrow">{{ event.name }}</div>
+            <h1 class="mu-title">{{ shown.name if shown else 'Pairings' }}</h1>
+        </div>
+        {% if pairings.note %}<p class="mu-note">{{ pairings.note }}</p>{% endif %}
+    </header>
+    {% if pairings.rounds | length > 1 %}
+    <nav class="mu-tabs" aria-label="Rounds">
+        {% for r in pairings.rounds %}<a class="ev-tab" href="/events/{{ tournament_id }}/pairings?{% if r is not sameas pairings.current %}round={{ r.key }}{% endif %}{% if tv %}&amp;tv=1{% endif %}" aria-current="{{ 'true' if r is sameas shown else 'false' }}">{{ r.tab }}</a>{% endfor %}
+    </nav>
+    {% endif %}
+    {% if shown %}
+    <ol class="mu-list">
+        {% for t in shown.tables %}
+        <li class="mu-table{% if t.match.state == 'done' %} mu-table--done{% endif %}">
+            <span class="mu-number"><span>Table</span>{{ t.number }}</span>
+            <div class="mu-sides">
+                {% for r in t.match.rows %}
+                <div class="mu-side{% if r.result %} mu-side--{{ r.result }}{% endif %}">
+                    <span class="mu-name">{{ r.entrant.name if r.entrant else r.placeholder }}</span>
+                    {% if r.entrant and r.entrant.players %}<span class="mu-players">{{ r.entrant.players | map(attribute='name') | join(' · ') }}</span>{% endif %}
+                    {% if r.result == 'win' %}<span class="ev-wtag">WIN</span>{% elif r.result == 'draw' %}<span class="mu-draw">Draw</span>{% endif %}
+                    {% if pairings.showRecords and r.entrant and r.entrant.standing %}{% set s = r.entrant.standing %}<span class="mu-record ev-num">{{ s.wins }}–{{ s.losses }}{% if s.draws %}–{{ s.draws }}{% endif %}</span>{% endif %}
+                </div>
+                {% endfor %}
+            </div>
+            {% if t.group or t.match.progress %}<span class="mu-extra">{{ [t.group, t.match.progress] | select | join(' · ') }}</span>{% endif %}
+        </li>
+        {% endfor %}
+    </ol>
+    {% for b in shown.byes %}<p class="mu-bye"><strong>Bye</strong> {{ b.name }}</p>{% endfor %}
+    {% else %}
+    <div class="ev-empty">The round 1 pairings show here once the event starts.</div>
+    {% endif %}
+</div>

@@ -10,7 +10,7 @@
     <div class="page-header">
         <div>
             <h1 class="page-title">New Event</h1>
-            <p class="page-subtitle">A round robin, then a single-elimination playoff for the top 2, 4 or 8. You add entrants next.</p>
+            <p class="page-subtitle">A round robin or Swiss rounds, then a playoff if you want one. You add entrants next.</p>
         </div>
         <a class="btn btn-secondary" href="/events">Cancel</a>
     </div>
@@ -42,17 +42,32 @@
             </select>
         </div>
         <div class="form-group">
+            <label class="form-label" for="evPairing">Pairings</label>
+            <select class="form-select" id="evPairing" data-on-change="pairingChanged" data-args='["ev"]'>
+                <option value="RoundRobin">Round robin: everyone in a group plays everyone</option>
+                <option value="Swiss">Swiss: a set number of rounds, paired by record</option>
+            </select>
+        </div>
+        <div class="form-group" id="evGroupsGroup">
             <label class="form-label" for="evGroups">Groups</label>
-            <select class="form-select" id="evGroups">
+            <select class="form-select" id="evGroups" data-on-change="pairingChanged" data-args='["ev"]'>
                 <option value="1">One group: everyone plays everyone</option>
                 <option value="2">2 groups</option>
                 <option value="3">3 groups</option>
                 <option value="4">4 groups</option>
             </select>
         </div>
+        <div class="form-group" id="evRoundsGroup">
+            <label class="form-label" for="evRounds">Rounds</label>
+            <select class="form-select" id="evRounds">
+                <option value="">Automatic: 3 for 5–8 entrants, 4 for 9–16, 5 for 17–32</option>
+                {% for n in range(1, max_rounds + 1) %}<option value="{{ n }}">{{ n }}</option>{% endfor %}
+            </select>
+        </div>
         <div class="form-group">
             <label class="form-label" for="evTop">Playoff</label>
             <select class="form-select" id="evTop">
+                <option value="0">No playoff: the standings decide the winner</option>
                 <option value="2">Top 2 advance: a final</option>
                 <option value="4" selected>Top 4 advance: semifinals, then a final</option>
                 <option value="8">Top 8 advance: quarterfinals first</option>
@@ -64,5 +79,6 @@
 </div>
 
 <script src="/static/pages/event_limited.js?version={{ asset_version('pages/event_limited.js') }}"></script>
+<script src="/static/pages/event_pairing.js?version={{ asset_version('pages/event_pairing.js') }}"></script>
 <script src="/static/pages/event_new.js?version={{ asset_version('pages/event_new.js') }}"></script>
 {% endblock %}

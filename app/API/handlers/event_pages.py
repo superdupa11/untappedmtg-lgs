@@ -95,6 +95,7 @@ def view(loaded: dict) -> dict:
     entrants = [{
         'key': e['entrantId'], 'name': e['name'] if has_teams else None, 'entryOrder': e['entryOrder'],
         'groupNumber': e['groupNumber'], 'seed': e['seed'], 'placement': e['placement'],
+        'dropped': e['droppedAfterRound'] is not None,
         'players': [{'name': p['displayName'], 'colors': p['colors'], 'url': f"/players/{p['playerId']}"}
                     for p in loaded['players'].get(e['entrantId'], [])],
         'standing': standing.get(e['entrantId']),
@@ -117,10 +118,47 @@ def view(loaded: dict) -> dict:
     limited = tournaments.limited_label(t)
     format_name = ' · '.join(x for x in (limited, loaded['format']['name']) if x)
     event = {'name': t['name'], 'status': t['status'], 'startDate': t['startDate'], 'formatName': format_name,
-             'hasTeams': has_teams, 'bestOf': t['bestOf'], 'groupCount': t['groupCount'], 'playoffSize': t['playoffSize']}
+             'hasTeams': has_teams, 'bestOf': t['bestOf'], 'groupCount': t['groupCount'], 'playoffSize': t['playoffSize'],
+             'pairing': t['pairing'], 'roundCount': t['roundCount']}
     return build_event(event, entrants, matches)
 
 
 async def page(tournament_id: int) -> dict | None:
     loaded = await load(tournament_id)
     return {**loaded, 'view': view(loaded)} if loaded else None
+
+
+def matchups(event: dict, round_key: str = None) -> dict:
+    """One round's matchups for the big-screen page, from the event page's own content (view). Rounds
+    are keyed 'r1', 'r2', ... and 'p1', ... for the playoff. round_key picks one; otherwise it's the
+    round being played, or the latest paired. A round's tables are numbered across its groups."""
+    rounds = {}
+    several = len(event['groups']) > 1
+    for g in event['groups']:
+        for number, rnd in zip(g['roundNumbers'], g['rounds']):
+            entry = rounds.setdefault(f'r{number}', {'key': f'r{number}', 'tab': rnd['name'], 'tables': [], 'byes': [],
+                                                     'name': rnd['name'] + (f" of {event['roundCount']}" if event['roundCount'] else '')})
+            entry['tables'] += [{'number': len(entry['tables']) + i, 'match': m, 'group': g['title'] if several else None}
+                                for i, m in enumerate(rnd['matches'], start=1)]
+            entry['byes'] += rnd['byes']
+    if event['playoffStarted']:
+        for i, rnd in enumerate(event['bracket'], start=1):
+            rounds[f'p{i}'] = {'key': f'p{i}', 'tab': rnd['name'], 'name': rnd['name'], 'byes': [],
+                               'tables': [{'number': n, 'match': m, 'group': None} for n, m in enumerate(rnd['matches'], start=1)]}
+    listed = list(rounds.values())
+    for rnd in listed:
+        rnd['done'] = all(t['match']['state'] == 'done' for t in rnd['tables'])
+    current = next((rnd for rnd in listed if not rnd['done']), listed[-1] if listed else None)
+    shown = rounds.get(round_key) or current
+    note = ''
+    if shown and shown is current and event['status'] == 'Live':
+        left = sum(t['match']['state'] != 'done' for t in shown['tables'])
+        if left:
+            note = f"{left} match{'' if left == 1 else 'es'} still playing"
+        elif shown['key'].startswith('r') and event['roundCount'] and int(shown['key'][1:]) < event['roundCount']:
+            note = 'Round finished. The next pairings show here once staff post them'
+        else:
+            note = 'Round finished'
+    return {'rounds': listed, 'shown': shown, 'current': current, 'note': note,
+            # Records are the standings now, so they'd mislead beside an older round's or the playoff's matches.
+            'showRecords': shown is current and shown is not None and shown['key'].startswith('r')}

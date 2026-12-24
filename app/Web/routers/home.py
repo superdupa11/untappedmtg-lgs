@@ -1640,8 +1640,10 @@ async def events_page(request: Request):
 
 @router.get("/events/new", dependencies=[Depends(require_web_access("events", "edit"))])
 async def event_new_page(request: Request):
+    from API.handlers.tournaments import MAX_SWISS_ROUNDS
     return templates.TemplateResponse(request, "event_new.html", {
         "formats": await _event_formats(), "today": date.today().isoformat(),
+        "max_rounds": MAX_SWISS_ROUNDS,
     })
 
 
@@ -1658,6 +1660,20 @@ async def event_page(request: Request, tournament_id: int, fragment: bool = Fals
     if fragment:
         return templates.TemplateResponse(request, "event_fragment.html", context)
     return templates.TemplateResponse(request, "event_detail.html", context)
+
+
+@guest_router.get("/events/{tournament_id}/pairings")
+async def event_pairings_page(request: Request, tournament_id: int, round: str = None, fragment: bool = False, tv: bool = False):
+    """Who plays whom, one round at a time in large type, for a store screen or a player's phone. It
+    follows the event to each new round, unless ?round= pins one ('r2', 'p1'). ?tv=1 and ?fragment=1
+    work as on the event page."""
+    from API.handlers.event_pages import matchups, page
+    data = await page(tournament_id)
+    context = {"event": data['view'] if data else None, "tournament_id": tournament_id, "tv": tv}
+    if not data:
+        return templates.TemplateResponse(request, "event_pairings.html", context, status_code=404)
+    context["pairings"] = matchups(data['view'], round)
+    return templates.TemplateResponse(request, "event_pairings_fragment.html" if fragment else "event_pairings.html", context)
 
 
 async def _event_entrant_decks(data: dict, entrant_names: dict) -> list[dict]:
@@ -1761,6 +1777,17 @@ async def event_manage_page(request: Request, tournament_id: int):
     if t['status'] == tm.DRAFT:
         for d in await tm.planned_decks(data):
             new_decks.setdefault(d['entrantId'], []).append(d['name'])
+    swiss_rows = []
+    if t['pairing'] == tm.SWISS and data['matches']:
+        dropped = {e['entrantId']: e['droppedAfterRound'] for e in data['entrants']}
+        swiss_rows = [{**row, 'name': names[row['entrantId']], 'dropped': dropped[row['entrantId']] is not None}
+                      for row in data['standings'].get(1, [])]
+    group_rounds = [m['roundNumber'] for m in data['matches'] if m['stage'] == tm.GROUP]
+    latest_round = max(group_rounds, default=0)
+    playoff_started = any(m['stage'] == tm.PLAYOFF for m in data['matches'])
+    latest_ids = {m['matchId'] for m in data['matches'] if m['stage'] == tm.GROUP and m['roundNumber'] == latest_round}
+    can_pair_again = (t['pairing'] == tm.SWISS and t['status'] == tm.LIVE and not playoff_started
+                      and not any(g['matchId'] in latest_ids for g in data['games']))
     ties = [{'entrantIds': tie['entrantIds'], 'blocking': tie['blocking'],
              'names': [names.get(e, f"Entrant {e}") for e in tie['entrantIds']]} for tie in data['ties']]
     try:
@@ -1778,5 +1805,8 @@ async def event_manage_page(request: Request, tournament_id: int):
         "warnings": data['warnings'], "date_label": date_label(t['startDate']),
         "has_staff_tiebreaks": any(e['staffTiebreak'] is not None for e in data['entrants']),
         "entrant_decks": entrant_decks,
+        "swiss": t['pairing'] == tm.SWISS, "swiss_rows": swiss_rows, "next_step": data['nextStep'], "latest_round": latest_round,
+        "playoff_started": playoff_started, "can_pair_again": can_pair_again,
+        "suggested_rounds": tm.suggested_rounds(max(2, len(data['entrants']))), "max_rounds": tm.MAX_SWISS_ROUNDS,
         "ended_early": t['status'] == tm.COMPLETE and t.get('endDate') is not None and not data['view']['champion'],
     })

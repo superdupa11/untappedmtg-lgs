@@ -1,0 +1,49 @@
+{% extends "layout.html" %}
+
+{% block title %}Pairings · {{ event.name if event else 'Event' }} · {{ store_brand() }}{% endblock %}
+{% block page_title %}Pairings{% endblock %}
+{% block body_attrs %}{% if tv %} class="ev-tv"{% endif %}{% endblock %}
+
+{% block styles %}
+<style>
+    .mu { display: grid; gap: 18px; }
+    .mu-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 6px 20px; }
+    .mu-title { margin: 4px 0 0; font-size: 34px; font-weight: 800; line-height: 1.1; color: var(--text); }
+    .mu-note { margin: 0; font-size: 15px; font-weight: 600; color: var(--text-muted); }
+    .mu-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+    .mu-tabs a { text-decoration: none; }
+    .mu-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 12px; }
+    .mu-table { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 4px 14px; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--elev-sm); }
+    .mu-table--done { background: var(--surface-3); border-color: var(--border-muted); box-shadow: none; }
+    .mu-number { display: grid; justify-items: center; font-size: 34px; font-weight: 800; line-height: 1; color: var(--gold); font-variant-numeric: tabular-nums; }
+    .mu-number span { font-size: 11px; font-weight: 700; letter-spacing: var(--track-label); text-transform: uppercase; color: var(--text-muted); margin-bottom: 4px; }
+    .mu-sides { display: grid; min-width: 0; }
+    .mu-side { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 7px 0; }
+    .mu-side + .mu-side { border-top: 1px solid var(--hairline); }
+    .mu-name { font-size: 20px; font-weight: 700; color: var(--text); overflow-wrap: anywhere; min-width: 0; }
+    .mu-side--loss .mu-name { color: var(--text-muted); }
+    .mu-players { font-size: 13px; color: var(--text-muted); }
+    .mu-draw { font-size: 12px; font-weight: 700; color: var(--warning); }
+    .mu-record { margin-left: auto; font-size: 17px; font-weight: 700; color: var(--text-2); white-space: nowrap; }
+    .mu-extra { grid-column: 2; font-size: 13px; color: var(--text-muted); }
+    .mu-bye { margin: 0; font-size: 18px; color: var(--text); }
+    .mu-bye strong { color: var(--gold); margin-right: 8px; }
+    .ev-tv .mu { zoom: 1.25; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    {% if not event %}
+    <div class="ev-empty">That event doesn't exist or was deleted. <a href="/events">All events</a></div>
+    {% else %}
+    <div class="ev-hide-tv" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;margin-bottom:18px;">
+        <a class="btn btn-secondary btn-sm" href="/events/{{ tournament_id }}">← Standings</a>
+        <a class="btn btn-secondary btn-sm" href="/events/{{ tournament_id }}/pairings?tv=1">TV view</a>
+    </div>
+    {% include "event_pairings_fragment.html" %}
+    {% if tv %}<p class="ev-sec-note" style="margin-top:18px;"><a href="/events/{{ tournament_id }}/pairings">Leave TV view</a></p>{% endif %}
+    {% endif %}
+</div>
+{% if event %}<script src="/static/pages/event_pairings.js?version={{ asset_version('pages/event_pairings.js') }}"></script>{% endif %}
+{% endblock %}

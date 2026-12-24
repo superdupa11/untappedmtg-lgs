@@ -521,6 +521,7 @@
 
             // A slot's art is only sent once a card is picked in its search box (pendingArt()) -
             // the partner commander's name comes from that pick too.
+            const failedArt = [];
             for (const slot of [1, 2]) {
                 const art = pendingArt(slot);
                 if (!art) continue;
@@ -529,7 +530,11 @@
                 if (art.artist) imgUrl += `&artist=${encodeURIComponent(art.artist)}`;
                 if (art.setCode) imgUrl += `&set_code=${encodeURIComponent(art.setCode)}`;
                 const imgRes = await fetch(imgUrl, { method: 'POST', headers: authHeaders() });
-                if (!imgRes.ok) toast(`Deck updated, but ${slot === 1 ? 'commander' : 'partner commander'} art failed to save`, 'error');
+                if (!imgRes.ok) failedArt.push(slot === 1 ? 'commander' : 'partner commander');
+            }
+            // Stay on the page, so the pick isn't lost and Save can be tried again.
+            if (failedArt.length) {
+                throw new Error(`The deck's details were saved, but the ${failedArt.join(' and ')} wasn't. Try saving again.`);
             }
 
             toast('Deck updated', 'success');

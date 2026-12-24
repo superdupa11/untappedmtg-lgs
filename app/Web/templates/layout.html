@@ -68,7 +68,7 @@
 </script>
 
 <nav class="nav">
-    <a class="nav-brand" href="/home">
+    <a class="nav-brand" href="/home" aria-label="{{ store_brand() }}, home">
         <div class="nav-brand-icon" aria-hidden="true">✦</div>
         <span class="nav-brand-text">{{ store_brand() }}</span>
     </a>
@@ -529,7 +529,7 @@
                 <div class="nav-user-wrap">
                     <div class="nav-user-chip" onclick="toggleUserMenu(event)" title="Account menu">
                         <span class="nav-user-ring id-ring id-ring--round" id="navUserRing"><span class="nav-user-avatar id-ring__inner" id="navUserAvatar">${initials}</span></span>
-                        ${user}
+                        <span class="nav-user-name">${user}</span>
                     </div>
                     <div class="nav-user-menu" id="navUserMenu">
                         ${editItem}

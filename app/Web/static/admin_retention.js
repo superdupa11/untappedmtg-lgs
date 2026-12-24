@@ -1,4 +1,4 @@
-/* Admin → Retention (admin_retention.html, Tududi 452): new and returning players per month, and
+/* Admin → Analytics (admin_retention.html, Tududi 452): new and returning players per month, and
    the players who haven't played in 30 or 60 days. From GET /api/admin/retention. */
 
 let retention = null;
@@ -57,7 +57,7 @@ function setLapsedMin(min) {
 async function loadRetention() {
     try {
         const res = await fetch("/api/admin/retention", { headers: authHeaders(), cache: "no-store" });
-        if (!res.ok) throw new Error(await apiError(res, "Couldn't load retention"));
+        if (!res.ok) throw new Error(await apiError(res, "Couldn't load analytics"));
         retention = await res.json();
     } catch (err) {
         document.getElementById("adminSubtitle").textContent = err.message;

@@ -145,7 +145,7 @@
             </div>
             <a class="btn btn-secondary btn-sm" href="/leaderboard">View all</a>
         </div>
-        <div class="deck-grid" style="grid-template-columns:repeat(5,1fr);">
+        <div class="deck-grid top-five-grid">
             {% for p in elo_players[:5] %}
             {% set fav_colors = p.favoriteColorIdentity | color_chars %}
             <a href="/players/{{ p.playerId }}" class="pw-card id-ring" data-name="{{ p.playerName | lower }}" style="text-decoration:none;color:var(--text);--ring: {{ identity_ring(fav_colors) }};">
@@ -197,7 +197,7 @@
             </div>
             <a class="btn btn-secondary btn-sm" href="/deck-leaderboard">Browse all</a>
         </div>
-        <div class="deck-grid" style="grid-template-columns:repeat(5,1fr);">
+        <div class="deck-grid top-five-grid">
             {% for d in deck_lb.winRate[:5] %}
             {% set colors = d.colorIdentity | color_chars %}
             <a class="deck-card-v3 id-ring" href="/decks/{{ d.deckId }}" style="--ring: {{ identity_ring(colors) }}">

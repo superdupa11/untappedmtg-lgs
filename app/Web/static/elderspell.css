@@ -382,6 +382,19 @@ a:hover { text-decoration: underline; color: var(--text); }
 
 .nav-user-wrap { position: relative; }
 
+/* Tablets: the whole menu doesn't fit beside the store's name, so the account button ran off the
+   screen. The brand keeps its tile, and on a portrait iPad the account button its picture. */
+@media (min-width: 769px) and (max-width: 1100px) {
+  .nav { gap: 12px; }
+  .nav-brand-text { display: none; }
+}
+@media (min-width: 769px) and (max-width: 960px) {
+  .nav-links { gap: 0; }
+  .nav-link { padding: 7px 9px; }
+  .nav-user-chip { padding: 3px; }
+  .nav-user-chip .nav-user-name { display: none; }
+}
+
 .nav-user-menu {
   position: absolute;
   top: calc(100% + 8px);
@@ -1477,6 +1490,14 @@ a.stat-card:hover { transform: translateY(-2px); }
   grid-template-columns: repeat(auto-fill, minmax(260px, 310px));
   gap: 24px;
   justify-content: center;
+}
+
+/* Home's five leaders in one row. Below ~1260px five cards don't fit (they ran off an iPad's
+   screen), so they wrap: three, then two centred under them. */
+.top-five-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (min-width: 769px) and (max-width: 1260px) {
+  .top-five-grid { display: flex; flex-wrap: wrap; gap: 20px; }
+  .top-five-grid > * { flex: 0 1 calc((100% - 40px) / 3); min-width: 0; max-width: 270px; }
 }
 
 /* MTG Card Frame */

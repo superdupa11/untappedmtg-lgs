@@ -159,6 +159,11 @@ addEventListener('pagereveal', e => {
 
         <main>
             <div id="deckResultsArea">
+                {# The bottom bar's Mine button is phone-only, but its cookie isn't: turning a tablet
+                   sideways keeps the filter on, so it needs a way off here too. #}
+                {% if filter_mine %}
+                <div class="filter-chip-row desktop-shell-only"><span class="filter-chip"><span class="filter-chip-label">Mine: {{ filter_mine.label }}</span><button type="button" class="filter-chip-remove" aria-label="Show everyone's" onclick="toggleMine()">×</button></span></div>
+                {% endif %}
     {% set deck_qs %}{% if show_all %}&all=1{% endif %}{% for p in filter_players %}&player_id={{ p.id }}{% endfor %}{% for d in filter_decks %}&deck_id={{ d.id }}{% endfor %}{% for f in filter_format_ids %}&format_id={{ f }}{% endfor %}{% for c in filter_colors %}&color={{ c }}{% endfor %}{% if filter_sort and filter_sort != "name" %}&sort={{ filter_sort }}{% endif %}{% endset %}
 
     <div class="fstrip mobile-shell-only" id="deckFstrip">
@@ -166,7 +171,7 @@ addEventListener('pagereveal', e => {
         {% if filter_sort and filter_sort != 'name' %}<span class="ftag">Sort: {{ {'winrate':'Win Rate','owner':'Owner','games':'Games'}[filter_sort] }} <button type="button" onclick="chipSelectOne(document.querySelector('#deckSortChips [data-value=name]'));applyDeckFilters()">✕</button></span>{% endif %}
         {% for fid in filter_format_ids %}{% set fmt = (formats | selectattr('gameFormatId','equalto',fid) | first) %}<span class="ftag">{{ fmt.gameFormatName if fmt else fid }} <button type="button" onclick="chipToggle(document.querySelector('#deckFormatChips [data-value=&quot;{{ fid }}&quot;]'));applyDeckFilters()">✕</button></span>{% endfor %}
         {% for c in filter_colors %}<span class="ftag">{{ {'W':'White','U':'Blue','B':'Black','R':'Red','G':'Green','C':'Colorless'}[c] }} <button type="button" onclick="chipToggle(document.querySelector('#deckColorChips [data-value={{ c }}]'));applyDeckFilters()">✕</button></span>{% endfor %}
-        {% for p in filter_players %}{% if not filter_mine or p.id != filter_mine.id %}<span class="ftag">{{ p.label }} <button type="button" onclick="removeSelectedPlayer({{ p.id }})">✕</button></span>{% endif %}{% endfor %}
+        {% for p in filter_players %}<span class="ftag">{{ p.label }} <button type="button" onclick="removeSelectedPlayer({{ p.id }})">✕</button></span>{% endfor %}
         {% for d in filter_decks %}<span class="ftag">{{ d.label }} <button type="button" onclick="removeSelectedDeck({{ d.id }})">✕</button></span>{% endfor %}
         {% if show_all %}<span class="ftag">Include inactive <button type="button" onclick="chipSelectOne(document.querySelector('#deckStatusChips [data-value=active]'));applyDeckFilters()">✕</button></span>{% endif %}
     </div>
@@ -212,7 +217,7 @@ addEventListener('pagereveal', e => {
     </div>
     {% if decks %}
     <div class="mobile-shell-only">{{ pagination(page, total_pages, '/decks', deck_qs) }}</div>
-    {% elif filter_players or filter_decks or filter_format_ids or filter_colors %}
+    {% elif filter_mine or filter_players or filter_decks or filter_format_ids or filter_colors %}
     <div class="card mobile-shell-only">
         <div class="empty-state">
             <div class="empty-state-icon">🔍</div>
@@ -345,7 +350,7 @@ addEventListener('pagereveal', e => {
 
     {{ pagination(page, total_pages, '/decks', deck_qs) }}
 
-    {% elif filter_players or filter_decks or filter_format_ids or filter_colors %}
+    {% elif filter_mine or filter_players or filter_decks or filter_format_ids or filter_colors %}
     <div class="card">
         <div class="empty-state">
             <div class="empty-state-icon">🔍</div>

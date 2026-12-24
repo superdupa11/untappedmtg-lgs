@@ -1,4 +1,4 @@
-/* Admin → Maintenance (admin_maintenance.html): Scryfall data and image caches, Archidekt sync,
+/* Admin → Server Maintenance (admin_maintenance.html): Scryfall data and image caches, Archidekt sync,
    and the index rebuild. Each card's schedule saves to config.ini; its Now buttons start the job
    in the background (admin.js's startJob). */
 

@@ -38,7 +38,7 @@ class PatchDeck(BaseModel):
     active:Optional[bool] = None
     colorIdentityId:Optional[int] = None
     manaCost:Optional[str] = None
-    cmc:Optional[int] = None
+    cmc:Optional[float] = None  # half mana exists, and the forms step by 0.5
 
 
 logger = Logging()

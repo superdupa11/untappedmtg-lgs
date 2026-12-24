@@ -618,7 +618,8 @@ async def games(request: Request, page: int = 1,
     # "Mine: <name>" tag ahead of the ordinary Player chips instead of an indistinguishable one.
     players_by_id = {p["playerId"]: p.get("displayName") or p["playerName"] for p in all_players}
     decks_by_id = {d["deckId"]: d["name"] for d in all_decks}
-    filter_players = [{"id": pid, "label": players_by_id.get(pid, str(pid))} for pid in effective_player_ids]
+    filter_players = [{"id": pid, "label": players_by_id.get(pid, str(pid))} for pid in player_id
+                      if pid != mine_player_id]
     filter_decks = [{"id": did, "label": decks_by_id.get(did, str(did))} for did in deck_id]
     filter_mine = {"id": mine_player_id, "label": players_by_id.get(mine_player_id, "")} if mine_player_id else None
 
@@ -1382,9 +1383,12 @@ async def decks(request: Request, all: bool = False, page: int = 1,
 
     # Resolve each selected ID to a display label for chip hydration on full page load
     # (falls back to the raw ID if the player/deck isn't in the active list, e.g. inactive).
+    # As on /games, the "Mine" player stays out of the Player chips: as one, they'd still be
+    # selected after "Mine" is turned off.
     players_by_id = {p["playerId"]: p.get("displayName") or p["playerName"] for p in all_players}
     decks_by_id = {d["deckId"]: d["name"] for d in all_decks}
-    filter_players = [{"id": pid, "label": players_by_id.get(pid, str(pid))} for pid in effective_player_ids]
+    filter_players = [{"id": pid, "label": players_by_id.get(pid, str(pid))} for pid in player_id
+                      if pid != mine_player_id]
     filter_decks = [{"id": did, "label": decks_by_id.get(did, str(did))} for did in deck_id]
     filter_mine = {"id": mine_player_id, "label": players_by_id.get(mine_player_id, "")} if mine_player_id else None
 

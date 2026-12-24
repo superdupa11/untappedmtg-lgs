@@ -911,47 +911,67 @@ function onDuplexChange() {
 }
 
 /* ---- Parsing ---- */
+// One decklist line, or null when it isn't a card. `bullet`, `card` and `foil` are the line's own
+// text without its printing, which is what setLinePrint() puts back together.
+function parseDecklistLine(raw) {
+    let line = raw.trim();
+    if (!line || line.startsWith('#') || line.startsWith('//')) return null;
+    const bullet = (line.match(/^[-*]\s+/) || [''])[0];
+    line = line.slice(bullet.length).trim();
+    if (SECTION_HEADER_RE.test(line)) return null;
+
+    // Strip common export noise: foil flags, then a trailing {SET NUM} hint — e.g.
+    // "Sol Ring {LTC 284}" — captured (not just discarded) so it can be used to pick
+    // that exact printing below.
+    const foil = /\s*\*F\*\s*$/i.test(line);
+    line = line.replace(/\s*\*F\*\s*$/i, '').trim();
+    let setCode = null, collectorNumber = null;
+    const setMatch = line.match(/\s*\{\s*([A-Za-z0-9]{2,6})(?:\s+#?([^\s{}]+))?\s*\}\s*$/i);
+    if (setMatch) {
+        setCode = setMatch[1].toLowerCase();
+        collectorNumber = setMatch[2] || null;
+        line = line.slice(0, setMatch.index).trim();
+    }
+    // Tolerate (but don't use for selection) plain export noise like "(M11) 146" or "[LTC] 35"
+    // from pasted Moxfield/Archidekt-style decklists, so the card name still resolves cleanly.
+    line = line.replace(/\s*[([][A-Za-z0-9]{2,6}[)\]](\s*#?\d+[a-z]?★?)?\s*$/i, '').trim();
+    if (!line) return null;
+
+    let qty = 1, name = null, m;
+    if ((m = line.match(/^(\d+)\s*[xX]?\s+(.+)$/))) {
+        qty = parseInt(m[1], 10); name = m[2].trim();
+    } else if ((m = line.match(/^(.+?)\s+[xX](\d+)$/))) {
+        name = m[1].trim(); qty = parseInt(m[2], 10);
+    } else if ((m = line.match(/^(.+?)\s+(\d+)$/))) {
+        name = m[1].trim(); qty = parseInt(m[2], 10);
+    } else {
+        name = line;
+    }
+    if (!name || !qty) return null;
+    return { name, qty, setCode, collectorNumber, bullet, card: line, foil };
+}
+
 function parseDecklist(text) {
     const counts = new Map();
     for (const raw of text.split(/\r?\n/)) {
-        let line = raw.trim();
-        if (!line || line.startsWith('#') || line.startsWith('//')) continue;
-        line = line.replace(/^[-*]\s+/, '').trim();
-        if (SECTION_HEADER_RE.test(line)) continue;
-
-        // Strip common export noise: foil flags, then a trailing {SET NUM} hint — e.g.
-        // "Sol Ring {LTC 284}" — captured (not just discarded) so it can be used to pick
-        // that exact printing below.
-        line = line.replace(/\s*\*F\*\s*$/i, '').trim();
-        let setCode = null, collectorNumber = null;
-        const setMatch = line.match(/\s*\{\s*([A-Za-z0-9]{2,6})(?:\s+#?([A-Za-z0-9]+(?:-[A-Za-z0-9]+)?★?))?\s*\}\s*$/i);
-        if (setMatch) {
-            setCode = setMatch[1].toLowerCase();
-            collectorNumber = setMatch[2] || null;
-            line = line.slice(0, setMatch.index).trim();
-        }
-        // Tolerate (but don't use for selection) plain export noise like "(M11) 146" or "[LTC] 35"
-        // from pasted Moxfield/Archidekt-style decklists, so the card name still resolves cleanly.
-        line = line.replace(/\s*[([][A-Za-z0-9]{2,6}[)\]](\s*#?\d+[a-z]?★?)?\s*$/i, '').trim();
+        const line = parseDecklistLine(raw);
         if (!line) continue;
-
-        let qty = 1, name = null, m;
-        if ((m = line.match(/^(\d+)\s*[xX]?\s+(.+)$/))) {
-            qty = parseInt(m[1], 10); name = m[2].trim();
-        } else if ((m = line.match(/^(.+?)\s+[xX](\d+)$/))) {
-            name = m[1].trim(); qty = parseInt(m[2], 10);
-        } else if ((m = line.match(/^(.+?)\s+(\d+)$/))) {
-            name = m[1].trim(); qty = parseInt(m[2], 10);
-        } else {
-            name = line;
-        }
-        if (!name || !qty) continue;
-
+        const { name, qty, setCode, collectorNumber } = line;
         const key = name.toLowerCase();
         if (counts.has(key)) counts.get(key).qty += qty;
         else counts.set(key, { name, qty, setCode, collectorNumber });
     }
     return Array.from(counts.values());
+}
+
+// The decklist with every line for this card set to `print` ({SET NUM}). The rest stays as typed.
+function setLinePrint(text, cardName, print) {
+    const hint = `{${print.set.toUpperCase()}${print.collectorNumber ? ' ' + print.collectorNumber : ''}}`;
+    return text.split(/\r?\n/).map(raw => {
+        const line = parseDecklistLine(raw);
+        if (!line || line.name.toLowerCase() !== cardName.toLowerCase()) return raw;
+        return `${line.bullet}${line.card} ${hint}${line.foil ? ' *F*' : ''}`;
+    }).join('\n');
 }
 
 /* ---- Loading / fetching ---- */
@@ -1121,6 +1141,10 @@ function onVersionChange(idx) {
     entry.selectedIndex = parseInt(document.getElementById(`pc-version-${idx}`).value, 10);
     entry.previewBack = false;
     updateCellImage(idx);
+    // Keep the text in step, so loading or copying the list again keeps this version.
+    const print = entry.prints[entry.selectedIndex];
+    const input = document.getElementById('pcDecklistInput');
+    if (print.set) input.value = setLinePrint(input.value, entry.name, print);
 }
 
 function flipPreview(idx) {

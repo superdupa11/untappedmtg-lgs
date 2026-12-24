@@ -972,6 +972,7 @@ CREATE TABLE public.tournamententrants (
     creatorid character varying(50) NOT NULL,
     updatedate timestamp(3) without time zone NOT NULL,
     updatorid character varying(50) NOT NULL,
+    droppedafterround smallint,
     CONSTRAINT tournamententrants_name_check CHECK ((char_length((name)::text) <= 100))
 );
 
@@ -1043,7 +1044,9 @@ CREATE TABLE public.tournamentmatches (
     createdate timestamp(3) without time zone NOT NULL,
     creatorid character varying(50) NOT NULL,
     updatedate timestamp(3) without time zone NOT NULL,
-    updatorid character varying(50) NOT NULL
+    updatorid character varying(50) NOT NULL,
+    entrant1points smallint,
+    entrant2points smallint
 );
 
 
@@ -1084,7 +1087,10 @@ CREATE TABLE public.tournaments (
     updatorid character varying(50) NOT NULL,
     limitedtype character varying(10),
     setcode character varying(10),
+    pairing character varying(12) DEFAULT 'RoundRobin'::character varying NOT NULL,
+    roundcount smallint,
     CONSTRAINT ck_tournaments_limited CHECK ((((limitedtype IS NULL) AND (setcode IS NULL)) OR (((limitedtype)::text = ANY ((ARRAY['Booster'::character varying, 'Sealed'::character varying])::text[])) AND (setcode IS NOT NULL)))),
+    CONSTRAINT ck_tournaments_pairing CHECK (((((pairing)::text = 'RoundRobin'::text) AND (roundcount IS NULL)) OR (((pairing)::text = 'Swiss'::text) AND ((roundcount IS NULL) OR (roundcount > 0))))),
     CONSTRAINT tournaments_name_check CHECK ((char_length((name)::text) <= 100))
 );
 

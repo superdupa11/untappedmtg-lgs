@@ -2,6 +2,7 @@ import uuid
 import API.handlers.sql_handler as sql
 import API.handlers.repo.games as games_repo
 from .c_player import PlayerApi
+from fastapi import HTTPException
 from pydantic import BaseModel
 from typing import Optional
 
@@ -10,6 +11,14 @@ def seat_position(position_id: Optional[int]) -> Optional[int]:
     """A seat's place on the tablet's layout (1 to n), or None when the tablet sent none. 0 is a
     seat the layout never placed, so it can't tell seats apart either."""
     return position_id if position_id is not None and position_id > 0 else None
+
+
+async def refuse_if_finished(game_id: int, user):
+    """A 403 once the game has a result, unless the user's role edits games. While it's being played,
+    any signed-in account may change it: the tablet does, as whoever is signed in there. It sends
+    every seat and turn before the result, so it never needs to change a finished game."""
+    if not user.can("games", "edit") and await games_repo.is_finished(game_id):
+        raise HTTPException(403, "This game is finished. Only staff can change it now.")
 
 
 async def claim_game_seat(game_id: int, position_id: int, player_id: int, deck_id: int,

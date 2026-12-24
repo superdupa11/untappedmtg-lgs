@@ -14,7 +14,7 @@ import API.handlers.sql_handler as sql
 import API.handlers.repo.games as games_repo
 import API.handlers.repo.users as users_repo
 from API.classes.c_auth import get_current_active_user, create_access_token, token_claims
-from API.classes.c_game import claim_game_seat, seat_position
+from API.classes.c_game import claim_game_seat, refuse_if_finished, seat_position
 from API.classes.c_player import compose_display_name
 from API.handlers.logs import Logging
 
@@ -312,6 +312,8 @@ async def confirm_session(
     # sees a non-null gameDetailId the first time it reads status='confirmed'.
     game_id = rows[0]["gameId"]
     position_id = rows[0]["positionId"]
+    if game_id is not None:
+        await refuse_if_finished(game_id, current_user)
     if game_id is not None and position_id is not None:
         # The seat's row, whether the tablet registered it already or not.
         if await claim_game_seat(game_id, position_id, current_user.player_id, body.deck_id) is None:

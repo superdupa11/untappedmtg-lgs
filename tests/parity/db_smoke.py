@@ -461,7 +461,13 @@ class Smoke:
         self.observe("renamed user", "SELECT Username FROM APIUsers WHERE UserID = ?", (user_id,))
 
         user_token = self.token(username)
+        # The tablet's game has a result by now, so an ordinary player can't join it.
         status, resp = self.call("POST", "/api/device/session", json={"game_id": self.game_tablet, "position_id": 1})
+        refused = resp.get("sessionId") if isinstance(resp, dict) else None
+        self.call("POST", f"/api/device/session/{refused}/confirm", json={"deck_id": self.decks[0]}, token=user_token, expect=(403,))
+        status, resp = self.call("POST", "/api/games", json={"players": [], "game_format_id": self.cmdr})
+        game_id = self.remember("game", resp["gameId"], "G-join")
+        status, resp = self.call("POST", "/api/device/session", json={"game_id": game_id, "position_id": 1})
         session = resp.get("sessionId") or resp.get("session_id") if isinstance(resp, dict) else None
         self.check("device session created", bool(session), resp)
         self.call("GET", f"/api/device/session/{session}")
@@ -475,7 +481,7 @@ class Smoke:
         self.call("DELETE", f"/api/device/session/{other}")
         self.observe("cancelled session", "SELECT Status FROM DeviceAuthSessions WHERE SessionID = ?", (other,))
         self.call("POST", "/api/device/token", token=user_token)
-        self.sessions = [session, other]
+        self.sessions = [refused, session, other]
 
         self.call("DELETE", f"/api/users/{user_id}", expect=(204,))
         self.check("user deleted", self.one("SELECT COUNT(*) AS n FROM APIUsers WHERE UserID = ?", (user_id,)) == 0)

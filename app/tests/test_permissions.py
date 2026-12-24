@@ -45,8 +45,8 @@ PLAYER_WRITES = {
     # Reads that take a body, and a background card refresh.
     "POST /api/archidekt/export-all", "POST /api/scryfall/card/by-oracle-id", "POST /api/scryfall/card/by-name",
     "POST /api/scryfall/update-win-con-cards",
-    # Playing a game on the tablet. The ones that can change a finished game are still to be split off.
-    "POST /api/games", "POST /api/games/import", "DELETE /api/games/unfinished", "POST /api/games/elo/recalculate",
+    # Playing a game on the tablet. Those that change a game refuse once it's finished (test_finished_games.py).
+    "POST /api/games", "POST /api/games/import",
     "PATCH /api/games/{game_id}", "POST /api/games/{game_id}/players", "PATCH /api/games/details/{game_detail_id}",
     "POST /api/gameTurns/create", "DELETE /api/gameTurns/{turn_id}",
 }

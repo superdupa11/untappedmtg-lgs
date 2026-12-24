@@ -31,6 +31,13 @@ async def patch_game(game_id: int, changes: dict, completed: bool = False, updat
     return await patch('Games', 'GameID', game_id, changes, PATCH_COLUMNS, stamp=stamp)
 
 
+async def is_finished(game_id: int) -> bool:
+    """Whether the game has a result: a winner, or completed without one."""
+    return bool(await sql.select("SELECT g.GameID FROM Games g WHERE g.GameID = ? "
+                                 "AND (g.WinningDeckID IS NOT NULL OR g.GameCompleted IS NOT NULL)",
+                                 headers=['gameId'], params=(game_id,)))
+
+
 async def set_game_dates(game_id: int, created, completed, updator: str) -> bool:
     """Backdates an imported game to when it was played."""
     return await sql.execute_ok("UPDATE Games SET CreateDate = ?, GameCompleted = ?, UpdatorID = ? WHERE GameID = ?",

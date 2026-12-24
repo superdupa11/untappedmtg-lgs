@@ -367,7 +367,7 @@
                 body: JSON.stringify(gamePayload)
             });
             if (!gameRes.ok) {
-                if (gameRes.status === 403) { toast("Admin access required", "error"); return; }
+                if (gameRes.status === 403) { toast("Your role doesn't allow this", "error"); return; }
                 const data = await gameRes.json().catch(() => ({}));
                 throw new Error(data.detail || `Error ${gameRes.status}`);
             }

@@ -3,7 +3,8 @@ from fastapi.exceptions import HTTPException
 from API.handlers.logs import Logging
 import API.handlers.sql_handler as sql
 from API.classes.c_game_turn import GameTurn, PostGameTurn
-from API.classes.c_auth import get_current_active_user
+from API.classes.c_auth import UserDB, get_current_active_user
+from API.classes.c_game import refuse_if_finished
 
 
 logger = Logging()
@@ -132,13 +133,14 @@ async def game_turn_by_id(turn_id: int):
 
 
 @router.delete("/{turn_id}", status_code=204)
-async def delete_game_turn(turn_id: int):
+async def delete_game_turn(turn_id: int, current_user: UserDB = Depends(get_current_active_user)):
     logger.info(f"DELETE /gameTurns/{turn_id}")
     turn_check = await sql.select(
-        "SELECT gt.GamePlayerTurnID FROM GameTurns gt WHERE gt.GamePlayerTurnID = ?",
-        headers=['turnId'], params=(turn_id,))
+        "SELECT gt.GamePlayerTurnID, gt.GameID FROM GameTurns gt WHERE gt.GamePlayerTurnID = ?",
+        headers=['turnId', 'gameId'], params=(turn_id,))
     if len(turn_check) == 0:
         raise HTTPException(status_code=404, detail=f"GameTurnID={turn_id} not found!")
+    await refuse_if_finished(turn_check[0]['gameId'], current_user)
     gt = GameTurn(game_player_turn_id=turn_id)
     if await gt.delete_turn():
         return {"message": f"GameTurnID={turn_id} deleted successfully!"}

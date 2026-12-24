@@ -7,16 +7,15 @@
     so the two read as one product. -#}
 {% set NAV = [
     ("Home", "/admin", ["home"], "home"),
-    ("Central", "/admin/central", ["central"], "central"),
     ("Formats", "/admin/formats", ["formats"], "formats"),
     ("Users", "/admin/users", ["users"], "users"),
     ("Analytics", "/admin/retention", ["retention"], "retention"),
-    ("Settings", "/admin/settings", ["settings"], "settings"),
+    ("Server Settings", "/admin/settings", ["settings"], "settings"),
     ("Server Maintenance", "/admin/maintenance", ["maintenance"], "maintenance"),
     ("Logs", "/admin/logs", ["logs"], "logs"),
     ("API Docs", "/admin/docs", ["docs"], "docs"),
 ] %}
-{% set MORE = ["retention", "settings", "maintenance", "logs", "docs"] %}
+{% set MORE = ["settings", "maintenance", "logs", "docs"] %}
 
 {% block title %}Admin · {{ store_brand() }}{% endblock %}
 {% block page_title %}Admin{% endblock %}
@@ -71,15 +70,9 @@
 
 <div class="sheet" id="adminMoreSheet" role="dialog" aria-label="More admin sections">
     <div class="grab"></div>
-    <div class="shint">Players</div>
-    <div class="mlist">
-        {% for label, href, sections, ico in NAV[4:5] %}
-        <a class="mitem{{ ' mitem-current' if section in sections }}" href="{{ href }}">{{ adm.icon(ico, 19) }}{{ label }}</a>
-        {% endfor %}
-    </div>
     <div class="shint">System</div>
     <div class="mlist">
-        {% for label, href, sections, ico in NAV[5:8] %}
+        {% for label, href, sections, ico in NAV[4:7] %}
         <a class="mitem{{ ' mitem-current' if section in sections }}" href="{{ href }}">{{ adm.icon(ico, 19) }}{{ label }}</a>
         {% endfor %}
         {# The docs open on their own page here: a frame on a phone is cramped. #}

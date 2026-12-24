@@ -1,11 +1,64 @@
 {% extends "admin_base.html" %}
 {% import "macros/admin.html" as adm %}
 
-{% block admin_title %}Settings{% endblock %}
-{% block admin_subtitle %}The database, the server, logging and the sign-in key{% endblock %}
+{#- Admin → Server Settings (Tududi 492): one page with a section per chip, named in the address
+    (/admin/settings#database). /admin/central, once its own page, redirects to #connections. -#}
+{% set PANELS = [("server", "Server"), ("database", "Database"), ("logging", "Logging"), ("connections", "Connections")] %}
+
+{% block admin_title %}Server Settings{% endblock %}
+{% block admin_subtitle %}The server, its database and logs, and what it connects to{% endblock %}
 
 {% block admin_content %}
-<div class="admin-stack">
+<nav class="admin-chips admin-panel-nav" aria-label="Server settings sections">
+    {% for key, label in PANELS %}
+    <a class="admin-chip{{ ' active' if loop.first }}" href="#{{ key }}" data-panel-link="{{ key }}"{% if loop.first %} aria-current="true"{% endif %}>{{ label }}</a>
+    {% endfor %}
+</nav>
+
+<section class="admin-stack" id="panel-server" data-panel="server" aria-label="Server">
+    <div class="card">
+        <div class="card-header"><h2 class="card-title">Server</h2></div>
+        <div class="admin-card-body">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label" for="srv-host">Bind Host</label>
+                    <input class="form-input" type="text" id="srv-host" placeholder="0.0.0.0">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="srv-port">Port</label>
+                    <input class="form-input" type="number" id="srv-port" placeholder="80" min="1" max="65535">
+                    <div class="admin-note">Takes effect when the server restarts.</div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="srv-reload">Uvicorn Auto Reload</label>
+                    {{ adm.toggle("srv-reload") }}
+                    <div class="admin-note">Takes effect when the server restarts.</div>
+                </div>
+            </div>
+            <div class="admin-actions">
+                <button class="btn btn-primary btn-sm" onclick="saveServerConfig()">Save Server Settings</button>
+                <span id="srv-status" class="admin-status"></span>
+            </div>
+        </div>
+    </div>
+
+    <div class="card admin-danger">
+        <div class="card-header"><h2 class="card-title">Sign-in Key</h2></div>
+        <div class="admin-card-body">
+            <div class="form-group">
+                <label class="form-label" for="srv-secret">JWT Secret Key</label>
+                {{ adm.secret("srv-secret") }}
+                <div class="admin-warn">Changing this key signs everyone out at once.</div>
+            </div>
+            <div class="admin-actions" style="margin-top:16px;">
+                <button class="btn btn-danger btn-sm" onclick="saveSecretKey()">Save Secret Key</button>
+                <span id="secret-status" class="admin-status"></span>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="admin-stack" id="panel-database" data-panel="database" aria-label="Database" hidden>
     <div class="card">
         <div class="card-header"><h2 class="card-title">SQL Connection</h2></div>
         <div class="admin-card-body">
@@ -33,37 +86,9 @@
             </div>
         </div>
     </div>
+</section>
 
-    <div class="card">
-        <div class="card-header"><h2 class="card-title">Server</h2></div>
-        <div class="admin-card-body">
-            <div class="form-grid">
-                <div class="form-group">
-                    <label class="form-label" for="srv-host">Bind Host</label>
-                    <input class="form-input" type="text" id="srv-host" placeholder="0.0.0.0">
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="srv-port">Port</label>
-                    <input class="form-input" type="number" id="srv-port" placeholder="80" min="1" max="65535">
-                    <div class="admin-note">Takes effect when the server restarts.</div>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="srv-reload">Uvicorn Auto Reload</label>
-                    {{ adm.toggle("srv-reload") }}
-                    <div class="admin-note">Takes effect when the server restarts.</div>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="srv-ntfy">Notification URL (ntfy)</label>
-                    <input class="form-input" type="text" id="srv-ntfy" placeholder="https://ntfy.example.com/topic">
-                </div>
-            </div>
-            <div class="admin-actions">
-                <button class="btn btn-primary btn-sm" onclick="saveServerConfig()">Save Server Settings</button>
-                <span id="srv-status" class="admin-status"></span>
-            </div>
-        </div>
-    </div>
-
+<section class="admin-stack" id="panel-logging" data-panel="logging" aria-label="Logging" hidden>
     <div class="card">
         <div class="card-header"><h2 class="card-title">Logging</h2></div>
         <div class="admin-card-body">
@@ -87,24 +112,130 @@
             </div>
         </div>
     </div>
+</section>
 
-    <div class="card admin-danger">
-        <div class="card-header"><h2 class="card-title">Sign-in Key</h2></div>
+<section class="admin-stack" id="panel-connections" data-panel="connections" aria-label="Connections" hidden>
+    <div class="card">
+        <div class="card-header"><h2 class="card-title">Central Sync</h2><span class="card-meta" id="central-meta"></span></div>
         <div class="admin-card-body">
-            <div class="form-group">
-                <label class="form-label" for="srv-secret">JWT Secret Key</label>
-                {{ adm.secret("srv-secret") }}
-                <div class="admin-warn">Changing this key signs everyone out at once.</div>
+            <div class="admin-note admin-intro">Sends this store's players, decks, games and events to UntappedMTG Central, which shows them on your store's page there.</div>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label" for="central-enabled">Sync</label>
+                    {{ adm.toggle("central-enabled", off="Off", on="On") }}
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="central-frequency">Every (minutes)</label>
+                    <input class="form-input" type="number" id="central-frequency" value="15" min="1">
+                </div>
+                <div class="form-group full">
+                    <label class="form-label" for="central-url">Central URL</label>
+                    <input class="form-input" type="text" id="central-url" placeholder="https://untappedmtg.app">
+                </div>
             </div>
-            <div class="admin-actions" style="margin-top:16px;">
-                <button class="btn btn-danger btn-sm" onclick="saveSecretKey()">Save Secret Key</button>
-                <span id="secret-status" class="admin-status"></span>
+            <div class="admin-actions">
+                <button class="btn btn-primary btn-sm" onclick="saveCentralSyncConfig()">Save Sync Settings</button>
+                <span id="central-status" class="admin-status"></span>
+            </div>
+
+            <div class="form-grid">
+                <div class="form-group full">
+                    <label class="form-label">Sync now</label>
+                    <div class="admin-chips" role="group" aria-label="What to sync">
+                        <button type="button" class="admin-chip active" id="sync-scope-all-btn" aria-pressed="true" onclick="setSyncScope('all')">Everything new</button>
+                        <button type="button" class="admin-chip" id="sync-scope-players-btn" aria-pressed="false" onclick="setSyncScope('players')">Players I pick</button>
+                    </div>
+                    <div class="player-picker" id="sync-player-picker" hidden>
+                        <div class="admin-actions">
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="selectAllSyncPlayers(true)">Select all</button>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="selectAllSyncPlayers(false)">Clear</button>
+                        </div>
+                        <div class="player-picker-list" id="sync-player-list">
+                            <div class="player-picker-empty">Loading players…</div>
+                        </div>
+                        <div class="admin-note">Sends these players and their decks again, even if nothing changed.</div>
+                    </div>
+                </div>
+            </div>
+            <div class="admin-actions" style="margin-top:12px;">
+                <button class="btn btn-primary btn-sm" onclick="syncCentralNow()">Sync Now</button>
+                <span id="central-sync-status" class="admin-status"></span>
             </div>
         </div>
     </div>
-</div>
+
+    <div class="card">
+        <div class="card-header"><h2 class="card-title">Your Store on Central</h2></div>
+        <div class="admin-card-body">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label" for="central-instance-name">Store Name</label>
+                    <input class="form-input" type="text" id="central-instance-name" placeholder="My Local Game Store">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="central-contact-email">Contact Email</label>
+                    <input class="form-input" type="email" id="central-contact-email" placeholder="owner@mygamestore.example">
+                </div>
+                <div class="form-group full">
+                    <label class="form-label" for="central-storefront-url">Website (optional)</label>
+                    <input class="form-input" type="text" id="central-storefront-url" placeholder="https://www.mystore.example.com">
+                    <div class="admin-note">Your store's public website, if it has one, shown as a "Website" link on your store's page on Central. Leave it empty if this site is only on your store's network. Central can't check that the address works, so open it once before saving.</div>
+                </div>
+            </div>
+            <div class="admin-actions">
+                <button class="btn btn-primary btn-sm" id="central-register-btn" onclick="registerWithCentral()">Register with Central</button>
+                <button class="btn btn-primary btn-sm" id="central-update-btn" hidden onclick="updateCentralRegistration()">Update Record</button>
+                <span id="central-register-status" class="admin-status"></span>
+            </div>
+
+            <div class="form-grid">
+                <div class="form-group full">
+                    <label class="form-label" for="central-address">Address</label>
+                    <input class="form-input" type="text" id="central-address" placeholder="123 Main St">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="central-city">City</label>
+                    <input class="form-input" type="text" id="central-city" placeholder="Springfield">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="central-state">State</label>
+                    <input class="form-input" type="text" id="central-state" placeholder="IL">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="central-zip">Zip</label>
+                    <input class="form-input" type="text" id="central-zip" placeholder="62704">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="central-country">Country</label>
+                    <input class="form-input" type="text" id="central-country" placeholder="US">
+                </div>
+            </div>
+            <div class="admin-actions">
+                <button class="btn btn-primary btn-sm" onclick="updateCentralLocation()">Save Location</button>
+                <span id="central-location-status" class="admin-status"></span>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header"><h2 class="card-title">Notifications</h2></div>
+        <div class="admin-card-body">
+            <div class="form-grid">
+                <div class="form-group full">
+                    <label class="form-label" for="srv-ntfy">Notification URL (ntfy)</label>
+                    <input class="form-input" type="text" id="srv-ntfy" placeholder="https://ntfy.example.com/topic">
+                </div>
+            </div>
+            <div class="admin-actions">
+                <button class="btn btn-primary btn-sm" onclick="saveNotificationConfig()">Save Notification Settings</button>
+                <span id="ntfy-status" class="admin-status"></span>
+            </div>
+        </div>
+    </div>
+</section>
 {% endblock %}
 
 {% block admin_scripts %}
 <script src="/static/admin_settings.js?version={{ asset_version('admin_settings.js') }}"></script>
+<script src="/static/admin_central.js?version={{ asset_version('admin_central.js') }}"></script>
 {% endblock %}

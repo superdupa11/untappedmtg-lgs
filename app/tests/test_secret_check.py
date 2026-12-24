@@ -1,5 +1,5 @@
 """Unit tests for the startup secret check (API/handlers/secret_check.py, Tududi 476): the server
-won't start, and Admin → Settings won't save, with a missing, placeholder or short secret_key.
+won't start, and Admin → Server Settings won't save, with a missing, placeholder or short secret_key.
 No database.
 
 Run from app/: ../.venv/bin/python -m unittest discover -s tests

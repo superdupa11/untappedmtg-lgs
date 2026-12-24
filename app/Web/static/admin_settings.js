@@ -1,4 +1,20 @@
-/* Admin → Settings (admin_settings.html): config.ini's SQL, server, logging and secret key. */
+/* Admin → Server Settings (admin_settings.html): its sections, and config.ini's server, SQL, logging,
+   notification and secret key settings. Central's part of Connections is admin_central.js. */
+
+/* ── Sections: the chip in the address (#database), or the first one ── */
+function showSettingsPanel() {
+    const panels = [...document.querySelectorAll("[data-panel]")];
+    const wanted = location.hash.slice(1);
+    const current = panels.some(p => p.dataset.panel === wanted) ? wanted : panels[0].dataset.panel;
+    panels.forEach(p => { p.hidden = p.dataset.panel !== current; });
+    document.querySelectorAll("[data-panel-link]").forEach(a => {
+        const here = a.dataset.panelLink === current;
+        a.classList.toggle("active", here);
+        if (here) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current");
+    });
+}
+window.addEventListener("hashchange", showSettingsPanel);
+showSettingsPanel();
 
 async function loadSettings() {
     try {
@@ -39,11 +55,16 @@ function saveServerConfig() {
         host: document.getElementById("srv-host").value.trim(),
         port: parseInt(document.getElementById("srv-port").value, 10) || null,
         uvicorn_reload: document.getElementById("srv-reload").checked,
-        ntfy_url: document.getElementById("srv-ntfy").value.trim(),
     };
     if (!payload.port) delete payload.port;
     saveSettings("/api/admin/config/server", payload, "srv-status",
         "Saved. The port and auto reload change when the server restarts.", "Server settings saved");
+}
+
+function saveNotificationConfig() {
+    saveSettings("/api/admin/config/server", {
+        ntfy_url: document.getElementById("srv-ntfy").value.trim(),
+    }, "ntfy-status", "Saved", "Notification settings saved");
 }
 
 function saveLoggingConfig() {

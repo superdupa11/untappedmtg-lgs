@@ -6,6 +6,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import RedirectResponse
 from API.handlers.logs import Logging
 from API.routers.games import games_list, games_count, game_by_id
 from API.routers.game_turns import game_turns_by_game
@@ -356,7 +357,7 @@ templates.env.globals['asset_version'] = asset_version
 
 # Each admin section is its own page, admin_<section>.html, on admin_base.html's shared nav
 # (the same layout as Central's /admin).
-ADMIN_SECTIONS = ("central", "formats", "users", "retention", "settings", "maintenance", "logs", "docs")
+ADMIN_SECTIONS = ("formats", "users", "retention", "settings", "maintenance", "logs", "docs")
 
 
 @router.get("/admin", dependencies=[Depends(require_web_admin)])
@@ -366,6 +367,8 @@ async def admin_page(request: Request):
 
 @router.get("/admin/{section}", dependencies=[Depends(require_web_admin)])
 async def admin_section_page(request: Request, section: str):
+    if section == "central":  # part of Server Settings now; old links and bookmarks still work
+        return RedirectResponse("/admin/settings#connections")
     if section not in ADMIN_SECTIONS:
         raise HTTPException(404)
     return templates.TemplateResponse(request, f"admin_{section}.html", {"section": section})

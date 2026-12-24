@@ -1,5 +1,5 @@
-/* Admin → Central (admin_central.html): Central Sync, and this store's record and location on
-   Central. */
+/* Admin → Server Settings → Connections (admin_settings.html): Central Sync, and this store's
+   record and location on Central. */
 
 async function loadCentralConfig() {
     try {
@@ -14,7 +14,7 @@ async function loadCentralConfig() {
 }
 
 async function loadCentralSyncStatus() {
-    const subtitle = document.getElementById("adminSubtitle");
+    const meta = document.getElementById("central-meta");
     try {
         const res = await fetch("/api/admin/central-sync/status", { headers: authHeaders() });
         if (!res.ok) throw new Error("Failed to load status");
@@ -33,10 +33,10 @@ async function loadCentralSyncStatus() {
         else if (data.pendingApproval) line = "Waiting for Central to approve this store";
         else if (data.lastRunAt) line = `Last synced ${shortDateTime(data.lastRunAt)}`;
         else line = "Registered, never synced yet";
-        subtitle.textContent = line;
+        meta.textContent = line;
         setNote("central-sync-status", line, data.pendingApproval ? "var(--warning)" : "");
     } catch {
-        subtitle.textContent = "";
+        meta.textContent = "";
     }
 }
 

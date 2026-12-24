@@ -308,6 +308,13 @@
 .card.admin-danger .card-title { color: var(--danger); }
 .card.admin-danger .card-header { background: var(--danger-bg); }
 
+/* A page's own sections (Server Settings), under the section tabs */
+.admin-panel-nav { margin-bottom: 16px; }
+@media (max-width: 768px) {
+    .admin-panel-nav { gap: 5px; margin-bottom: 14px; }
+    .admin-panel-nav .admin-chip { padding: 0 8px; letter-spacing: 0.3px; }  /* all four fit a phone */
+}
+
 /* On/off switch (macros/admin.html's toggle()) */
 .toggle-wrap { display: flex; align-items: center; gap: 12px; min-height: 40px; }
 .toggle-switch { position: relative; width: 44px; height: 24px; flex-shrink: 0; }

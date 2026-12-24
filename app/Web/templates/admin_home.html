@@ -29,18 +29,11 @@
         </div>
         <div id="needsYouList">
             <div class="admin-link" id="needsLoading"><span class="admin-link-sub">Loading…</span></div>
-            {{ need("needsCentral", "/admin/central", "central", "warn") }}
+            {{ need("needsCentral", "/admin/settings#connections", "central", "warn") }}
             <div class="admin-link" id="needsClear" hidden>
                 <span class="admin-link-ico needs ok">{{ adm.icon("check", 19) }}</span>
                 <span class="admin-link-body"><span class="admin-link-name">All clear</span><span class="admin-link-sub">Nothing is waiting on you</span></span>
             </div>
-        </div>
-    </section>
-
-    <section class="admin-group" aria-labelledby="grpCentral">
-        <h2 class="admin-group-title" id="grpCentral">Central</h2>
-        <div class="card">
-            {{ link("/admin/central", "central", "UntappedMTG Central", "Sync, and your store's listing on Central") }}
         </div>
     </section>
 
@@ -63,7 +56,7 @@
         <h2 class="admin-group-title" id="grpSystem">Team and system</h2>
         <div class="card">
             {{ link("/admin/users", "users", "Users", "Who can sign in, and their roles") }}
-            {{ link("/admin/settings", "settings", "Settings", "Database, server, logging and the sign-in key") }}
+            {{ link("/admin/settings", "settings", "Server Settings", "Server, database, logging, and the connection to Central") }}
             {{ link("/admin/maintenance", "maintenance", "Server Maintenance", "Scryfall data, Archidekt sync, index rebuilds") }}
             {{ link("/admin/logs", "logs", "Server Logs", "Today's log") }}
             {{ link("/docs", "docs", "API Docs", "Opens in a new tab", external=True) }}

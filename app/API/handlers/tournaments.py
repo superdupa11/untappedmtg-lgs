@@ -19,6 +19,9 @@ earlier result does, staff get a warning and can pair the latest round again unt
 
 A draft or sealed event (LimitedType and SetCode) makes each player a deck when it starts, and sets
 those decks inactive once it's over, since most are taken apart.
+
+An event can cap its entrants (Capacity). A weekly event's dates are ordinary events that share a
+SeriesID (event_series.py).
 """
 import asyncio
 import random
@@ -43,6 +46,7 @@ PLAYOFF_SIZES = (0, 2, 4, 8)  # 0 is no playoff
 ROUND_ROBIN, SWISS = 'RoundRobin', 'Swiss'
 PAIRINGS = (ROUND_ROBIN, SWISS)
 MAX_SWISS_ROUNDS = 15
+MAX_CAPACITY = 999
 MIN_WIN_PCT = Fraction(33, 100)  # the tiebreakers' floor
 WIN_POINTS, DRAW_POINTS = 3, 1
 ACTOR = 'MTG-EVENTS-API'
@@ -611,11 +615,15 @@ _ENTRANT_COLUMNS = {'seed': 'Seed', 'placement': 'Placement'}
 
 async def load_tournament(tournament_id: int) -> dict | None:
     rows = await sql.select("""
-        SELECT TournamentID, TournamentUUID, Name, GameFormatID, Status, BestOf, GroupCount, PlayoffSize, StartDate,
-               StartTime, EndDate, UpdateDate, LimitedType, SetCode, Pairing, RoundCount
-        FROM Tournaments WHERE TournamentID = ?""",
+        SELECT t.TournamentID, t.TournamentUUID, t.Name, t.GameFormatID, t.Status, t.BestOf, t.GroupCount, t.PlayoffSize,
+               t.StartDate, t.StartTime, t.EndDate, t.UpdateDate, t.LimitedType, t.SetCode, t.Pairing, t.RoundCount,
+               t.Capacity, t.SeriesID, s.SeriesUUID
+        FROM Tournaments t
+        LEFT JOIN TournamentSeries s ON s.SeriesID = t.SeriesID
+        WHERE t.TournamentID = ?""",
         headers=['tournamentId', 'tournamentUuid', 'name', 'gameFormatId', 'status', 'bestOf', 'groupCount',
-                 'playoffSize', 'startDate', 'startTime', 'endDate', 'updateDate', 'limitedType', 'setCode', 'pairing', 'roundCount'],
+                 'playoffSize', 'startDate', 'startTime', 'endDate', 'updateDate', 'limitedType', 'setCode', 'pairing', 'roundCount',
+                 'capacity', 'seriesId', 'seriesUuid'],
         params=(tournament_id,))
     if not rows:
         return None
@@ -759,7 +767,7 @@ async def entrant_size(game_format_id: int) -> int:
 
 
 def _check_settings(best_of: int, group_count: int, playoff_size: int, pairing: str = ROUND_ROBIN,
-                    round_count: int | None = None) -> None:
+                    round_count: int | None = None, capacity: int | None = None) -> None:
     if best_of not in BEST_OF:
         raise ValueError(f"Best of must be one of {BEST_OF}")
     if playoff_size not in PLAYOFF_SIZES:
@@ -776,6 +784,29 @@ def _check_settings(best_of: int, group_count: int, playoff_size: int, pairing: 
         raise ValueError(f"A Swiss event has 1 to {MAX_SWISS_ROUNDS} rounds")
     if playoff_size == 0 and group_count > 1:
         raise ValueError("An event with several groups needs a playoff to decide its winner")
+    needed = max(2 * group_count, playoff_size)
+    if capacity is not None and not needed <= capacity <= MAX_CAPACITY:
+        raise ValueError(f"The entrant limit must be {needed} to {MAX_CAPACITY} for these groups and playoff")
+
+
+def check_changes(current: dict, changes: dict) -> None:
+    """Raises ValueError if current (an event's or a weekly event's settings) can't take the changes."""
+    merged = {**current, **changes}
+    _check_settings(merged['bestOf'], merged['groupCount'], merged['playoffSize'], merged['pairing'], merged['roundCount'],
+                    merged['capacity'])
+    _check_limited(merged['limitedType'], merged['setCode'])
+
+
+async def check_draft_changes(data: dict, changes: dict) -> None:
+    """check_changes for an event (load_tournament's data), with the entrants it already has."""
+    check_changes(data['tournament'], changes)
+    entered = len(data['entrants'])
+    if changes.get('capacity') is not None and changes['capacity'] < entered:
+        raise ValueError(f"{entered} have already entered, so the limit can't be {changes['capacity']}")
+    if 'gameFormatId' in changes:
+        size = await entrant_size(changes['gameFormatId'])
+        if any(len(e['players']) != size for e in data['entrants']):
+            raise ValueError(f"That format needs {size} player(s) per entrant. Remove the entrants that don't fit first")
 
 
 def _check_limited(limited_type: str | None, set_code: str | None) -> None:
@@ -797,17 +828,17 @@ def limited_label(tournament: dict) -> str | None:
 
 async def create_tournament(name: str, game_format_id: int, start_date, best_of: int, group_count: int,
                             playoff_size: int, limited_type: str = None, set_code: str = None, pairing: str = ROUND_ROBIN,
-                            round_count: int = None, start_time=None, actor: str = ACTOR) -> int:
+                            round_count: int = None, start_time=None, capacity: int = None, actor: str = ACTOR) -> int:
     """Creates a Draft event and returns its TournamentID. A Swiss event with no round_count gets one
     from its entrants when it starts."""
-    _check_settings(best_of, group_count, playoff_size, pairing, round_count)
+    _check_settings(best_of, group_count, playoff_size, pairing, round_count, capacity)
     _check_limited(limited_type, set_code)
     await entrant_size(game_format_id)
     tournament_id = await sql.insert_returning_id(
         'Tournaments', {'TournamentUUID': str(uuid.uuid4()), 'Name': name, 'GameFormatID': game_format_id,
                         'StartDate': start_date, 'StartTime': start_time, 'Status': DRAFT, 'BestOf': best_of, 'GroupCount': group_count,
                         'PlayoffSize': playoff_size, 'LimitedType': limited_type, 'SetCode': set_code,
-                        'Pairing': pairing, 'RoundCount': round_count, 'CreatorID': actor, 'UpdatorID': actor},
+                        'Pairing': pairing, 'RoundCount': round_count, 'Capacity': capacity, 'CreatorID': actor, 'UpdatorID': actor},
         'TournamentID', now_columns=['CreateDate', 'UpdateDate'])
     if tournament_id is None:
         raise SystemError("Couldn't create the event")
@@ -817,43 +848,48 @@ async def create_tournament(name: str, game_format_id: int, start_date, best_of:
 async def add_entrant(tournament_id: int, name: str, players: list[tuple], actor: str = ACTOR) -> int:
     """Adds an entrant to a Draft event and returns its EntrantID. players are (PlayerID, DeckID or
     None) pairs: one for a duel format, a full team for a team format."""
-    data = await load_tournament(tournament_id)
-    if not data:
-        raise ValueError(f"TournamentID={tournament_id} Not Found")
-    if data['tournament']['status'] != DRAFT:
-        raise ValueError("Entrants can only change before the event starts")
-    size = await entrant_size(data['tournament']['gameFormatId'])
-    player_ids = [p for p, _ in players]
-    if len(player_ids) != size or len(set(player_ids)) != size:
-        raise ValueError(f"Each entrant needs {size} different player(s)")
-    taken = {p['playerId'] for e in data['entrants'] for p in e['players']} & set(player_ids)
-    if taken:
-        raise ValueError(f"PlayerID(s) {sorted(taken)} already have an entrant in this event")
-    entry_order = max((e['entryOrder'] for e in data['entrants']), default=0) + 1
-    try:
-        async with db.transaction() as crsr:
-            await crsr.execute(
-                db.insert_returning_id_sql('TournamentEntrants', ['EntrantUUID', 'TournamentID', 'Name', 'EntryOrder',
-                                                                  'GroupNumber', 'CreatorID', 'UpdatorID'], 'EntrantID',
-                                           now_columns=['CreateDate', 'UpdateDate']),
-                (str(uuid.uuid4()), tournament_id, name, entry_order, 1, actor, actor))
-            entrant_id = int((await crsr.fetchone())[0])
-            for player_id, deck_id in players:
+    async with _lock:
+        data = await load_tournament(tournament_id)
+        if not data:
+            raise ValueError(f"TournamentID={tournament_id} Not Found")
+        if data['tournament']['status'] != DRAFT:
+            raise ValueError("Entrants can only change before the event starts")
+        capacity = data['tournament']['capacity']
+        if capacity is not None and len(data['entrants']) >= capacity:
+            raise ValueError(f"The event is full: it takes {capacity} entrants")
+        size = await entrant_size(data['tournament']['gameFormatId'])
+        player_ids = [p for p, _ in players]
+        if len(player_ids) != size or len(set(player_ids)) != size:
+            raise ValueError(f"Each entrant needs {size} different player(s)")
+        taken = {p['playerId'] for e in data['entrants'] for p in e['players']} & set(player_ids)
+        if taken:
+            raise ValueError(f"PlayerID(s) {sorted(taken)} already have an entrant in this event")
+        entry_order = max((e['entryOrder'] for e in data['entrants']), default=0) + 1
+        try:
+            async with db.transaction() as crsr:
                 await crsr.execute(
-                    "INSERT INTO TournamentEntrantPlayers (EntrantID, PlayerID, DeckID, CreateDate, CreatorID, UpdateDate, "
-                    "UpdatorID) VALUES (?, ?, ?, CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, ?)",
-                    (entrant_id, player_id, deck_id, actor, actor))
-            await crsr.execute(*_touch(tournament_id, actor))
-    except Exception as exc:
-        logger.error(f"Tournaments | add entrant to TournamentID={tournament_id} | {exc}")
-        raise SystemError(f"Couldn't add the entrant to TournamentID={tournament_id}")
-    return entrant_id
+                    db.insert_returning_id_sql('TournamentEntrants', ['EntrantUUID', 'TournamentID', 'Name', 'EntryOrder',
+                                                                      'GroupNumber', 'CreatorID', 'UpdatorID'], 'EntrantID',
+                                               now_columns=['CreateDate', 'UpdateDate']),
+                    (str(uuid.uuid4()), tournament_id, name, entry_order, 1, actor, actor))
+                entrant_id = int((await crsr.fetchone())[0])
+                for player_id, deck_id in players:
+                    await crsr.execute(
+                        "INSERT INTO TournamentEntrantPlayers (EntrantID, PlayerID, DeckID, CreateDate, CreatorID, UpdateDate, "
+                        "UpdatorID) VALUES (?, ?, ?, CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, ?)",
+                        (entrant_id, player_id, deck_id, actor, actor))
+                await crsr.execute(*_touch(tournament_id, actor))
+        except Exception as exc:
+            logger.error(f"Tournaments | add entrant to TournamentID={tournament_id} | {exc}")
+            raise SystemError(f"Couldn't add the entrant to TournamentID={tournament_id}")
+        return entrant_id
 
 
 _SETTING_COLUMNS = {'name': 'Name', 'startDate': 'StartDate', 'startTime': 'StartTime', 'gameFormatId': 'GameFormatID', 'bestOf': 'BestOf',
                     'groupCount': 'GroupCount', 'playoffSize': 'PlayoffSize', 'limitedType': 'LimitedType',
-                    'setCode': 'SetCode', 'pairing': 'Pairing', 'roundCount': 'RoundCount'}
-_DRAFT_SETTINGS = {'gameFormatId', 'bestOf', 'groupCount', 'playoffSize', 'limitedType', 'setCode', 'pairing', 'roundCount'}
+                    'setCode': 'SetCode', 'pairing': 'Pairing', 'roundCount': 'RoundCount', 'capacity': 'Capacity'}
+_DRAFT_SETTINGS = {'gameFormatId', 'bestOf', 'groupCount', 'playoffSize', 'limitedType', 'setCode', 'pairing', 'roundCount',
+                   'capacity'}
 
 
 async def update_tournament(tournament_id: int, changes: dict, actor: str = ACTOR) -> None:
@@ -877,14 +913,7 @@ async def update_tournament(tournament_id: int, changes: dict, actor: str = ACTO
                 raise ValueError(f"Round {paired} is already paired, so the event needs at least {paired} round(s)")
         if t['status'] != DRAFT and changes.keys() & _DRAFT_SETTINGS - ({'roundCount'} if rounds_changed else set()):
             raise ValueError("Only the name, date and start time can change once the event starts")
-        _check_settings(changes.get('bestOf', t['bestOf']), changes.get('groupCount', t['groupCount']),
-                        changes.get('playoffSize', t['playoffSize']), changes.get('pairing', t['pairing']),
-                        changes.get('roundCount', t['roundCount']))
-        _check_limited(changes.get('limitedType', t['limitedType']), changes.get('setCode', t['setCode']))
-        if 'gameFormatId' in changes:
-            size = await entrant_size(changes['gameFormatId'])
-            if any(len(e['players']) != size for e in data['entrants']):
-                raise ValueError(f"That format needs {size} player(s) per entrant. Remove the entrants that don't fit first")
+        await check_draft_changes(data, changes)
         if not await sql.exec_transaction([_update('Tournaments', 'TournamentID', tournament_id, _SETTING_COLUMNS, changes, actor)]):
             raise SystemError(f"Couldn't save TournamentID={tournament_id}'s settings")
         if rounds_changed:
@@ -1387,7 +1416,7 @@ async def list_tournaments() -> list[dict]:
     """Every event but the deleted ones, newest first, with its entrant count and champion."""
     return await sql.select("""
         SELECT t.TournamentID, t.Name, t.Status, t.StartDate, t.StartTime, t.GameFormatID, gf.GameFormatName, gf.HasTeams,
-               t.BestOf, t.GroupCount, t.PlayoffSize, t.LimitedType, t.SetCode, t.Pairing, t.RoundCount,
+               t.BestOf, t.GroupCount, t.PlayoffSize, t.LimitedType, t.SetCode, t.Pairing, t.RoundCount, t.Capacity, t.SeriesID,
                (SELECT COUNT(*) FROM TournamentEntrants te WHERE te.TournamentID = t.TournamentID),
                (SELECT te.Name FROM TournamentEntrants te WHERE te.TournamentID = t.TournamentID AND te.Placement = 1
                 ORDER BY te.EntrantID OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY)
@@ -1396,7 +1425,8 @@ async def list_tournaments() -> list[dict]:
         WHERE t.Status <> ?
         ORDER BY t.StartDate DESC, t.TournamentID DESC""",
         headers=['tournamentId', 'name', 'status', 'startDate', 'startTime', 'gameFormatId', 'gameFormatName', 'hasTeams',
-                 'bestOf', 'groupCount', 'playoffSize', 'limitedType', 'setCode', 'pairing', 'roundCount', 'entrantCount', 'champion'],
+                 'bestOf', 'groupCount', 'playoffSize', 'limitedType', 'setCode', 'pairing', 'roundCount',
+                 'capacity', 'seriesId', 'entrantCount', 'champion'],
         params=(DELETED,))
 
 

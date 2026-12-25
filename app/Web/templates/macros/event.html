@@ -216,6 +216,21 @@
 </a>
 {%- endmacro %}
 
+{# Events in a list, with a weekly event's later dates folded under its next one (event_view.group_series). #}
+{% macro event_list(items) -%}
+<div class="ev-list">
+{% for item in items %}
+{{ event_card(item) }}
+{% if item.more %}
+<details class="ev-more">
+    <summary>Every week: {{ item.more | length }} more date{{ 's' if item.more | length > 1 }}</summary>
+    <div class="ev-list">{% for later in item.more %}{{ event_card(later) }}{% endfor %}</div>
+</details>
+{% endif %}
+{% endfor %}
+</div>
+{%- endmacro %}
+
 {# The chip a game's page shows above its results: the event and where in it. #}
 {% macro event_chip(url, text) -%}
 <a class="ev-evchip" href="{{ url }}">{{ text }} ›</a>

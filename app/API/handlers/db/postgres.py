@@ -97,7 +97,7 @@ class PostgresBackend(Backend):
                 f"VALUES ({', '.join(values)}) RETURNING {id_column}")
 
     def ts_add(self, unit, amount=None):
-        if unit not in ('second', 'minute', 'hour', 'day'):
+        if unit not in ('millisecond', 'second', 'minute', 'hour', 'day'):
             raise ValueError(f"Unsupported ts_add unit '{unit}'")
         if amount is None:
             return f"(CURRENT_TIMESTAMP + ? * INTERVAL '1 {unit}')"

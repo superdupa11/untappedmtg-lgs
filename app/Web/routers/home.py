@@ -1594,7 +1594,7 @@ async def deck_detail(request: Request, deck_id: int, current_user: UserDB | Non
 
 def _event_list_item(t: dict, today: date) -> dict:
     """One row of an event list (macros/event.html's event_card)."""
-    from API.handlers.event_view import date_label
+    from API.handlers.event_view import date_label, entrant_count
     from API.handlers.tournaments import limited_label
     d = t.get('startDate')
     noun = 'team' if t.get('hasTeams') else 'player'
@@ -1605,23 +1605,26 @@ def _event_list_item(t: dict, today: date) -> dict:
         pill = {'text': 'Upcoming' if not d or d >= today else 'Not started', 'kind': 'upcoming'}
     else:
         pill = {'text': 'Final' if t.get('champion') else 'Ended', 'kind': 'final'}
-    sub = ' · '.join(x for x in (date_label(d, t.get('startTime')), limited_label(t), t.get('gameFormatName'), f"{n} {noun}{'' if n == 1 else 's'}") if x)
+    sub = ' · '.join(x for x in (date_label(d, t.get('startTime')), limited_label(t), t.get('gameFormatName'),
+                                entrant_count(n, noun, t.get('capacity') if t['status'] == 'Draft' else None)) if x)
     return {
         'url': f"/events/{t['tournamentId']}", 'name': t['name'], 'live': t['status'] == 'Live',
         'month': f"{d:%b}" if d else '', 'day': d.day if d else '–', 'pill': pill,
         'sub': sub + (f" · won by {t['champion']}" if t.get('champion') else ''),
         'side': None, 'status': t['status'], 'startDate': d,
-        'startTime': t.get('startTime') or datetime.min.time(),
+        'startTime': t.get('startTime') or datetime.min.time(), 'series': t.get('seriesId'),
     }
 
 
 async def _event_lists() -> dict:
+    from API.handlers.event_view import group_series
     from API.handlers.tournaments import list_tournaments
     today = date.today()
     items = [_event_list_item(t, today) for t in await list_tournaments()]
     return {
         'live': [i for i in items if i['status'] == 'Live'],
-        'upcoming': sorted((i for i in items if i['status'] == 'Draft'), key=lambda i: (i['startDate'] or today, i['startTime'], i['name'])),
+        'upcoming': group_series(sorted((i for i in items if i['status'] == 'Draft'),
+                                        key=lambda i: (i['startDate'] or today, i['startTime'], i['name'])), today),
         'finished': [i for i in items if i['status'] == 'Complete'],
     }
 
@@ -1641,10 +1644,11 @@ async def events_page(request: Request):
 
 @router.get("/events/new", dependencies=[Depends(require_web_access("events", "edit"))])
 async def event_new_page(request: Request):
-    from API.handlers.tournaments import MAX_SWISS_ROUNDS
+    from API.handlers.event_series import WEEKS_AHEAD
+    from API.handlers.tournaments import MAX_CAPACITY, MAX_SWISS_ROUNDS
     return templates.TemplateResponse(request, "event_new.html", {
         "formats": await _event_formats(), "today": date.today().isoformat(),
-        "max_rounds": MAX_SWISS_ROUNDS,
+        "max_rounds": MAX_SWISS_ROUNDS, "max_capacity": MAX_CAPACITY, "weeks_ahead": WEEKS_AHEAD,
     })
 
 
@@ -1756,8 +1760,8 @@ async def _event_entrant_decks(data: dict, entrant_names: dict) -> list[dict]:
 async def event_manage_page(request: Request, tournament_id: int):
     """Staff run an event here: entrants and settings before it starts, then ties, games to
     attach, time calls and every match. Its buttons call /api/events (API/routers/tournaments.py)."""
-    from API.handlers import event_pages, tournaments as tm
-    from API.handlers.event_view import clock, match_label, date_label
+    from API.handlers import event_pages, event_series, tournaments as tm
+    from API.handlers.event_view import clock, match_label, date_label, entrant_count
     data = await event_pages.page(tournament_id)
     if not data:
         return templates.TemplateResponse(request, "event_manage.html", {"event": None}, status_code=404)
@@ -1825,6 +1829,11 @@ async def event_manage_page(request: Request, tournament_id: int):
     except Exception as exc:
         logger.error(f"Event staff page: entrant decks for TournamentID={tournament_id} failed: {exc}")
         entrant_decks = []
+    series = await event_series.series_of(tournament_id)
+    if series:
+        noun = 'team' if fmt and fmt['hasTeams'] else 'player'
+        series['later'] = [{**d, 'label': date_label(d['startDate'], d['startTime']), 'entered': entrant_count(d['entrantCount'], noun)}
+                           for d in series['later']]
 
     return templates.TemplateResponse(request, "event_manage.html", {
         "event": data['view'], "t": t, "limited": tm.limited_label(t), "new_decks": new_decks,
@@ -1838,5 +1847,7 @@ async def event_manage_page(request: Request, tournament_id: int):
         "swiss": t['pairing'] == tm.SWISS, "swiss_rows": swiss_rows, "next_step": data['nextStep'], "latest_round": latest_round,
         "playoff_started": playoff_started, "can_pair_again": can_pair_again,
         "suggested_rounds": tm.suggested_rounds(max(2, len(data['entrants']))), "max_rounds": tm.MAX_SWISS_ROUNDS,
+        "max_capacity": tm.MAX_CAPACITY, "series": series, "weeks_ahead": event_series.WEEKS_AHEAD,
+        "full": t['capacity'] is not None and len(data['entrants']) >= t['capacity'],
         "ended_early": t['status'] == tm.COMPLETE and t.get('endDate') is not None and not data['view']['champion'],
     })

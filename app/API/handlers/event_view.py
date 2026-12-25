@@ -8,7 +8,8 @@ imports.
 
 event:    name, status ('Draft', 'Live' or 'Complete'), startDate (a date or None), startTime
           (a time or None), formatName, hasTeams, bestOf, groupCount, playoffSize (0 for no playoff), pairing ('RoundRobin' or
-          'Swiss'), roundCount (Swiss only; None until the event starts)
+          'Swiss'), roundCount (Swiss only; None until the event starts), capacity (the most
+          entrants it takes; None or left out for no limit)
 entrants: key, name, entryOrder, groupNumber, seed, placement, dropped,
           players [{name, colors (a color code such as 'WU'), url or None}],
           standing {place, points, wins, draws, losses, played, margin, tied,
@@ -71,6 +72,28 @@ def date_label(d, at=None) -> str:
     return f"{d:%a}, {d:%b} {d.day}, {d.year}" + (f" · {clock(at)}" if at else '') if d else ''
 
 
+def entrant_count(n: int, noun: str, capacity=None) -> str:
+    """'5 players', or '5 of 16 players' for an event with a limit that hasn't started."""
+    if capacity:
+        return f"{n} of {capacity} {noun}s" + (', full' if n >= capacity else '')
+    return f"{n} {noun}{'' if n == 1 else 's'}"
+
+
+def group_series(items: list[dict], today) -> list[dict]:
+    """Folds a weekly event's later dates under its next one, as that item's 'more'. items are in date
+    order, with status, startDate and series (what a weekly event's dates share, or None)."""
+    out, first = [], {}
+    for item in items:
+        key = item.get('series')
+        if key and item['status'] == DRAFT and item['startDate'] and item['startDate'] >= today:
+            if key in first:
+                first[key]['more'].append(item)
+                continue
+            item = first[key] = {**item, 'more': []}
+        out.append(item)
+    return out
+
+
 def signed(n) -> str:
     n = n or 0
     return f"+{n}" if n > 0 else f"−{-n}" if n < 0 else '0'
@@ -109,6 +132,7 @@ def build_event(event: dict, entrants: list[dict], matches: list[dict]) -> dict:
     noun = 'team' if has_teams else 'player'
     swiss = event.get('pairing') == SWISS
     round_count = event.get('roundCount') if swiss else None
+    capacity = event.get('capacity') if status == DRAFT else None  # entrants can't change after the start
     stage_name = 'Swiss' if swiss else 'groups'
     entrants = sorted(entrants, key=lambda e: e.get('entryOrder') or 0)
     views = {e['key']: _entrant_view(e, has_teams) for e in entrants}
@@ -364,7 +388,13 @@ def build_event(event: dict, entrants: list[dict], matches: list[dict]) -> dict:
     elif status == LIVE:
         sub = ('Round 1 pairings are up' if swiss else 'Pairings are set for every round') if groups_started else ''
     else:
-        sub = f"{len(entrants)} {noun}{'' if len(entrants) == 1 else 's'} entered so far" if entrants else 'Entries open'
+        left = capacity - len(entrants) if capacity else None
+        if left is not None and left <= 0:
+            sub = f"Full: all {capacity} spots are taken"
+        elif entrants:
+            sub = f"{entrant_count(len(entrants), noun)} entered so far" + (f", {left} spot{'' if left == 1 else 's'} left" if left else '')
+        else:
+            sub = 'Entries open' + (f", with room for {capacity} {noun}s" if capacity else '')
 
     if swiss:
         stage_chip = f"Swiss, {round_count} round{'' if round_count == 1 else 's'}" if round_count else 'Swiss'
@@ -373,7 +403,7 @@ def build_event(event: dict, entrants: list[dict], matches: list[dict]) -> dict:
     chips = [c for c in (
         date_label(event.get('startDate'), event.get('startTime')),
         event.get('formatName'),
-        f"{len(entrants)} {noun}{'' if len(entrants) == 1 else 's'}" if entrants else '',
+        entrant_count(len(entrants), noun, capacity) if entrants or capacity else '',
         stage_chip + (', then playoff' if has_playoff else ''),
         f"Best of {best_of}",
         f"Top {playoff_size} advance" if has_playoff else 'No playoff',

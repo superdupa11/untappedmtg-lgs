@@ -344,9 +344,9 @@ Should return `200`/`307` with the security headers from `api.py`'s middleware
   so `date` evaluates inside the container, matching whatever clock named the file).
 - **Scheduled jobs**: the `app` container runs the repo's root `crontab.txt` with supercronic:
   `scryfall_bulk`, `central_sync`, `archidekt_sync`, `index_maintenance` and `scryfall_images`,
-  each every 15 minutes, with the same settings (`.env`, `TZ`) as the server. Confirm they're
+  each every 15 minutes, and `event_series` (weekly events' dates) hourly, with the same settings (`.env`, `TZ`) as the server. Confirm they're
   firing after a deploy: `docker exec mtgtracker-app sh -c 'ls -l App_Files/Logs/*.log'` should
-  show each job's log written within the last 15 minutes.
+  show each job's log written within the last 15 minutes (an hour for `event_series.log`).
 - **Schema migrations**: `db-init` runs on every `docker compose up` and applies any
   `app/Database_Definitions/Migrations/postgres/*.sql` not yet recorded in `schema_migrations`.
   It's built from local source, so `git pull` and `docker compose build db-init db-backup` first.

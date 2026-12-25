@@ -8,6 +8,7 @@ from typing import List, Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+import API.handlers.event_series as event_series
 import API.handlers.sql_handler as sql
 import API.handlers.tournaments as tournaments
 from API.classes.c_auth import UserDB, get_current_active_user, require_access, updator_id
@@ -58,6 +59,9 @@ class EventCreate(BaseModel):
     # A draft ('Booster') or sealed ('Sealed') event and its set, or neither.
     limitedType: Optional[str] = None
     setCode: Optional[str] = None
+    capacity: Optional[int] = None  # the most entrants it takes; none for no limit
+    # Makes this the first date of a weekly event, with dates kept 12 weeks ahead (event_series.py).
+    weekly: bool = False
 
 
 def _clean_limited(values: dict) -> dict:
@@ -78,11 +82,14 @@ class EventPatch(BaseModel):
     groupCount: Optional[int] = None
     playoffSize: Optional[int] = None
     pairing: Optional[str] = None
-    # null clears these four; leaving one out keeps it.
+    # Also changes a weekly event's later dates that haven't started. A new startDate moves only this one.
+    laterDates: bool = False
+    # null clears these five; leaving one out keeps it.
     startTime: Optional[time] = None
     roundCount: Optional[int] = None
     limitedType: Optional[str] = None
     setCode: Optional[str] = None
+    capacity: Optional[int] = None
 
 
 class EntrantPlayer(BaseModel):
@@ -147,9 +154,15 @@ async def create_event(body: EventCreate, background_tasks: BackgroundTasks,
                        user: UserDB = Depends(require_access("events", "edit"))):
     limited = _clean_limited({"limitedType": body.limitedType, "setCode": body.setCode})
     try:
-        tournament_id = await tournaments.create_tournament(body.name.strip(), body.gameFormatId, body.startDate, body.bestOf,
-                                                            body.groupCount, body.playoffSize, limited["limitedType"],
-                                                            limited["setCode"], body.pairing, body.roundCount, body.startTime, actor=_actor(user))
+        if body.weekly:
+            settings = {**body.model_dump(exclude={"startDate", "weekly"}), **limited, "name": body.name.strip()}
+            ids = await event_series.create_series(settings, body.startDate, actor=_actor(user))
+            tournament_id = ids[0]
+        else:
+            tournament_id = await tournaments.create_tournament(
+                body.name.strip(), body.gameFormatId, body.startDate, body.bestOf, body.groupCount, body.playoffSize,
+                limited["limitedType"], limited["setCode"], body.pairing, body.roundCount, body.startTime, body.capacity,
+                actor=_actor(user))
     except (ValueError, SystemError) as exc:
         _fail(exc)
     logger.info(f"Events API | TournamentID={tournament_id} created by {user.username}")
@@ -160,12 +173,13 @@ async def create_event(body: EventCreate, background_tasks: BackgroundTasks,
 @router.patch("/{tournament_id}")
 async def update_event(tournament_id: int, body: EventPatch, background_tasks: BackgroundTasks,
                        user: UserDB = Depends(require_access("events", "edit"))):
-    changes = _clean_limited({k: v for k, v in body.model_dump(exclude_unset=True).items()
-                              if v is not None or k in ('startTime', 'limitedType', 'setCode', 'roundCount')})
+    changes = _clean_limited({k: v for k, v in body.model_dump(exclude_unset=True, exclude={'laterDates'}).items()
+                              if v is not None or k in ('startTime', 'limitedType', 'setCode', 'roundCount', 'capacity')})
     if 'name' in changes:
         changes['name'] = changes['name'].strip()
     try:
-        await tournaments.update_tournament(tournament_id, changes, actor=_actor(user))
+        save = event_series.update_later if body.laterDates else tournaments.update_tournament
+        await save(tournament_id, changes, actor=_actor(user))
     except (ValueError, SystemError) as exc:
         _fail(exc)
     _pushed(background_tasks)
@@ -181,6 +195,18 @@ async def delete_event(tournament_id: int, background_tasks: BackgroundTasks,
         _fail(exc)
     _pushed(background_tasks)
     return {"ok": True}
+
+
+@router.post("/{tournament_id}/stop-weekly")
+async def stop_weekly(tournament_id: int, background_tasks: BackgroundTasks,
+                      user: UserDB = Depends(require_access("events", "edit"))):
+    """Ends a weekly event after this date. Later dates with entrants stay."""
+    try:
+        removed = await event_series.stop_series(tournament_id, actor=_actor(user))
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
+    _pushed(background_tasks)
+    return {"ok": True, "removed": removed}
 
 
 async def _check_players(player_ids: list[int]) -> dict:

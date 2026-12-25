@@ -69,7 +69,7 @@
     {% set team_size = format.teamSize if format else 1 %}
     {% set has_teams = format and format.hasTeams %}
     <div class="rm-card">
-        <h2>{{ 'Teams' if has_teams else 'Players' }} ({{ entrants | length }})</h2>
+        <h2>{{ 'Teams' if has_teams else 'Players' }} ({{ entrants | length }}{% if t.capacity %} of {{ t.capacity }}{% endif %})</h2>
         <p class="rm-note">{% if swiss %}The order here sets round 1: the top half plays the bottom half, first against first. For a draft, list the players in seat order and everyone plays the player across the table.{% else %}The order here splits the groups and sets the pairings{% if t.groupCount > 1 %}: entrants are cut into {{ t.groupCount }} groups in this order{% endif %}.{% endif %}{% if has_teams %} Team names show publicly on UntappedMTG Central.{% endif %}</p>
         {% if entrants %}
         <table class="rm-table">
@@ -95,6 +95,9 @@
         <div class="ev-empty">No one entered yet.</div>
         {% endif %}
 
+        {% if full %}
+        <p class="rm-note" style="margin:14px 0 0;">This event is full. Raise the limit in Settings to add more.</p>
+        {% else %}
         <form class="rm-row" style="margin-top:14px;" data-on-submit="addEntrant" data-args='["$event"]'>
             {% if has_teams %}
             <div class="form-group"><label class="form-label" for="entName">Team name</label><input class="form-input" id="entName" maxlength="100" required placeholder="Team name"></div>
@@ -110,6 +113,7 @@
             {% endfor %}
             <button class="btn btn-primary" type="submit">Add {{ 'team' if has_teams else 'player' }}</button>
         </form>
+        {% endif %}
     </div>
 
     <div class="rm-card">
@@ -137,8 +141,17 @@
                     <select class="form-select" id="setGroups" data-on-change="pairingChanged" data-args='["set"]'>{% for g in (1, 2, 3, 4) %}<option value="{{ g }}" {% if g == t.groupCount %}selected{% endif %}>{{ g }}</option>{% endfor %}</select></div>
                 <div class="form-group"><label class="form-label" for="setTop">Playoff</label>
                     <select class="form-select" id="setTop"><option value="0" {% if t.playoffSize == 0 %}selected{% endif %}>No playoff</option>{% for n in (2, 4, 8) %}<option value="{{ n }}" {% if n == t.playoffSize %}selected{% endif %}>Top {{ n }}</option>{% endfor %}</select></div>
+                <div class="form-group"><label class="form-label" for="setCapacity">{{ 'Team' if has_teams else 'Player' }} limit</label>
+                    <input class="form-input" id="setCapacity" type="number" inputmode="numeric" min="2" max="{{ max_capacity }}" placeholder="No limit" value="{{ t.capacity or '' }}"></div>
+            </div>
+            <div class="rm-row" style="margin-top:10px;">
+                {% if series and (series.active or series.later) %}
+                <div class="form-group"><label class="form-label" for="setApplies">Save for</label>
+                    <select class="form-select" id="setApplies"><option value="">This date only</option><option value="later">This and every later date</option></select></div>
+                {% endif %}
                 <button class="btn btn-secondary" type="submit">Save settings</button>
             </div>
+            {% if series and (series.active or series.later) %}<p class="rm-note" style="margin:10px 0 0;">Saving for later dates gives them all the settings above. A new date only moves this one.</p>{% endif %}
         </form>
     </div>
 
@@ -331,9 +344,24 @@
     </div>
     {% endif %}
 
+    {% if series and (series.active or series.later) %}
+    <div class="rm-card">
+        <h2>Weekly event</h2>
+        <p class="rm-note">{% if series.active %}This event repeats every week, and new dates are added {{ weeks_ahead }} weeks ahead. A date nobody enters is removed a week after its day.{% else %}This weekly event has been stopped. These dates are still on.{% endif %}</p>
+        {% if series.later %}
+        <table class="rm-table">
+            <thead><tr><th>Later dates</th><th>Entered</th><th></th></tr></thead>
+            <tbody>{% for d in series.later %}<tr><td>{{ d.label }}{% if d.name != t.name %}<div class="rm-sub">{{ d.name }}</div>{% endif %}</td><td class="rm-sub">{{ d.entered }}</td>
+                <td><div class="rm-actions"><a class="btn btn-secondary btn-sm" href="/events/{{ d.tournamentId }}/manage">Open</a></div></td></tr>{% endfor %}</tbody>
+        </table>
+        {% endif %}
+        {% if series.active %}<div style="margin-top:12px;"><button class="btn btn-secondary" data-on-click="evApi" data-args='{{ ["POST", ("/api/events/" ~ tournament_id ~ "/stop-weekly"), none, "Stop repeating after this date? Later dates that nobody has entered are deleted."] | tojson }}'>Stop repeating</button></div>{% endif %}
+    </div>
+    {% endif %}
+
     <div class="rm-card rm-danger">
         <h2 style="color:var(--danger)">Delete event</h2>
-        <p class="rm-note">Removes the event everywhere, Central included. Its games stay, and count toward the leaderboards as before.</p>
+        <p class="rm-note">Removes the event everywhere, Central included. Its games stay, and count toward the leaderboards as before.{% if series and series.active %} Only this date goes: the other weeks stay.{% endif %}</p>
         <button class="btn btn-danger" data-on-click="deleteEvent">Delete event</button>
     </div>
     </fieldset>

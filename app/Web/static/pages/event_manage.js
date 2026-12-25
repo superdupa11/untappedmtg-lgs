@@ -41,6 +41,8 @@ function saveSettings(e, draft) {
     if (draft) {
         body.gameFormatId = Number(document.getElementById("setFormat").value);
         body.bestOf = Number(document.getElementById("setBestOf").value);
+        body.capacity = Number(document.getElementById("setCapacity").value) || null;
+        body.laterDates = document.getElementById("setApplies")?.value === "later";
         Object.assign(body, pairingValues("set"));
         Object.assign(body, limitedValues("set"));
     }

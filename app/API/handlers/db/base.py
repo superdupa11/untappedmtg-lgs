@@ -58,7 +58,7 @@ class Backend(ABC):
 
     @abstractmethod
     def ts_add(self, unit: str, amount: Optional[int] = None) -> str:
-        """The current timestamp plus `amount` units ('minute', 'hour' or 'day'). Without an
+        """The current timestamp plus `amount` units ('millisecond', 'second', 'minute', 'hour' or 'day'). Without an
         amount, the amount is bound as a single ? parameter; a given amount is inlined, so it
         must be code-controlled (an int)."""
 

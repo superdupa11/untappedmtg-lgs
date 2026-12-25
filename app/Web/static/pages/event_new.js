@@ -25,6 +25,8 @@ async function createEvent(e) {
                 startTime: document.getElementById("evTime").value || null,
                 gameFormatId: Number(document.getElementById("evFormat").value),
                 bestOf: Number(document.getElementById("evBestOf").value),
+                capacity: Number(document.getElementById("evCapacity").value) || null,
+                weekly: document.getElementById("evRepeats").value === "weekly",
                 ...pairingValues("ev"),
                 ...limitedValues("ev"),
             }),

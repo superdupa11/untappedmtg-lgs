@@ -2,4 +2,5 @@
 */15 * * * * cd /app && python3 -m API.handlers.central_sync go-cron >> ./App_Files/Logs/central_sync.log 2>&1
 */15 * * * * cd /app && python3 -m API.handlers.archidekt_sync go-cron >> ./App_Files/Logs/archidekt_sync.log 2>&1
 */15 * * * * cd /app && python3 -m API.handlers.index_maintenance go-cron >> ./App_Files/Logs/index_maintenance.log 2>&1
+5 * * * * cd /app && python3 -m API.handlers.event_series go-cron >> ./App_Files/Logs/event_series.log 2>&1
 */15 * * * * cd /app && python3 -m API.handlers.scryfall_images go-cron >> ./App_Files/Logs/scryfall_images.log 2>&1

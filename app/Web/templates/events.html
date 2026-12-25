@@ -1,5 +1,5 @@
 {% extends "layout.html" %}
-{% from "macros/event.html" import event_card %}
+{% from "macros/event.html" import event_card, event_list %}
 
 {% block title %}Events · {{ store_brand() }}{% endblock %}
 {% block page_title %}Events{% endblock %}
@@ -30,7 +30,7 @@
     <section class="ev-sec mb-section">
         <div class="ev-sec-head"><h2 class="ev-sec-title">Upcoming</h2></div>
         {% if upcoming %}
-        <div class="ev-list">{% for e in upcoming %}{{ event_card(e) }}{% endfor %}</div>
+        {{ event_list(upcoming) }}
         {% else %}
         <div class="ev-empty">No events coming up yet.</div>
         {% endif %}

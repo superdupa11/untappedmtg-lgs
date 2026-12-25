@@ -9,7 +9,8 @@ imports.
 event:    name, status ('Draft', 'Live' or 'Complete'), startDate (a date or None), startTime
           (a time or None), formatName, hasTeams, bestOf, groupCount, playoffSize (0 for no playoff), pairing ('RoundRobin' or
           'Swiss'), roundCount (Swiss only; None until the event starts), capacity (the most
-          entrants it takes; None or left out for no limit)
+          entrants it takes; None or left out for no limit), rsvp (rsvp_summary()'s, or None or left
+          out while the event takes no RSVPs)
 entrants: key, name, entryOrder, groupNumber, seed, placement, dropped,
           players [{name, colors (a color code such as 'WU'), url or None}],
           standing {place, points, wins, draws, losses, played, margin, tied,
@@ -26,6 +27,7 @@ DRAFT, LIVE, COMPLETE = 'Draft', 'Live', 'Complete'
 GROUP, PLAYOFF = 'Group', 'Playoff'
 SWISS = 'Swiss'
 PENDING, OPEN, BYE = 'Pending', 'Open', 'Bye'
+WAITLIST, SOLD_OUT = 'Waitlist', 'SoldOut'  # what an event's RSVPs do once it's full
 
 _COLOR_ORDER = 'WUBRGC'
 
@@ -77,6 +79,64 @@ def entrant_count(n: int, noun: str, capacity=None) -> str:
     if capacity:
         return f"{n} of {capacity} {noun}s" + (', full' if n >= capacity else '')
     return f"{n} {noun}{'' if n == 1 else 's'}"
+
+
+def rsvps_open(mode, status: str, start_date, today) -> bool:
+    """Whether an event is taking RSVPs: turned on, not started, and its day hasn't gone by."""
+    return bool(mode) and status == DRAFT and (not start_date or start_date >= today)
+
+
+def rsvp_line(rsvps: list[dict], entered: set, capacity, entrants: int, team_size: int) -> tuple[list, list]:
+    """An event's RSVPs in line order, split into the ones with a spot and the ones waiting. rsvps:
+    player, playerUuid, going, at (when they joined). entered: the players who are already entrants.
+    A team takes team_size spots."""
+    line = sorted((r for r in rsvps if r['going'] and r['player'] not in entered), key=lambda r: (r['at'], r['playerUuid']))
+    spots = max(0, capacity - entrants) * team_size if capacity else len(line)
+    return line[:spots], line[spots:]
+
+
+def rsvp_summary(mode: str, in_line: int, entered: int, entrants: int, capacity, team_size: int) -> dict:
+    """An event's RSVPs in numbers, for its page and the lists. in_line: how many players RSVP'd and
+    aren't entered yet. entered: how many players are, in that many entrants. 'going' counts both, and
+    everything here counts players, not teams."""
+    seats = capacity * team_size if capacity else None
+    spots = max(0, capacity - entrants) * team_size if capacity else None
+    with_spot = in_line if spots is None else min(in_line, spots)
+    going, waiting = entered + with_spot, in_line - with_spot
+    left = None if spots is None else spots - with_spot
+    full = left == 0
+    label = f"{going} of {seats} going" if seats else f"{going} going" if going else 'RSVPs open'
+    if full:
+        label += ', sold out' if mode == SOLD_OUT else f", {waiting} on the waitlist" if waiting else ', waitlist open'
+    return {'going': going, 'waiting': waiting, 'seats': seats, 'left': left, 'full': full,
+            'soldOut': full and mode == SOLD_OUT, 'label': label}
+
+
+def rsvp_answer(line: dict, player, no_player: str) -> dict:
+    """What an event's page tells one player about their RSVP. line: entered, going and waiting (from
+    rsvp_line) and summary (None while the event takes no RSVPs). player: their key in it, or None,
+    and then no_player says why they can't RSVP. The page's button sends 'going' back."""
+    def said(state, text='', button=None, going=None, confirm=None):
+        return {'state': state, 'text': text, 'button': button, 'going': going, 'confirm': confirm,
+                'label': (line['summary'] or {}).get('label', '')}
+    if player is not None and player in line['entered']:
+        return said('entered', "You're entered in this event.")
+    if not line['summary']:
+        return said('closed', "This event isn't taking RSVPs.")
+    if player is None:
+        return said('noPlayer', no_player)
+    if player in [r['player'] for r in line['going']]:
+        gone = ' The next player on the waitlist gets your spot.' if line['waiting'] else ''
+        return said('going', "You're going.", 'Cancel RSVP', False, f"Cancel your RSVP?{gone}")
+    waiting = [r['player'] for r in line['waiting']]
+    if player in waiting:
+        return said('waiting', f"You're number {waiting.index(player) + 1} on the waitlist. You move up when someone cancels.",
+                    'Leave the waitlist', False, 'Leave the waitlist? You lose your place in it.')
+    if line['summary']['soldOut']:
+        return said('soldOut', 'Every spot is taken. Check back in case someone cancels.')
+    if line['summary']['full']:
+        return said('none', 'This event is full.', 'Join the waitlist', True)
+    return said('none', '', 'RSVP', True)
 
 
 def group_series(items: list[dict], today) -> list[dict]:
@@ -133,6 +193,7 @@ def build_event(event: dict, entrants: list[dict], matches: list[dict]) -> dict:
     swiss = event.get('pairing') == SWISS
     round_count = event.get('roundCount') if swiss else None
     capacity = event.get('capacity') if status == DRAFT else None  # entrants can't change after the start
+    rsvp = event.get('rsvp') if status == DRAFT else None
     stage_name = 'Swiss' if swiss else 'groups'
     entrants = sorted(entrants, key=lambda e: e.get('entryOrder') or 0)
     views = {e['key']: _entrant_view(e, has_teams) for e in entrants}
@@ -387,6 +448,11 @@ def build_event(event: dict, entrants: list[dict], matches: list[dict]) -> dict:
         sub = f"Last result {clock(at)}: {name(winner)} beat {name(loser)}"
     elif status == LIVE:
         sub = ('Round 1 pairings are up' if swiss else 'Pairings are set for every round') if groups_started else ''
+    elif rsvp:
+        left = rsvp['left']
+        sub = (f"Sold out: all {rsvp['seats']} spots are taken" if rsvp['soldOut'] else
+               'Full, with a waitlist' if rsvp['full'] else
+               f"{left} spot{'' if left == 1 else 's'} left" if left else 'RSVPs are open')
     else:
         left = capacity - len(entrants) if capacity else None
         if left is not None and left <= 0:
@@ -403,7 +469,7 @@ def build_event(event: dict, entrants: list[dict], matches: list[dict]) -> dict:
     chips = [c for c in (
         date_label(event.get('startDate'), event.get('startTime')),
         event.get('formatName'),
-        entrant_count(len(entrants), noun, capacity) if entrants or capacity else '',
+        rsvp['label'] if rsvp else entrant_count(len(entrants), noun, capacity) if entrants or capacity else '',
         stage_chip + (', then playoff' if has_playoff else ''),
         f"Best of {best_of}",
         f"Top {playoff_size} advance" if has_playoff else 'No playoff',
@@ -436,7 +502,7 @@ def build_event(event: dict, entrants: list[dict], matches: list[dict]) -> dict:
                       + f"Ties go to points from the matches between the tied {noun}s, then " + margin_note)
 
     return {
-        'name': event['name'], 'status': status, 'pill': pill, 'sub': sub, 'chips': chips,
+        'name': event['name'], 'status': status, 'pill': pill, 'sub': sub, 'chips': chips, 'rsvp': rsvp,
         'noun': noun, 'hasTeams': has_teams, 'bestOf': best_of,
         'entrants': list(views.values()), 'groups': groups, 'groupsStarted': groups_started,
         'playoffStarted': bool(playoff), 'bracket': bracket, 'bracketStart': bracket_start, 'playoffNote': playoff_note,

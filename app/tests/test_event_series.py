@@ -13,7 +13,7 @@ from API.handlers.tournaments import MAX_CAPACITY, check_changes
 FRIDAY = date(2027, 1, 8)
 WEEK = timedelta(weeks=1)
 SETTINGS = {'bestOf': 1, 'groupCount': 1, 'playoffSize': 4, 'pairing': 'RoundRobin', 'roundCount': None, 'capacity': None,
-            'limitedType': None, 'setCode': None}
+            'limitedType': None, 'setCode': None, 'rsvpMode': None}
 
 
 class DatesTests(unittest.TestCase):

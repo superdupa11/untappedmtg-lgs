@@ -1,6 +1,6 @@
 """Events API ("Events" in the UI; Tournament* in the tables): staff set up and run round-robin,
-Swiss and playoff events. The engine is API/handlers/tournaments.py. Every write needs the Admin role. Each
-one ends by pushing the store's changed events to Central, when Central-Sync is on.
+Swiss and playoff events. The engine is API/handlers/tournaments.py. Every write needs edit access to
+events, except a player's own RSVP. Each one ends by pushing the store's changed events to Central, when Central-Sync is on.
 """
 from datetime import date, time
 from typing import List, Optional
@@ -8,6 +8,7 @@ from typing import List, Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+import API.handlers.event_rsvps as event_rsvps
 import API.handlers.event_series as event_series
 import API.handlers.sql_handler as sql
 import API.handlers.tournaments as tournaments
@@ -60,6 +61,8 @@ class EventCreate(BaseModel):
     limitedType: Optional[str] = None
     setCode: Optional[str] = None
     capacity: Optional[int] = None  # the most entrants it takes; none for no limit
+    # Takes RSVPs, with a 'Waitlist' once it's full or until it's 'SoldOut'. None for no RSVPs.
+    rsvpMode: Optional[str] = None
     # Makes this the first date of a weekly event, with dates kept 12 weeks ahead (event_series.py).
     weekly: bool = False
 
@@ -84,12 +87,21 @@ class EventPatch(BaseModel):
     pairing: Optional[str] = None
     # Also changes a weekly event's later dates that haven't started. A new startDate moves only this one.
     laterDates: bool = False
-    # null clears these five; leaving one out keeps it.
+    # null clears these six; leaving one out keeps it.
     startTime: Optional[time] = None
     roundCount: Optional[int] = None
     limitedType: Optional[str] = None
     setCode: Optional[str] = None
     capacity: Optional[int] = None
+    rsvpMode: Optional[str] = None
+
+
+class Rsvp(BaseModel):
+    going: bool
+
+
+class RsvpEnter(BaseModel):
+    playerIds: List[int] = Field(min_length=1, max_length=tournaments.MAX_CAPACITY)
 
 
 class EntrantPlayer(BaseModel):
@@ -162,7 +174,7 @@ async def create_event(body: EventCreate, background_tasks: BackgroundTasks,
             tournament_id = await tournaments.create_tournament(
                 body.name.strip(), body.gameFormatId, body.startDate, body.bestOf, body.groupCount, body.playoffSize,
                 limited["limitedType"], limited["setCode"], body.pairing, body.roundCount, body.startTime, body.capacity,
-                actor=_actor(user))
+                body.rsvpMode, actor=_actor(user))
     except (ValueError, SystemError) as exc:
         _fail(exc)
     logger.info(f"Events API | TournamentID={tournament_id} created by {user.username}")
@@ -174,7 +186,7 @@ async def create_event(body: EventCreate, background_tasks: BackgroundTasks,
 async def update_event(tournament_id: int, body: EventPatch, background_tasks: BackgroundTasks,
                        user: UserDB = Depends(require_access("events", "edit"))):
     changes = _clean_limited({k: v for k, v in body.model_dump(exclude_unset=True, exclude={'laterDates'}).items()
-                              if v is not None or k in ('startTime', 'limitedType', 'setCode', 'roundCount', 'capacity')})
+                              if v is not None or k in ('startTime', 'limitedType', 'setCode', 'roundCount', 'capacity', 'rsvpMode')})
     if 'name' in changes:
         changes['name'] = changes['name'].strip()
     try:
@@ -228,6 +240,68 @@ async def _check_players(player_ids: list[int]) -> dict:
     return found
 
 
+def _entrant_name(player: dict) -> str:
+    return compose_display_name(player['realName'], player['username'], player['playerName'])[:100]
+
+
+# ── RSVPs ────────────────────────────────────────────────────────────
+
+@router.get("/{tournament_id}/rsvp")
+async def get_rsvp(tournament_id: int, user: UserDB = Depends(get_current_active_user)):
+    """What the event page tells the signed-in player about their RSVP (event_view.rsvp_answer)."""
+    try:
+        return await event_rsvps.answer(tournament_id, user.player_id)
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
+
+
+@router.post("/{tournament_id}/rsvp")
+async def save_rsvp(tournament_id: int, body: Rsvp, background_tasks: BackgroundTasks,
+                    user: UserDB = Depends(get_current_active_user)):
+    """The signed-in player RSVPs to the event, or cancels. Only ever for themselves."""
+    from API.handlers.central_sync import pull_rsvps_now
+    if user.player_id is None:
+        raise HTTPException(400, "Your account isn't linked to a player here yet")
+    await pull_rsvps_now(max_age_seconds=5)  # someone may have just taken the last spot there
+    try:
+        await event_rsvps.set_rsvp(tournament_id, user.player_id, body.going, _actor(user))
+        answer = await event_rsvps.answer(tournament_id, user.player_id)
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
+    _pushed(background_tasks)
+    return answer
+
+
+@router.post("/{tournament_id}/rsvps/enter", status_code=201)
+async def enter_rsvps(tournament_id: int, body: RsvpEnter, background_tasks: BackgroundTasks,
+                      user: UserDB = Depends(require_access("events", "edit"))):
+    """Staff enter players from the RSVP list, in the order given. For one-player entrants: a team is
+    put together with POST /entrants. Stops at the first that can't be entered; the ones before it stay."""
+    found = await _check_players(body.playerIds)
+    try:
+        for player_id in body.playerIds:
+            await tournaments.add_entrant(tournament_id, _entrant_name(found[player_id]), [(player_id, None)], actor=_actor(user))
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
+    finally:
+        _pushed(background_tasks)
+    return {"ok": True, "entered": len(body.playerIds)}
+
+
+@router.delete("/{tournament_id}/rsvps/{player_id}")
+async def remove_rsvp(tournament_id: int, player_id: int, background_tasks: BackgroundTasks,
+                      user: UserDB = Depends(require_access("events", "edit"))):
+    """Staff take a player's RSVP off the list. The player can RSVP again."""
+    try:
+        await event_rsvps.set_rsvp(tournament_id, player_id, False, _actor(user))
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
+    _pushed(background_tasks)
+    return {"ok": True}
+
+
+# ── Entrants ─────────────────────────────────────────────────────────
+
 @router.post("/{tournament_id}/entrants", status_code=201)
 async def add_entrant(tournament_id: int, body: EntrantCreate, background_tasks: BackgroundTasks,
                       user: UserDB = Depends(require_access("events", "edit"))):
@@ -245,8 +319,7 @@ async def add_entrant(tournament_id: int, body: EntrantCreate, background_tasks:
             except ValueError as exc:
                 _fail(exc)
             raise HTTPException(400, "Give the team a name" if size > 1 else "Each entrant needs 1 player")
-        p = found[body.players[0].playerId]
-        name = compose_display_name(p['realName'], p['username'], p['playerName'])[:100]
+        name = _entrant_name(found[body.players[0].playerId])
     try:
         entrant_id = await tournaments.add_entrant(tournament_id, name, [(p.playerId, p.deckId) for p in body.players],
                                                    actor=_actor(user))

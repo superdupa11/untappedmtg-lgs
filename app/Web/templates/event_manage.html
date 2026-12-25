@@ -107,7 +107,12 @@
                 <label class="form-label" for="entPlayer{{ i }}">{{ 'Player ' ~ (i + 1) if has_teams else 'Player' }}</label>
                 <select class="form-select" id="entPlayer{{ i }}" data-entrant-player required>
                     <option value="">Pick a player…</option>
+                    {% if rsvps %}
+                    <optgroup label="RSVP'd">{% for r in rsvps %}<option value="{{ r.player }}">{{ r.displayName }}{% if r.waiting %} (waitlist){% endif %}</option>{% endfor %}</optgroup>
+                    <optgroup label="Everyone else">{% for p in eligible if p.playerId not in rsvp_ids %}<option value="{{ p.playerId }}">{{ p.displayName }}</option>{% endfor %}</optgroup>
+                    {% else %}
                     {% for p in eligible %}<option value="{{ p.playerId }}">{{ p.displayName }}</option>{% endfor %}
+                    {% endif %}
                 </select>
             </div>
             {% endfor %}
@@ -115,6 +120,36 @@
         </form>
         {% endif %}
     </div>
+
+    {% if rsvp_summary %}
+    {% set to_enter = rsvps | rejectattr('waiting') | map(attribute='player') | list %}
+    <div class="rm-card">
+        <h2>RSVPs ({{ rsvps | length }})</h2>
+        <p class="rm-note">{{ rsvp_summary.label[0] | upper }}{{ rsvp_summary.label[1:] }}. Players RSVP on this event's page{% if on_central %}, here or on UntappedMTG Central{% endif %}. An RSVP holds a spot, but only the {{ 'teams' if has_teams else 'players' }} above are entered{% if has_teams %}: put the teams together with the form above{% endif %}.</p>
+        {% if rsvps %}
+        <table class="rm-table">
+            <thead><tr><th>#</th><th>Player</th><th>RSVP'd</th><th></th></tr></thead>
+            <tbody>
+            {% for r in rsvps %}
+            {% if r.waiting and (loop.first or not loop.previtem.waiting) %}<tr><td colspan="4" class="rm-stage">Waitlist</td></tr>{% endif %}
+            <tr>
+                <td class="ev-num">{{ r.place }}</td>
+                <td style="font-weight:600;">{{ r.displayName }}</td>
+                <td class="rm-sub">{{ r.atLabel }}</td>
+                <td><div class="rm-actions">
+                    {% if not has_teams and not full %}<button class="btn btn-secondary btn-sm" data-on-click="enterRsvp" data-args='{{ [r.player] | tojson }}'>Enter</button>{% endif %}
+                    <button class="btn btn-danger btn-sm" data-name="{{ r.displayName }}" data-on-click="removeRsvp" data-args='{{ ["$el", r.player] | tojson }}'>Remove</button>
+                </div></td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% if not has_teams and to_enter | length > 1 %}<div style="margin-top:12px;"><button class="btn btn-primary" data-on-click="evApi" data-args='{{ ["POST", ("/api/events/" ~ tournament_id ~ "/rsvps/enter"), {"playerIds": to_enter}, ("Enter all " ~ (to_enter | length) ~ " players with a spot?")] | tojson }}'>Enter all {{ to_enter | length }}</button></div>{% endif %}
+        {% else %}
+        <div class="ev-empty">No RSVPs yet.</div>
+        {% endif %}
+    </div>
+    {% endif %}
 
     <div class="rm-card">
         <h2>Settings</h2>
@@ -143,6 +178,8 @@
                     <select class="form-select" id="setTop"><option value="0" {% if t.playoffSize == 0 %}selected{% endif %}>No playoff</option>{% for n in (2, 4, 8) %}<option value="{{ n }}" {% if n == t.playoffSize %}selected{% endif %}>Top {{ n }}</option>{% endfor %}</select></div>
                 <div class="form-group"><label class="form-label" for="setCapacity">{{ 'Team' if has_teams else 'Player' }} limit</label>
                     <input class="form-input" id="setCapacity" type="number" inputmode="numeric" min="2" max="{{ max_capacity }}" placeholder="No limit" value="{{ t.capacity or '' }}"></div>
+                <div class="form-group"><label class="form-label" for="setRsvp">RSVPs</label>
+                    <select class="form-select" id="setRsvp"><option value="Waitlist" {% if t.rsvpMode == 'Waitlist' %}selected{% endif %}>Waitlist when full</option><option value="SoldOut" {% if t.rsvpMode == 'SoldOut' %}selected{% endif %}>Sold out when full</option><option value="" {% if not t.rsvpMode %}selected{% endif %}>No RSVPs</option></select></div>
             </div>
             <div class="rm-row" style="margin-top:10px;">
                 {% if series and (series.active or series.later) %}
@@ -159,6 +196,7 @@
         <h2>Start</h2>
         {% set needed = [2 * t.groupCount, t.playoffSize] | max %}
         <p class="rm-note">{% if swiss %}Starting pairs round 1. You pair each later round here once the last one is finished.{% else %}Starting makes every group round's pairings.{% endif %} After that, games logged in {{ format.name if format else 'this format' }} attach to their match by who played them. {% if limited %}It also makes the decks listed above, ready to pick on the tablet. They turn inactive when the event ends. {% endif %}{% if entrants | length < needed %}This event needs at least {{ needed }} {{ 'teams' if has_teams else 'players' }}.{% endif %}</p>
+        {% if rsvps %}<p class="rm-note" style="color:var(--warning);">{{ rsvps | length }} {{ 'players who RSVP\'d aren\'t' if rsvps | length > 1 else 'player who RSVP\'d isn\'t' }} entered. No one can be added once it starts.</p>{% endif %}
         <button class="btn btn-primary" {% if entrants | length < needed %}disabled{% endif %} data-on-click="evApi" data-args='{{ ["POST", ("/api/events/" ~ tournament_id ~ "/start"), none, "Start the event? Entrants and settings lock."] | tojson }}'>Start event</button>
     </div>
 
@@ -355,7 +393,7 @@
                 <td><div class="rm-actions"><a class="btn btn-secondary btn-sm" href="/events/{{ d.tournamentId }}/manage">Open</a></div></td></tr>{% endfor %}</tbody>
         </table>
         {% endif %}
-        {% if series.active %}<div style="margin-top:12px;"><button class="btn btn-secondary" data-on-click="evApi" data-args='{{ ["POST", ("/api/events/" ~ tournament_id ~ "/stop-weekly"), none, "Stop repeating after this date? Later dates that nobody has entered are deleted."] | tojson }}'>Stop repeating</button></div>{% endif %}
+        {% if series.active %}<div style="margin-top:12px;"><button class="btn btn-secondary" data-on-click="evApi" data-args='{{ ["POST", ("/api/events/" ~ tournament_id ~ "/stop-weekly"), none, "Stop repeating after this date? Later dates that nobody has entered or RSVP'd to are deleted."] | tojson }}'>Stop repeating</button></div>{% endif %}
     </div>
     {% endif %}
 

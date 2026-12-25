@@ -59,6 +59,17 @@
 .ev-now-item { font-weight: 600; font-size: 13px; color: var(--text); }
 .ev-now-item span { color: var(--text-muted); font-weight: 500; }
 
+/* ── RSVP strip ── */
+.ev-rsvp {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px 14px;
+  border-radius: var(--radius-lg); background: var(--surface); border: 1px solid var(--border);
+}
+.ev-rsvp [hidden] { display: none; }
+.ev-rsvp-text { display: grid; gap: 2px; min-width: 0; }
+.ev-rsvp-label { font-weight: 700; font-size: 14px; color: var(--text); }
+.ev-rsvp-note { font-size: 13px; color: var(--text-muted); }
+.ev-rsvp-note:empty { display: none; }
+
 /* ── Sections ── */
 .ev-sec { display: grid; gap: 14px; min-width: 0; }
 .ev-sec-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }

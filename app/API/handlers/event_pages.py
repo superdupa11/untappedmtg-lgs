@@ -5,6 +5,7 @@ view() turns that into what macros/event.html renders (event_view.py).
 import asyncio
 from collections import defaultdict
 
+import API.handlers.event_rsvps as event_rsvps
 import API.handlers.sql_handler as sql
 import API.handlers.tournaments as tournaments
 from API.classes.c_player import compose_display_name
@@ -13,16 +14,16 @@ from API.handlers.event_view import build_event
 
 async def load(tournament_id: int) -> dict | None:
     """The event as tournament_state() has it, plus 'format' (name, code, hasTeams), 'players'
-    ({EntrantID: [{playerId, playerUuid, displayName, deckId, deckUuid, colors}]}) and 'gameUuids'
-    ({GameID: GameUUID}) for every game in the event, attached to a match or not. An entrant player's deck is the one staff entered, else the one
+    ({EntrantID: [{playerId, playerUuid, displayName, deckId, deckUuid, colors}]}) 'gameUuids'
+    ({GameID: GameUUID}) for every game in the event, attached to a match or not, and 'rsvps' (event_rsvps.lineup). An entrant player's deck is the one staff entered, else the one
     they played in their latest game at the event. None for a missing or deleted event."""
     state = await tournaments.tournament_state(tournament_id)
     if not state or state['tournament']['status'] == tournaments.DELETED:
         return None
     t = state['tournament']
-    formats, entrant_players, seats = await asyncio.gather(
-        sql.select("SELECT GameFormatName, RTRIM(GameFormatCode), HasTeams FROM GameFormats WHERE GameFormatID = ?",
-                   headers=['name', 'code', 'hasTeams'], params=(t['gameFormatId'],)),
+    formats, entrant_players, seats, rsvps = await asyncio.gather(
+        sql.select("SELECT GameFormatName, RTRIM(GameFormatCode), HasTeams, PlayerCount FROM GameFormats WHERE GameFormatID = ?",
+                   headers=['name', 'code', 'hasTeams', 'playerCount'], params=(t['gameFormatId'],)),
         sql.select("""
             SELECT tep.EntrantID, tep.PlayerID, p.PlayerUUID, p.PlayerName, p.RealName,
                    (SELECT u.Username FROM APIUsers u WHERE u.PlayerID = p.PlayerID ORDER BY u.UserID
@@ -49,6 +50,7 @@ async def load(tournament_id: int) -> dict | None:
             ORDER BY g.CreateDate, g.GameID""",
             headers=['gameId', 'gameUuid', 'at', 'playerId', 'deckId', 'deckUuid', 'colors'],
             params=(tournament_id,)),
+        event_rsvps.lineup(state),
     )
     game_uuids, played = {}, {}
     for s in seats:
@@ -63,8 +65,8 @@ async def load(tournament_id: int) -> dict | None:
             'displayName': compose_display_name(p['realName'], p['username'], p['playerName']),
             'deckId': deck.get('deckId'), 'deckUuid': deck.get('deckUuid'), 'colors': deck.get('colors') or '',
         })
-    fmt = formats[0] if formats else {'name': None, 'code': None, 'hasTeams': False}
-    return {**state, 'format': fmt, 'players': dict(players), 'gameUuids': game_uuids}
+    fmt = formats[0] if formats else {'name': None, 'code': None, 'hasTeams': False, 'playerCount': None}
+    return {**state, 'format': fmt, 'players': dict(players), 'gameUuids': game_uuids, 'rsvps': rsvps}
 
 
 def players_of(loaded: dict) -> dict:
@@ -119,7 +121,8 @@ def view(loaded: dict) -> dict:
     format_name = ' · '.join(x for x in (limited, loaded['format']['name']) if x)
     event = {'name': t['name'], 'status': t['status'], 'startDate': t['startDate'], 'startTime': t['startTime'], 'formatName': format_name,
              'hasTeams': has_teams, 'bestOf': t['bestOf'], 'groupCount': t['groupCount'], 'playoffSize': t['playoffSize'],
-             'pairing': t['pairing'], 'roundCount': t['roundCount'], 'capacity': t['capacity']}
+             'pairing': t['pairing'], 'roundCount': t['roundCount'], 'capacity': t['capacity'],
+             'rsvp': loaded['rsvps']['summary']}
     return build_event(event, entrants, matches)
 
 

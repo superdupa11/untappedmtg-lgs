@@ -24,6 +24,14 @@ function addEntrant(e) {
     evApi("POST", `/api/events/${TOURNAMENT_ID}/entrants`, { name: nameEl ? nameEl.value.trim() : null, players });
 }
 
+function enterRsvp(playerId) {
+    evApi("POST", `/api/events/${TOURNAMENT_ID}/rsvps/enter`, { playerIds: [playerId] });
+}
+
+function removeRsvp(btn, playerId) {
+    evApi("DELETE", `/api/events/${TOURNAMENT_ID}/rsvps/${playerId}`, null, `Take ${btn.dataset.name} off the RSVP list?`);
+}
+
 function removeEntrant(btn, id) {
     evApi("DELETE", `/api/events/entrants/${id}`, null, `Remove ${btn.dataset.name} from the event?`);
 }
@@ -42,6 +50,7 @@ function saveSettings(e, draft) {
         body.gameFormatId = Number(document.getElementById("setFormat").value);
         body.bestOf = Number(document.getElementById("setBestOf").value);
         body.capacity = Number(document.getElementById("setCapacity").value) || null;
+        body.rsvpMode = document.getElementById("setRsvp").value || null;
         body.laterDates = document.getElementById("setApplies")?.value === "later";
         Object.assign(body, pairingValues("set"));
         Object.assign(body, limitedValues("set"));

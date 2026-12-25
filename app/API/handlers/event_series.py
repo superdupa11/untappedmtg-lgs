@@ -121,6 +121,7 @@ def _update_events(sets: str, params: tuple, where: str, where_params: tuple, ac
 
 
 _UNENTERED = "NOT EXISTS (SELECT 1 FROM TournamentEntrants te WHERE te.TournamentID = t.TournamentID)"
+_NO_RSVPS = "NOT EXISTS (SELECT 1 FROM TournamentRSVPs r WHERE r.TournamentID = t.TournamentID AND r.Going)"
 
 
 async def remove_unused(today: date = None) -> int:
@@ -147,10 +148,11 @@ async def series_of(tournament_id: int) -> dict | None:
         return None
     later = await sql.select("""
         SELECT t.TournamentID, t.Name, t.StartDate, t.StartTime,
-               (SELECT COUNT(*) FROM TournamentEntrants te WHERE te.TournamentID = t.TournamentID)
+               (SELECT COUNT(*) FROM TournamentEntrants te WHERE te.TournamentID = t.TournamentID),
+               (SELECT COUNT(*) FROM TournamentRSVPs r WHERE r.TournamentID = t.TournamentID AND r.Going)
         FROM Tournaments t WHERE t.SeriesID = ? AND t.Status = ? AND t.StartDate >= ? AND t.TournamentID <> ?
         ORDER BY t.StartDate, t.TournamentID""",
-        headers=['tournamentId', 'name', 'startDate', 'startTime', 'entrantCount'],
+        headers=['tournamentId', 'name', 'startDate', 'startTime', 'entrantCount', 'rsvpCount'],
         params=(rows[0]['seriesId'], tm.DRAFT, rows[0]['startDate'], tournament_id))
     return {**rows[0], 'later': later}
 
@@ -198,7 +200,7 @@ async def update_later(tournament_id: int, changes: dict, actor: str = ACTOR) ->
 
 async def stop_series(tournament_id: int, actor: str = ACTOR) -> int:
     """Staff stop a weekly event after this date: no more dates are made, and the later ones nobody has
-    entered are deleted. Returns how many that was. Ones with entrants stay, for staff to decide."""
+    entered or RSVP'd to are deleted. Returns how many that was. The others stay, for staff to decide."""
     async with tm._lock:
         series = await series_of(tournament_id)
         if not series:
@@ -209,10 +211,10 @@ async def stop_series(tournament_id: int, actor: str = ACTOR) -> int:
                 ("UPDATE TournamentSeries SET Active = false, UpdateDate = CURRENT_TIMESTAMP, UpdatorID = ? WHERE SeriesID = ?",
                  (actor, series['seriesId'])),
                 _update_events("Status = ?", (tm.DELETED,),
-                               f"t.SeriesID = ? AND t.Status = ? AND t.StartDate >= ? AND t.TournamentID <> ? AND {_UNENTERED}",
+                               f"t.SeriesID = ? AND t.Status = ? AND t.StartDate >= ? AND t.TournamentID <> ? AND {_UNENTERED} AND {_NO_RSVPS}",
                                (series['seriesId'], tm.DRAFT, series['startDate'], tournament_id), actor)]):
             raise SystemError(f"Couldn't stop SeriesID={series['seriesId']}")
-    removed = sum(1 for later in series['later'] if not later['entrantCount'])
+    removed = sum(1 for later in series['later'] if not later['entrantCount'] and not later['rsvpCount'])
     logger.info(f"Event series | SeriesID={series['seriesId']} stopped by {actor} | Removed {removed} date(s)")
     return removed
 

@@ -88,6 +88,12 @@
             <label class="form-label" for="evCapacity">Player or team limit (optional)</label>
             <input class="form-input" id="evCapacity" type="number" inputmode="numeric" min="2" max="{{ max_capacity }}" placeholder="No limit">
         </div>
+        <div class="form-group">
+            <label class="form-label" for="evRsvp">RSVPs</label>
+            <select class="form-select" id="evRsvp">
+                <option value="Waitlist" selected>Waitlist when full</option><option value="SoldOut">Sold out when full</option><option value="">No RSVPs</option>
+            </select>
+        </div>
         <button class="btn btn-primary" type="submit" id="evCreateBtn">Create event</button>
     </form>
     {% endif %}

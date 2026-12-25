@@ -46,6 +46,8 @@ PLAYER_WRITES = {
     "POST /api/archidekt/export-all", "POST /api/scryfall/card/by-oracle-id", "POST /api/scryfall/card/by-name",
     "POST /api/scryfall/update-win-con-cards",
     # Playing a game on the tablet. Those that change a game refuse once it's finished (test_finished_games.py).
+    # Their own RSVP, never anyone else's.
+    "POST /api/events/{tournament_id}/rsvp",
     "POST /api/games", "POST /api/games/import",
     "PATCH /api/games/{game_id}", "POST /api/games/{game_id}/players", "PATCH /api/games/details/{game_detail_id}",
     "POST /api/gameTurns/create", "DELETE /api/gameTurns/{turn_id}",

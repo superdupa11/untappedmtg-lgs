@@ -4,7 +4,8 @@ import json
 import re
 import os
 import sys
-from datetime import datetime
+import time
+from datetime import datetime, timezone
 from urllib.parse import quote
 
 import requests
@@ -793,8 +794,14 @@ def _date_iso(d) -> str | None:
     return d.isoformat() if d else None
 
 
+def _utc_iso(at: datetime) -> str:
+    """For an RSVP's times, the only ones both sides write: each carries its offset, unlike the store's
+    other times, so the two sides' compare exactly."""
+    return at.astimezone(timezone.utc).isoformat(timespec="milliseconds")
+
+
 async def _tournament_payload(row: dict) -> dict | None:
-    from API.handlers import event_pages
+    from API.handlers import event_pages, event_rsvps
     base = {"tournamentUuid": row["tournamentUuid"], "name": row["name"], "status": row["status"],
             "createDate": _sql_iso(row["createDate"]), "updateDate": _sql_iso(row["updateDate"])}
     if row["status"] == "Deleted":
@@ -847,6 +854,9 @@ async def _tournament_payload(row: dict) -> dict | None:
         "pairing": t["pairing"], "roundCount": t["roundCount"],
         "limitedType": t["limitedType"], "setCode": t["setCode"],
         "capacity": t["capacity"], "seriesUuid": t["seriesUuid"],
+        "rsvpMode": t["rsvpMode"], "teamSize": (loaded["format"]["playerCount"] or 2) // 2 if has_teams else 1,
+        "rsvps": [{"playerUuid": r["playerUuid"], "going": r["going"], "rsvpAt": _utc_iso(r["at"]), "changedAt": _utc_iso(r["changedAt"])}
+                  for r in await event_rsvps.rows(row["tournamentId"]) if r["playerUuid"]],
         "startDate": _date_iso(t["startDate"]), "startTime": _date_iso(t["startTime"]), "endDate": _date_iso(t["endDate"]),
         "entrants": entrants, "matches": matches,
     }
@@ -890,6 +900,54 @@ async def push_tournaments() -> bool:
     if watermarks is None:
         return False
     return await _sync_tournaments(watermarks["tournaments"])
+
+
+# ── RSVPs made on Central ─────────────────────────────────────────────
+#
+# A player can RSVP to an event here or on Central (event_rsvps.py). Changes made here go up with
+# their event, above. Changes made there wait on Central until this store has fetched and acked them.
+
+_last_rsvp_pull = float("-inf")
+
+
+async def pull_rsvps(timeout: int = 30, retry: bool = True) -> bool:
+    from API.handlers import event_rsvps
+    response = await _get("/api/sync/rsvps", timeout=timeout, retry=retry)
+    if response.status_code == 404:
+        return True  # a Central from before it took RSVPs
+    if response.status_code >= 400:
+        logger.error(f"Central-Sync: fetching RSVPs failed ({response.status_code}): {response.text}")
+        return False
+    rsvps = response.json().get("rsvps", [])
+    if not rsvps:
+        return True
+    saved = 0
+    for r in rsvps:
+        saved += await event_rsvps.apply_from_central(r["tournamentUuid"], r["playerUuid"], r["going"],
+                                                      datetime.fromisoformat(r["rsvpAt"]), datetime.fromisoformat(r["changedAt"]))
+    # All of them, the ones not saved too: those are for events that started or were deleted here, or
+    # older than this store's own, and it won't want them next time either.
+    ack = await _post("/api/sync/rsvps/ack", {"rsvps": [{k: r[k] for k in ("tournamentUuid", "playerUuid", "changedAt")}
+                                                        for r in rsvps]}, timeout=timeout, retry=retry)
+    if ack.status_code >= 400:
+        logger.error(f"Central-Sync: acking {len(rsvps)} RSVP(s) failed ({ack.status_code}): {ack.text}")
+        return False
+    logger.info(f"Central-Sync: got {len(rsvps)} RSVP change(s) from Central, saved {saved}")
+    return True
+
+
+async def pull_rsvps_now(max_age_seconds: int = 30) -> None:
+    """Fetches RSVPs while someone waits on a page: staff opening an event, or a player taking a spot.
+    Like pull_latest_before_game_start, it waits at most a few seconds and never raises. Skipped if the
+    last one, even one that failed, was less than max_age_seconds ago."""
+    global _last_rsvp_pull
+    if not central_sync_on() or time.monotonic() - _last_rsvp_pull < max_age_seconds:
+        return
+    _last_rsvp_pull = time.monotonic()
+    try:
+        await pull_rsvps(timeout=3, retry=False)
+    except Exception as exc:
+        logger.error(f"Central-Sync: on-demand RSVP pull failed/timed out: {exc}")
 
 
 # ── Deleted games ─────────────────────────────────────────────────────
@@ -1414,6 +1472,7 @@ STEP_LABELS = {
     "decklists": "decklists",
     "revokedTokens": "signed-out devices",
     "pendingEdits": "edits made on Central",
+    "rsvps": "RSVPs made on Central",
 }
 
 
@@ -1456,6 +1515,7 @@ async def _run_steps() -> dict:
     # Players' Central edits first, so the players and decks they change go back up in this run,
     # not the next one.
     pending_edits = await _run_step("pending-edits", _apply_pending_edits())
+    rsvps = await _run_step("rsvps", pull_rsvps())
     watermarks = await _fetch_central_watermarks()
     if watermarks is None:
         results = {"players": False, "decks": False, "games": False, "tournaments": False}
@@ -1473,6 +1533,7 @@ async def _run_steps() -> dict:
     results["decklists"] = await _run_step("decklists", _sync_decklists())
     results["revokedTokens"] = await _run_step("revoked-tokens", _sync_revoked_tokens())
     results["pendingEdits"] = pending_edits
+    results["rsvps"] = rsvps
     return results
 
 

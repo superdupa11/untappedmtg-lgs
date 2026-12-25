@@ -63,8 +63,28 @@
 </div>
 {%- endmacro %}
 
+{# The RSVP strip on an upcoming event's page, inside body()'s call block. Its own call block is the
+   app's way to sign in. static/event_rsvp.js asks url about the signed-in player, then shows their
+   button and saves with a POST to the same url. #}
+{% macro rsvp_strip(rsvp, url) -%}
+<section class="ev-rsvp" data-rsvp-url="{{ url }}" aria-label="RSVP">
+    <div class="ev-rsvp-text">
+        <span class="ev-rsvp-label">{{ rsvp.label }}</span>
+        <span class="ev-rsvp-note" data-rsvp-note role="status"></span>
+    </div>
+    <div>
+        <span data-rsvp-sign-in hidden>{{ caller() }}</span>
+        <button type="button" class="btn btn-primary btn-sm" data-rsvp-button data-on-click="saveRsvp" hidden></button>
+    </div>
+</section>
+{%- endmacro %}
+
+{% macro rsvp_script() -%}
+<script src="/static/event_rsvp.js?version={{ asset_version('event_rsvp.js') }}"></script>
+{%- endmacro %}
+
 {# The page below the breadcrumb. Its root carries data-status, which the pages' polling reads to
-   stop once the event is no longer Live. #}
+   stop once the event is no longer Live. A call block's content goes under the hero. #}
 {% macro body(ev, eyebrow='') -%}
 <div class="ev-page" id="eventBody" data-status="{{ ev.status }}">
     <section class="ev-hero">
@@ -78,6 +98,7 @@
             {% if ev.sub %}<span class="ev-status-sub">{{ ev.sub }}</span>{% endif %}
         </div>
     </section>
+    {% if caller %}{{ caller() }}{% endif %}
 
     {% if ev.podium %}
     <div class="ev-podium">

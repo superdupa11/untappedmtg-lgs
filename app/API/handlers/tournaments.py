@@ -20,8 +20,8 @@ earlier result does, staff get a warning and can pair the latest round again unt
 A draft or sealed event (LimitedType and SetCode) makes each player a deck when it starts, and sets
 those decks inactive once it's over, since most are taken apart.
 
-An event can cap its entrants (Capacity). A weekly event's dates are ordinary events that share a
-SeriesID (event_series.py).
+An event can cap its entrants (Capacity) and take RSVPs (RsvpMode, event_rsvps.py). A weekly event's
+dates are ordinary events that share a SeriesID (event_series.py).
 """
 import asyncio
 import random
@@ -33,6 +33,7 @@ from itertools import groupby
 
 import API.handlers.db as db
 import API.handlers.sql_handler as sql
+from API.handlers.event_view import SOLD_OUT, WAITLIST
 from API.handlers.logs import Logging
 
 
@@ -47,6 +48,7 @@ ROUND_ROBIN, SWISS = 'RoundRobin', 'Swiss'
 PAIRINGS = (ROUND_ROBIN, SWISS)
 MAX_SWISS_ROUNDS = 15
 MAX_CAPACITY = 999
+RSVP_MODES = (WAITLIST, SOLD_OUT)  # what RSVPs do once the event is full; None takes no RSVPs
 MIN_WIN_PCT = Fraction(33, 100)  # the tiebreakers' floor
 WIN_POINTS, DRAW_POINTS = 3, 1
 ACTOR = 'MTG-EVENTS-API'
@@ -617,13 +619,13 @@ async def load_tournament(tournament_id: int) -> dict | None:
     rows = await sql.select("""
         SELECT t.TournamentID, t.TournamentUUID, t.Name, t.GameFormatID, t.Status, t.BestOf, t.GroupCount, t.PlayoffSize,
                t.StartDate, t.StartTime, t.EndDate, t.UpdateDate, t.LimitedType, t.SetCode, t.Pairing, t.RoundCount,
-               t.Capacity, t.SeriesID, s.SeriesUUID
+               t.Capacity, t.RsvpMode, t.SeriesID, s.SeriesUUID
         FROM Tournaments t
         LEFT JOIN TournamentSeries s ON s.SeriesID = t.SeriesID
         WHERE t.TournamentID = ?""",
         headers=['tournamentId', 'tournamentUuid', 'name', 'gameFormatId', 'status', 'bestOf', 'groupCount',
                  'playoffSize', 'startDate', 'startTime', 'endDate', 'updateDate', 'limitedType', 'setCode', 'pairing', 'roundCount',
-                 'capacity', 'seriesId', 'seriesUuid'],
+                 'capacity', 'rsvpMode', 'seriesId', 'seriesUuid'],
         params=(tournament_id,))
     if not rows:
         return None
@@ -795,6 +797,7 @@ def check_changes(current: dict, changes: dict) -> None:
     _check_settings(merged['bestOf'], merged['groupCount'], merged['playoffSize'], merged['pairing'], merged['roundCount'],
                     merged['capacity'])
     _check_limited(merged['limitedType'], merged['setCode'])
+    _check_rsvp_mode(merged['rsvpMode'])
 
 
 async def check_draft_changes(data: dict, changes: dict) -> None:
@@ -820,6 +823,11 @@ def _check_limited(limited_type: str | None, set_code: str | None) -> None:
         raise ValueError("A draft or sealed event needs a set code: 2 to 10 letters or numbers, such as BLB")
 
 
+def _check_rsvp_mode(rsvp_mode: str | None) -> None:
+    if rsvp_mode not in (None, *RSVP_MODES):
+        raise ValueError(f"RSVPs must be one of {RSVP_MODES}, or none")
+
+
 def limited_label(tournament: dict) -> str | None:
     """'Sealed · BLB' for a draft or sealed event, else None."""
     kind = LIMITED_TYPES.get(tournament.get('limitedType'))
@@ -828,17 +836,20 @@ def limited_label(tournament: dict) -> str | None:
 
 async def create_tournament(name: str, game_format_id: int, start_date, best_of: int, group_count: int,
                             playoff_size: int, limited_type: str = None, set_code: str = None, pairing: str = ROUND_ROBIN,
-                            round_count: int = None, start_time=None, capacity: int = None, actor: str = ACTOR) -> int:
+                            round_count: int = None, start_time=None, capacity: int = None, rsvp_mode: str = None,
+                            actor: str = ACTOR) -> int:
     """Creates a Draft event and returns its TournamentID. A Swiss event with no round_count gets one
     from its entrants when it starts."""
     _check_settings(best_of, group_count, playoff_size, pairing, round_count, capacity)
     _check_limited(limited_type, set_code)
+    _check_rsvp_mode(rsvp_mode)
     await entrant_size(game_format_id)
     tournament_id = await sql.insert_returning_id(
         'Tournaments', {'TournamentUUID': str(uuid.uuid4()), 'Name': name, 'GameFormatID': game_format_id,
                         'StartDate': start_date, 'StartTime': start_time, 'Status': DRAFT, 'BestOf': best_of, 'GroupCount': group_count,
                         'PlayoffSize': playoff_size, 'LimitedType': limited_type, 'SetCode': set_code,
-                        'Pairing': pairing, 'RoundCount': round_count, 'Capacity': capacity, 'CreatorID': actor, 'UpdatorID': actor},
+                        'Pairing': pairing, 'RoundCount': round_count, 'Capacity': capacity, 'RsvpMode': rsvp_mode,
+                        'CreatorID': actor, 'UpdatorID': actor},
         'TournamentID', now_columns=['CreateDate', 'UpdateDate'])
     if tournament_id is None:
         raise SystemError("Couldn't create the event")
@@ -887,9 +898,10 @@ async def add_entrant(tournament_id: int, name: str, players: list[tuple], actor
 
 _SETTING_COLUMNS = {'name': 'Name', 'startDate': 'StartDate', 'startTime': 'StartTime', 'gameFormatId': 'GameFormatID', 'bestOf': 'BestOf',
                     'groupCount': 'GroupCount', 'playoffSize': 'PlayoffSize', 'limitedType': 'LimitedType',
-                    'setCode': 'SetCode', 'pairing': 'Pairing', 'roundCount': 'RoundCount', 'capacity': 'Capacity'}
+                    'setCode': 'SetCode', 'pairing': 'Pairing', 'roundCount': 'RoundCount', 'capacity': 'Capacity',
+                    'rsvpMode': 'RsvpMode'}
 _DRAFT_SETTINGS = {'gameFormatId', 'bestOf', 'groupCount', 'playoffSize', 'limitedType', 'setCode', 'pairing', 'roundCount',
-                   'capacity'}
+                   'capacity', 'rsvpMode'}
 
 
 async def update_tournament(tournament_id: int, changes: dict, actor: str = ACTOR) -> None:
@@ -1415,18 +1427,25 @@ async def detach_game(game_id: int, actor: str = ACTOR) -> dict | None:
 async def list_tournaments() -> list[dict]:
     """Every event but the deleted ones, newest first, with its entrant count and champion."""
     return await sql.select("""
-        SELECT t.TournamentID, t.Name, t.Status, t.StartDate, t.StartTime, t.GameFormatID, gf.GameFormatName, gf.HasTeams,
+        SELECT t.TournamentID, t.Name, t.Status, t.StartDate, t.StartTime, t.GameFormatID, gf.GameFormatName, gf.HasTeams, gf.PlayerCount,
                t.BestOf, t.GroupCount, t.PlayoffSize, t.LimitedType, t.SetCode, t.Pairing, t.RoundCount, t.Capacity, t.SeriesID,
+               t.RsvpMode,
                (SELECT COUNT(*) FROM TournamentEntrants te WHERE te.TournamentID = t.TournamentID),
+               (SELECT COUNT(*) FROM TournamentEntrantPlayers tep JOIN TournamentEntrants te ON te.EntrantID = tep.EntrantID
+                WHERE te.TournamentID = t.TournamentID),
+               (SELECT COUNT(*) FROM TournamentRSVPs r JOIN Players p ON p.PlayerID = r.PlayerID
+                WHERE r.TournamentID = t.TournamentID AND r.Going AND p.Active AND NOT EXISTS (
+                    SELECT 1 FROM TournamentEntrantPlayers tep JOIN TournamentEntrants te ON te.EntrantID = tep.EntrantID
+                    WHERE te.TournamentID = t.TournamentID AND tep.PlayerID = r.PlayerID)),
                (SELECT te.Name FROM TournamentEntrants te WHERE te.TournamentID = t.TournamentID AND te.Placement = 1
                 ORDER BY te.EntrantID OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY)
         FROM Tournaments t
         LEFT JOIN GameFormats gf ON gf.GameFormatID = t.GameFormatID
         WHERE t.Status <> ?
         ORDER BY t.StartDate DESC, t.TournamentID DESC""",
-        headers=['tournamentId', 'name', 'status', 'startDate', 'startTime', 'gameFormatId', 'gameFormatName', 'hasTeams',
+        headers=['tournamentId', 'name', 'status', 'startDate', 'startTime', 'gameFormatId', 'gameFormatName', 'hasTeams', 'playerCount',
                  'bestOf', 'groupCount', 'playoffSize', 'limitedType', 'setCode', 'pairing', 'roundCount',
-                 'capacity', 'seriesId', 'entrantCount', 'champion'],
+                 'capacity', 'seriesId', 'rsvpMode', 'entrantCount', 'enteredPlayers', 'rsvpCount', 'champion'],
         params=(DELETED,))
 
 

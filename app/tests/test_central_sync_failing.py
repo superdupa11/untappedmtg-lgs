@@ -51,7 +51,7 @@ class FailingStepsTest(unittest.IsolatedAsyncioTestCase):
     async def test_every_step_has_a_label(self):
         ok = mock.AsyncMock(return_value=True)
         marks = mock.AsyncMock(return_value=dict.fromkeys(("players", "decks", "games", "tournaments"), cs.EPOCH))
-        steps = ("_apply_pending_edits", "_sync_players", "_sync_decks", "_sync_games", "_sync_tournaments",
+        steps = ("_apply_pending_edits", "pull_rsvps", "_sync_players", "_sync_decks", "_sync_games", "_sync_tournaments",
                  "_sync_deleted_games", "_sync_merged_decks", "_sync_decklists", "_sync_revoked_tokens")
         with mock.patch.multiple(cs, _fetch_central_watermarks=marks, **dict.fromkeys(steps, ok)):
             results = await cs.run_sync_now()

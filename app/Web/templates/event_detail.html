@@ -24,9 +24,14 @@
             <a class="btn btn-primary btn-sm" href="/events/{{ tournament_id }}/manage" data-can="events:view" style="display:none">Run event</a>
         </span>
     </div>
-    {{ ev.body(event, 'Event · ' ~ store_name) }}
+    {% call ev.body(event, 'Event · ' ~ store_name) %}
+    {% if event.rsvp and not tv %}
+    {% call ev.rsvp_strip(event.rsvp, '/api/events/' ~ tournament_id ~ '/rsvp') %}<button type="button" class="btn btn-primary btn-sm" data-on-click="openLogin">Sign in to RSVP</button>{% endcall %}
+    {% endif %}
+    {% endcall %}
     {% if tv %}<p class="ev-sec-note" style="margin-top:18px;"><a href="/events/{{ tournament_id }}">Leave TV view</a></p>{% endif %}
     {% endif %}
 </div>
 {% if event %}{{ ev.page_script(15) }}{% endif %}
+{% if event and event.rsvp and not tv %}{{ ev.rsvp_script() }}{% endif %}
 {% endblock %}

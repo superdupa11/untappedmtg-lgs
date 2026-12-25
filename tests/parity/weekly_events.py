@@ -66,7 +66,7 @@ async def run() -> None:
             [fmt] = await sql.select("SELECT GameFormatID FROM GameFormats WHERE PlayerCount = 2 AND NOT HasTeams ORDER BY GameFormatID LIMIT 1", headers=["id"])
             players = [r["id"] for r in await sql.select("SELECT PlayerID FROM Players WHERE Active ORDER BY PlayerID LIMIT 5", headers=["id"])]
             settings = {"name": "FNM", "gameFormatId": fmt["id"], "startTime": time(18, 30), "bestOf": 3, "groupCount": 1,
-                        "playoffSize": 0, "pairing": "Swiss", "roundCount": None, "capacity": 4, "limitedType": None, "setCode": None}
+                        "playoffSize": 0, "pairing": "Swiss", "roundCount": None, "capacity": 4, "limitedType": None, "setCode": None, "rsvpMode": "SoldOut"}
 
             await refused(es.create_series(settings, TODAY - WEEK), "past")
             await refused(es.create_series({**settings, "capacity": 1}, TODAY), "limit")

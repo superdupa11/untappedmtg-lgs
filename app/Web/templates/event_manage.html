@@ -306,7 +306,7 @@
 
     <div class="rm-card">
         <h2>Games to attach</h2>
-        <p class="rm-note">Finished {{ format.name if format else '' }} games from {{ date_label or 'the event day' }} or today that aren't in an event. Games attach on their own when their players are exactly one open match's two sides; these didn't.</p>
+        <p class="rm-note">Finished {{ format.name if format else '' }} games from {{ date_label or 'the event day' }} or today that aren't in an event. Games attach on their own when their players are exactly the two sides of an open match in the round being played; these didn't.</p>
         {% if unattached %}
         <table class="rm-table">
             <thead><tr><th>Game</th><th>Players</th><th>Match</th><th></th></tr></thead>

@@ -1314,10 +1314,20 @@ async def _game_seats(game_id: int) -> dict:
     return {r['playerId']: r['team'] for r in rows}
 
 
+def current_round(matches: list[dict]) -> list[dict]:
+    """The open matches of the round being played: the earliest round with one, group stage before
+    playoff and across every group. Later rounds wait until it's finished."""
+    def order(m):
+        return m['stage'] == PLAYOFF, m['roundNumber']
+    open_matches = [m for m in matches if m['status'] == OPEN]
+    first = min(map(order, open_matches), default=None)
+    return [m for m in open_matches if order(m) == first]
+
+
 async def _find_open_match(game_id: int, game_format_id: int) -> dict | None:
-    """The one open match, in a Live event of the game's format, between the two entrants who
-    played the game. A pair has at most one open match at a time: the playoff only starts once
-    the group stage is done."""
+    """The one match in the round being played, in a Live event of the game's format, between the
+    two entrants who played the game. A game played ahead of its round doesn't count on its own;
+    staff can still attach it by hand."""
     seats = await _game_seats(game_id)
     if not seats:
         return None
@@ -1338,12 +1348,13 @@ async def _find_open_match(game_id: int, game_format_id: int) -> dict | None:
         pair = entrants_for_game(seats, entrants)
         if not pair:
             continue
-        a, b = pair
-        found += await sql.select("""
-            SELECT MatchID, TournamentID FROM TournamentMatches
-            WHERE TournamentID = ? AND Status = ?
-              AND ((Entrant1ID = ? AND Entrant2ID = ?) OR (Entrant1ID = ? AND Entrant2ID = ?))""",
-            headers=['matchId', 'tournamentId'], params=(tournament_id, OPEN, a, b, b, a))
+        matches = await sql.select("""
+            SELECT MatchID, TournamentID, Stage, RoundNumber, Entrant1ID, Entrant2ID, Status
+            FROM TournamentMatches WHERE TournamentID = ? AND Status = ?""",
+            headers=['matchId', 'tournamentId', 'stage', 'roundNumber', 'entrant1Id', 'entrant2Id', 'status'],
+            params=(tournament_id, OPEN))
+        found += [{'matchId': m['matchId'], 'tournamentId': tournament_id} for m in current_round(matches)
+                  if {m['entrant1Id'], m['entrant2Id']} == set(pair)]
     if len(found) > 1:
         logger.info(f"Tournaments | GameID={game_id} fits {len(found)} open matches; leaving it for staff | {found}")
         return None

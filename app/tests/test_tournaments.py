@@ -8,7 +8,7 @@ from itertools import combinations
 
 from API.handlers.tournaments import (
     BYE, COMPLETE, LIVE, OPEN, PENDING, PLAYOFF, GROUP,
-    _check_limited, bracket_seed_order, compute, deck_names, entrants_for_game, group_matches, limited_label,
+    _check_limited, bracket_seed_order, compute, current_round, deck_names, entrants_for_game, group_matches, limited_label,
     round_robin, split_groups)
 
 
@@ -423,6 +423,51 @@ class AttachTests(unittest.TestCase):
     def test_one_v_one(self):
         self.assertEqual(entrants_for_game({7: None, 8: None}, {1: {7}, 2: {8}, 3: {9}}), (1, 2))
         self.assertIsNone(entrants_for_game({7: None, 8: None, 9: None}, {1: {7}, 2: {8}, 3: {9}}))
+
+
+class CurrentRoundTests(unittest.TestCase):
+    """Games only count towards the round being played."""
+
+    def current(self, event):
+        return [(m['stage'], m['roundNumber'], {m['entrant1Id'], m['entrant2Id']}) for m in current_round(event.matches)]
+
+    def test_a_round_waits_for_every_match_before_it(self):
+        event = Event(4, playoff_size=2, best_of=3)
+        self.assertEqual(self.current(event), [(GROUP, 1, {1, 4}), (GROUP, 1, {2, 3})])
+        event.play(1, 4, 1)
+        self.assertEqual(self.current(event), [(GROUP, 1, {1, 4}), (GROUP, 1, {2, 3})])
+        event.play(1, 4, 1)
+        self.assertEqual(self.current(event), [(GROUP, 1, {2, 3})])
+        event.play(2, 3, 2)
+        event.play(2, 3, 2)
+        self.assertEqual([r for _, r, _ in self.current(event)], [2, 2])
+
+    def test_a_match_played_ahead_leaves_its_round_waiting(self):
+        event = Event(4, playoff_size=2)
+        ahead = next(m for m in event.matches if m['roundNumber'] == 2)
+        event.play(ahead['entrant1Id'], ahead['entrant2Id'], ahead['entrant1Id'])
+        self.assertEqual([r for _, r, _ in self.current(event)], [1, 1])
+
+    def test_every_group_finishes_the_round(self):
+        event = Event(8, groups=2)
+        first = [m for m in event.matches if m['roundNumber'] == 1]
+        for m in first[:-1]:
+            event.play(m['entrant1Id'], m['entrant2Id'], m['entrant1Id'])
+        last = first[-1]
+        self.assertEqual(self.current(event), [(GROUP, 1, {last['entrant1Id'], last['entrant2Id']})])
+
+    def test_playoff_rounds_wait_too(self):
+        event = Event(8, playoff_size=8)
+        event.finish_groups(by_seed)
+        for a, b in event.playoff(1)[:2]:
+            event.play(a, b, a)
+        self.assertEqual([m['status'] for m in event.matches if m['stage'] == PLAYOFF and m['roundNumber'] == 2], [OPEN, PENDING])
+        self.assertEqual([(s, r) for s, r, _ in self.current(event)], [(PLAYOFF, 1)] * 2)
+
+    def test_nothing_is_being_played_once_its_over(self):
+        event = Event(2, playoff_size=0)
+        event.play(1, 2, 1)
+        self.assertEqual(self.current(event), [])
 
 
 class LimitedTests(unittest.TestCase):

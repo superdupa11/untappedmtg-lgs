@@ -1046,7 +1046,10 @@ CREATE TABLE public.tournamentmatches (
     updatedate timestamp(3) without time zone NOT NULL,
     updatorid character varying(50) NOT NULL,
     entrant1points smallint,
-    entrant2points smallint
+    entrant2points smallint,
+    staffentrant1wins smallint,
+    staffentrant2wins smallint,
+    CONSTRAINT ck_tournamentmatches_staffwins CHECK ((((staffentrant1wins IS NULL) AND (staffentrant2wins IS NULL)) OR ((staffentrant1wins >= 0) AND (staffentrant2wins >= 0))))
 );
 
 

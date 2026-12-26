@@ -40,7 +40,7 @@
     {%- endfor %}
     <div class="ev-foot">
         {%- if m.state == 'done' %}
-        <span class="ev-num">{{ m.time }}{% if m.drawn %} · Draw{% endif %}{% if m.timeCalled %} · Time called{% endif %}{% if m.byDrop %}Won: the opponent dropped{% endif %}</span>
+        <span class="ev-num">{{ m.time }}{% if m.drawn %} · Draw{% endif %}{% if m.timeCalled %} · Time called{% endif %}{% if m.byDrop %}Won: the opponent dropped{% elif not (m.time or m.drawn or m.timeCalled) %}No game logged{% endif %}</span>
         {%- elif m.state == 'live' %}
         <span class="ev-playing">Playing now{% if m.progress %} · {{ m.progress }}{% endif %}</span>
         {%- elif m.state == 'pending' %}

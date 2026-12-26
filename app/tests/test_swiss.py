@@ -315,6 +315,16 @@ class SwissViewTests(unittest.TestCase):
         self.assertEqual(v['groups'][0]['tag'], 'Provisional')
         self.assertEqual(v['groups'][0]['rows'][0]['opponentWinPct'][-1], '%')
 
+    def test_only_a_win_by_drop_says_so(self):
+        for e in (SwissEvent(4), Event(4)):
+            dropped, corrected = e.matches[0], e.matches[1]
+            e.entrant(dropped['entrant1Id'])['droppedAfterRound'] = 0
+            corrected.update(staffEntrant1Wins=1, staffEntrant2Wins=0)
+            e.save()
+            by_drop = {m['key']: m['byDrop'] for g in view_of(e)['groups'] for r in g['rounds'] for m in r['matches']}
+            self.assertTrue(by_drop[dropped['matchId']])
+            self.assertFalse(by_drop[corrected['matchId']], "staff set this one, and nobody in it dropped")
+
     def test_champion_without_a_playoff(self):
         e = SwissEvent(2)
         e.play_round()

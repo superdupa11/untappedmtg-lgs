@@ -835,6 +835,8 @@ async def _tournament_payload(row: dict) -> dict | None:
         games = []
         for n, g in enumerate(games_by_match.get(m["matchId"], []), start=1):
             life1, life2, side = event_pages.side_lives(g, m["entrant1Id"], m["entrant2Id"], by_entrant)
+            if m["staffEntrant1Wins"] is not None:
+                life1 = life2 = None  # they can contradict the result staff set
             games.append({"gameUuid": loaded["gameUuids"].get(g["gameId"]), "gameNumber": n,
                           "playedAt": _sql_iso(g["createDate"]) if g["createDate"] else None,
                           "entrant1Life": life1, "entrant2Life": life2, "winnerSide": side})

@@ -19,7 +19,8 @@ Covered: players, decks (patch, commander art, merge), the tablet's game flow (s
 player states and damage, details, notes, finishing and the background ELO / damage / leaderboard
 work), a one-shot game, an offline import and its retry, game and turn deletes, game formats and
 layouts, damage types, death messages, elimination methods and their cards, users (create, link,
-role, rename), device sign-in sessions, and an event from draft to complete. Not covered: Central
+role, rename), device sign-in sessions, an event from draft to complete, and staff's
+corrections to one (drops and results set by hand). Not covered: Central
 sync, Archidekt and Scryfall, which need the network.
 """
 import argparse
@@ -503,6 +504,8 @@ class Smoke:
             entrants = [self.remember("entrant", r["EntrantID"], f"N{n + 1}") for n, r in enumerate(self.q(
                 "SELECT EntrantID FROM TournamentEntrants WHERE TournamentID = ? ORDER BY EntrantID", (event,)))]
         self.call("PATCH", f"/api/events/entrants/{entrants[2]}", json={"name": self.name("Entrant Three")})
+        # Listed first, the third entrant has round 1's bye, so the first two play in the round being played.
+        self.call("POST", f"/api/events/entrants/{entrants[2]}/move", json={"offset": -1})
         self.call("POST", f"/api/events/entrants/{entrants[2]}/move", json={"offset": -1})
         self.call("POST", f"/api/events/{event}/start")
 
@@ -551,6 +554,55 @@ class Smoke:
         self.call("DELETE", f"/api/events/{event}")
         self.observe("deleted event", "SELECT Status FROM Tournaments WHERE TournamentID = ?", (event,))
         self.event_id, self.game_duel = event, duel
+
+    def event_corrections(self):
+        """Staff drop someone from a round robin, bring them back, and set a match's result by hand."""
+        _, resp = self.call("POST", "/api/events", json={"name": self.name("Corrections"), "gameFormatId": self.duel,
+                                                         "startDate": dt.date.today().isoformat(), "bestOf": 3, "groupCount": 1, "playoffSize": 0})
+        event = resp.get("tournamentId")
+        for i in range(3):
+            self.call("POST", f"/api/events/{event}/entrants", json={"players": [{"playerId": self.players[i], "deckId": self.decks[i]}]})
+        self.call("POST", f"/api/events/{event}/start")
+        gone, *others = [r["EntrantID"] for r in self.q(
+            "SELECT EntrantID FROM TournamentEntrants WHERE TournamentID = ? ORDER BY EntryOrder", (event,))]
+
+        def matches() -> dict:
+            return {frozenset((m["Entrant1ID"], m["Entrant2ID"])): m for m in self.q("""
+                SELECT MatchID, Entrant1ID, Entrant2ID, Entrant1Wins, Entrant2Wins, WinnerEntrantID, Status, StaffEntrant1Wins
+                FROM TournamentMatches WHERE TournamentID = ? AND Status <> 'Bye'""", (event,))}
+
+        def event_status() -> str:
+            return self.one("SELECT Status FROM Tournaments WHERE TournamentID = ?", (event,))
+
+        self.call("POST", f"/api/events/entrants/{gone}/drop", json={"dropped": True})
+        after = matches()
+        self.check("a drop loses their unfinished matches", all(after[frozenset((gone, o))]["WinnerEntrantID"] == o for o in others), after)
+        self.check("a drop leaves the others' match open", after[frozenset(others)]["Status"] == "Open", after)
+
+        match = after[frozenset(others)]
+        result = f"/api/events/matches/{match['MatchID']}/result"
+        self.call("POST", result, json={"entrant1Wins": 2, "entrant2Wins": 2}, expect=(400,))
+        self.call("POST", result, json={"entrant1Wins": 1, "entrant2Wins": 2})
+        saved = matches()[frozenset(others)]
+        self.check("staff's result is saved", (saved["Entrant1Wins"], saved["Entrant2Wins"], saved["WinnerEntrantID"], saved["Status"])
+                   == (1, 2, match["Entrant2ID"], "Complete"), saved)
+        self.check("the last result finishes the event", event_status() == "Complete")
+        menu = f"/events/{event}/matches/{match['MatchID']}"
+        staff = {"access_token": self.admin_token}
+        page = requests.get(self.base_url + menu, cookies=staff, timeout=60)
+        self.check("the matchup menu shows staff's result", page.status_code == 200 and "won 2–1 · set by staff" in page.text, page.text)
+        self.check("the matchup menu needs a sign-in", requests.get(self.base_url + menu, timeout=60).status_code == 401)
+        self.check("the matchup menu needs a match of that event",
+                   requests.get(f"{self.base_url}/events/{event}/matches/0", cookies=staff, timeout=60).status_code == 404)
+        edits = [f"#match-{match['MatchID']}" in requests.get(f"{self.base_url}/events/{event}", cookies=c, timeout=60).text for c in (staff, {})]
+        self.check("only staff can edit from the live page", edits == [True, False], edits)
+        self.call("GET", f"/api/events/{event}")
+        self.call("POST", f"/api/events/entrants/{gone}/drop", json={"dropped": False})
+        self.check("bringing them back reopens the event and their matches",
+                   (event_status(), sum(m["Status"] == "Open" for m in matches().values())) == ("Live", 2), matches())
+        self.call("DELETE", result)
+        self.check("taking the result back reopens its match", matches()[frozenset(others)]["Status"] == "Open")
+        self.call("DELETE", f"/api/events/{event}")
 
     # ── cleanup ───────────────────────────────────────────────────────
     def cleanup(self, tag_prefix: str):
@@ -622,6 +674,7 @@ def main():
         smoke.formats_and_layouts()
         smoke.users_and_devices()
         smoke.event()
+        smoke.event_corrections()
     except Exception as exc:
         smoke.check(f"scenario raised {type(exc).__name__}", False, exc)
         import traceback

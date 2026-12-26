@@ -1657,15 +1657,22 @@ async def event_new_page(request: Request):
 
 
 @guest_router.get("/events/{tournament_id}")
-async def event_page(request: Request, tournament_id: int, fragment: bool = False, tv: bool = False):
+async def event_page(request: Request, tournament_id: int, fragment: bool = False, tv: bool = False,
+                     current_user: UserDB | None = Depends(optional_web_user)):
     """The live page: standings, rounds and bracket, refreshing itself every 15 seconds while the
     event is Live. ?tv=1 drops the app's chrome and enlarges it for a screen across the room.
-    ?fragment=1 is just the part the page swaps in when it refreshes."""
+    ?fragment=1 is just the part the page swaps in when it refreshes. Staff who can change events
+    get a link on each matchup that opens its menu."""
     from API.handlers.event_pages import page
     data = await page(tournament_id)
     if not data:
         return templates.TemplateResponse(request, "event_detail.html", {"event": None, "tv": tv}, status_code=404)
-    context = {"event": data['view'], "tournament_id": tournament_id, "tv": tv, "store_name": cf.get_store_name(),
+    staff = bool(current_user and current_user.can("events", "edit")) and not tv
+    if staff:
+        rounds = [r for g in data['view']['groups'] for r in g['rounds']] + (data['view']['bracket'] or [])
+        for m in (m for r in rounds for m in r['matches'] if all(row['entrant'] for row in m['rows'])):
+            m['links'] = m['links'] + [{'url': f"/events/{tournament_id}/manage#match-{m['key']}", 'label': 'Edit'}]
+    context = {"event": data['view'], "tournament_id": tournament_id, "tv": tv, "staff": staff, "store_name": cf.get_store_name(),
                "calendar": _in_calendar(data['tournament'])}
     if fragment:
         return templates.TemplateResponse(request, "event_fragment.html", context)
@@ -1760,6 +1767,68 @@ async def _event_entrant_decks(data: dict, entrant_names: dict) -> list[dict]:
     return rows
 
 
+def _staff_matches(data: dict) -> list[dict]:
+    """Every match but the byes, as the staff page's cards and the matchup menu show them."""
+    from API.handlers import event_pages, tournaments as tm
+    from API.handlers.event_view import clock, match_label, playoff_round_name
+    t = data['tournament']
+    names = {v['key']: v['name'] for v in data['view']['entrants']}
+    by_entrant = event_pages.players_of(data)
+    dropped = {e['entrantId'] for e in data['entrants'] if e['droppedAfterRound'] is not None}
+    can_drop, can_bring_back = _drop_rules(data)
+    playoff_rounds = max((m['roundNumber'] for m in data['matches'] if m['stage'] == tm.PLAYOFF), default=0)
+    out = []
+    for m in data['matches']:
+        if m['status'] == tm.BYE:
+            continue
+        known = bool(m['entrant1Id'] and m['entrant2Id'])
+        name1, name2 = (names.get(m[k], 'To be decided') for k in ('entrant1Id', 'entrant2Id'))
+        w1, w2 = m['entrant1Wins'], m['entrant2Wins']
+        score = f"{max(w1, w2)}–{min(w1, w2)}"
+        if m['status'] == tm.COMPLETE:
+            state = f"Draw {score}" if m['winnerEntrantId'] is None else f"{name1 if m['winnerEntrantId'] == m['entrant1Id'] else name2} won {score}"
+        else:
+            state = 'Waiting for its players' if not known else f"Not finished, {w1}–{w2} so far" if w1 or w2 else 'Not played yet'
+        results = tm.result_options(t['bestOf'], m['stage']) if known else []
+        choices = [(f"{name1} wins", [s for s in results if s[0] > s[1]]), (f"{name2} wins", [s for s in results if s[0] < s[1]]),
+                   ('Draw', [s for s in results if s[0] == s[1]])]
+        out.append({
+            **m, 'label': match_label(m['stage'], m['roundNumber'], m['bracketSlot'], t['groupCount'], m['groupNumber'], playoff_rounds),
+            'round': playoff_round_name(m['roundNumber'], playoff_rounds) if m['stage'] == tm.PLAYOFF else f"Round {m['roundNumber']}",
+            'known': known, 'name1': name1, 'name2': name2, 'staffSet': tm.staff_set(m),
+            'stateLabel': state + (' · set by staff' if tm.staff_set(m) else ' · time called' if m['timeCalledAt'] else ''),
+            'results': results, 'choices': [c for c in choices if c[1]],
+            'canCallTime': known and t['status'] == tm.LIVE and not tm.staff_set(m) and (m['status'] == tm.OPEN or bool(m['timeCalledAt'])),
+            'drops': [{'entrantId': e, 'name': names.get(e, ''), 'dropped': e in dropped} for e in (m['entrant1Id'], m['entrant2Id'])
+                      if (can_bring_back if e in dropped else can_drop)] if known else [],
+            'games': [{'gameId': g['gameId'], 'time': clock(g['createDate']),
+                       'winner': names.get(tm.game_winner(g, m['entrant1Id'], m['entrant2Id'], by_entrant))}
+                      for g in data['games'] if g['matchId'] == m['matchId']],
+        })
+    return out
+
+
+def _drop_rules(data: dict) -> tuple[bool, bool]:
+    """Whether staff can drop someone from the event now, and whether they can bring someone back."""
+    from API.handlers import tournaments as tm
+    t = data['tournament']
+    if any(m['stage'] == tm.PLAYOFF for m in data['matches']):
+        return False, False
+    return t['status'] == tm.LIVE, t['status'] == tm.LIVE or (t['status'] == tm.COMPLETE and not t.get('endDate'))
+
+
+@router.get("/events/{tournament_id}/matches/{match_id}", dependencies=[Depends(require_web_access("events", "view"))])
+async def event_match_menu(request: Request, tournament_id: int, match_id: int):
+    """What the matchup menu shows for one match (macros/event_match.html)."""
+    from API.handlers import event_pages, tournaments as tm
+    data = await event_pages.page(tournament_id)
+    match = next((m for m in _staff_matches(data) if m['matchId'] == match_id), None) if data else None
+    if not match:
+        raise HTTPException(404, "Match not found")
+    return templates.TemplateResponse(request, "event_match.html", {
+        "m": match, "t": data['tournament'], "swiss": data['tournament']['pairing'] == tm.SWISS})
+
+
 @router.get("/events/{tournament_id}/manage", dependencies=[Depends(require_web_access("events", "view"))])
 async def event_manage_page(request: Request, tournament_id: int):
     """Staff run an event here: entrants and settings before it starts, then ties, games to
@@ -1780,21 +1849,6 @@ async def event_manage_page(request: Request, tournament_id: int):
     players = {p['playerId']: p['displayName'] for ps in data['players'].values() for p in ps}
     by_entrant = event_pages.players_of(data)
     playoff_rounds = max((m['roundNumber'] for m in data['matches'] if m['stage'] == tm.PLAYOFF), default=0)
-    games_by_match = {}
-    for g in data['games']:
-        games_by_match.setdefault(g['matchId'], []).append(g)
-
-    matches = []
-    for m in data['matches']:
-        if m['status'] == tm.BYE:
-            continue
-        matches.append({
-            **m, 'label': match_label(m['stage'], m['roundNumber'], m['bracketSlot'], t['groupCount'], m['groupNumber'], playoff_rounds),
-            'name1': names.get(m['entrant1Id'], 'To be decided'), 'name2': names.get(m['entrant2Id'], 'To be decided'),
-            'games': [{'gameId': g['gameId'], 'at': g['createDate'],
-                       'winner': names.get(tm.game_winner(g, m['entrant1Id'], m['entrant2Id'], by_entrant))}
-                      for g in games_by_match.get(m['matchId'], [])],
-        })
 
     unattached = []
     if t['status'] in (tm.LIVE, tm.COMPLETE):
@@ -1821,17 +1875,19 @@ async def event_manage_page(request: Request, tournament_id: int):
     if t['status'] == tm.DRAFT:
         for d in await tm.planned_decks(data):
             new_decks.setdefault(d['entrantId'], []).append(d['name'])
-    swiss_rows = []
-    if t['pairing'] == tm.SWISS and data['matches']:
-        dropped = {e['entrantId']: e['droppedAfterRound'] for e in data['entrants']}
-        swiss_rows = [{**row, 'name': names[row['entrantId']], 'dropped': dropped[row['entrantId']] is not None}
-                      for row in data['standings'].get(1, [])]
+    dropped = {e['entrantId'] for e in data['entrants'] if e['droppedAfterRound'] is not None}
+    standings = [{'title': f"Group {tm.group_letter(g)}" if len(data['standings']) > 1 else None,
+                  'rows': [{**row, 'name': names[row['entrantId']], 'dropped': row['entrantId'] in dropped} for row in rows]}
+                 for g, rows in sorted(data['standings'].items())]
     group_rounds = [m['roundNumber'] for m in data['matches'] if m['stage'] == tm.GROUP]
     latest_round = max(group_rounds, default=0)
     playoff_started = any(m['stage'] == tm.PLAYOFF for m in data['matches'])
+    can_drop, can_bring_back = _drop_rules(data)
     latest_ids = {m['matchId'] for m in data['matches'] if m['stage'] == tm.GROUP and m['roundNumber'] == latest_round}
     can_pair_again = (t['pairing'] == tm.SWISS and t['status'] == tm.LIVE and not playoff_started
-                      and not any(g['matchId'] in latest_ids for g in data['games']))
+                      and not any(g['matchId'] in latest_ids for g in data['games'])
+                      and not any(tm.staff_set(m) for m in data['matches'] if m['matchId'] in latest_ids))
+    ended_early = t['status'] == tm.COMPLETE and t.get('endDate') is not None and not data['view']['champion']
     ties = [{'entrantIds': tie['entrantIds'], 'blocking': tie['blocking'],
              'names': [names.get(e, f"Entrant {e}") for e in tie['entrantIds']]} for tie in data['ties']]
     try:
@@ -1851,15 +1907,17 @@ async def event_manage_page(request: Request, tournament_id: int):
         "tournament_id": tournament_id, "format": fmt, "formats": formats,
         "entrants": [{**e, 'displayName': names[e['entrantId']], 'group': groups.get(e['entrantId']),
                       'playerNames': [players.get(p['playerId'], '') for p in e['players']]} for e in data['entrants']],
-        "matches": matches, "unattached": unattached, "eligible": eligible, "ties": ties,
+        "matches": _staff_matches(data), "unattached": unattached, "eligible": eligible, "ties": ties,
         "warnings": data['warnings'], "date_label": date_label(t['startDate']), "start_time": clock(t['startTime']),
         "has_staff_tiebreaks": any(e['staffTiebreak'] is not None for e in data['entrants']),
         "entrant_decks": entrant_decks,
-        "swiss": t['pairing'] == tm.SWISS, "swiss_rows": swiss_rows, "next_step": data['nextStep'], "latest_round": latest_round,
+        "swiss": t['pairing'] == tm.SWISS, "standings": standings,
+        "can_drop": can_drop, "can_bring_back": can_bring_back,
+        "next_step": data['nextStep'], "latest_round": latest_round,
         "playoff_started": playoff_started, "can_pair_again": can_pair_again,
         "suggested_rounds": tm.suggested_rounds(max(2, len(data['entrants']))), "max_rounds": tm.MAX_SWISS_ROUNDS,
         "max_capacity": tm.MAX_CAPACITY, "series": series, "weeks_ahead": event_series.WEEKS_AHEAD,
         "full": t['capacity'] is not None and len(data['entrants']) >= t['capacity'],
         "rsvps": rsvps, "rsvp_ids": {r['player'] for r in rsvps}, "rsvp_summary": data['rsvps']['summary'], "on_central": central_sync_on(),
-        "ended_early": t['status'] == tm.COMPLETE and t.get('endDate') is not None and not data['view']['champion'],
+        "ended_early": ended_early,
     })

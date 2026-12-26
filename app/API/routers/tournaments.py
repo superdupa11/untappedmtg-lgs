@@ -126,6 +126,11 @@ class CallTime(BaseModel):
     called: bool = True
 
 
+class MatchResult(BaseModel):
+    entrant1Wins: int = Field(ge=0)
+    entrant2Wins: int = Field(ge=0)
+
+
 class TieOrder(BaseModel):
     entrantIds: List[int]
 
@@ -404,7 +409,7 @@ async def start_playoff(tournament_id: int, background_tasks: BackgroundTasks,
 @router.post("/entrants/{entrant_id}/drop")
 async def drop_entrant(entrant_id: int, body: DropEntrant, background_tasks: BackgroundTasks,
                        user: UserDB = Depends(require_access("events", "edit"))):
-    """Drops an entrant from a Swiss event, or brings them back."""
+    """Drops an entrant, who loses the matches they haven't finished, or brings them back."""
     try:
         state = await tournaments.drop_entrant(entrant_id, body.dropped, actor=_actor(user))
     except (ValueError, SystemError) as exc:
@@ -440,6 +445,30 @@ async def call_time(match_id: int, body: CallTime, background_tasks: BackgroundT
                     user: UserDB = Depends(require_access("events", "edit"))):
     try:
         state = await tournaments.call_time(match_id, body.called, actor=_actor(user))
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
+    _pushed(background_tasks)
+    return _summary(state)
+
+
+@router.post("/matches/{match_id}/result")
+async def set_result(match_id: int, body: MatchResult, background_tasks: BackgroundTasks,
+                     user: UserDB = Depends(require_access("events", "edit"))):
+    """Staff set a match's result by hand, over whatever its games say."""
+    try:
+        state = await tournaments.set_result(match_id, (body.entrant1Wins, body.entrant2Wins), actor=_actor(user))
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
+    _pushed(background_tasks)
+    return _summary(state)
+
+
+@router.delete("/matches/{match_id}/result")
+async def clear_result(match_id: int, background_tasks: BackgroundTasks,
+                       user: UserDB = Depends(require_access("events", "edit"))):
+    """Takes back a result staff set, so the match's games decide it again."""
+    try:
+        state = await tournaments.set_result(match_id, None, actor=_actor(user))
     except (ValueError, SystemError) as exc:
         _fail(exc)
     _pushed(background_tasks)

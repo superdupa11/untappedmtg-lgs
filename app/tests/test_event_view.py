@@ -34,6 +34,7 @@ def view_of(event: Event, has_teams=False, status=None, best_of=None):
                         'status': m['status'], 'timeCalled': m['timeCalledAt'] is not None, 'games': games})
     entrants = [{'key': e['entrantId'], 'name': e['name'] if has_teams else None, 'entryOrder': e['entryOrder'],
                  'groupNumber': e['groupNumber'], 'seed': e['seed'], 'placement': e['placement'],
+                 'dropped': e.get('droppedAfterRound') is not None,
                  'players': [{'name': f"P{p['playerId']}", 'colors': 'WU', 'url': None} for p in e['players']],
                  'standing': standing.get(e['entrantId'])} for e in event.entrants]
     t = event.tournament

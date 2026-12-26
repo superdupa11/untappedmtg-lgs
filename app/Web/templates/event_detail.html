@@ -1,8 +1,11 @@
 {% extends "layout.html" %}
 {% import "macros/event.html" as ev with context %}
+{% import "macros/event_match.html" as match_menu with context %}
 
 {% block title %}{{ event.name if event else 'Event' }} · {{ store_brand() }}{% endblock %}
 {% block page_title %}Event{% endblock %}
+{# The TV view refreshes from the same fragment as the page, so staff's Edit links are hidden here. #}
+{% block styles %}{% if tv %}<style>.ev-tv a[href*="#match-"] { display: none; }</style>{% endif %}{% endblock %}
 {% block body_attrs %}{% if tv %} class="ev-tv"{% endif %}{% endblock %}
 
 {% block quick_actions %}
@@ -33,5 +36,6 @@
     {% endif %}
 </div>
 {% if event %}{{ ev.page_script(15) }}{% endif %}
+{% if event and staff %}{{ match_menu.menu(tournament_id) }}{% endif %}
 {% if event and event.rsvp and not tv %}{{ ev.rsvp_script() }}{% endif %}
 {% endblock %}

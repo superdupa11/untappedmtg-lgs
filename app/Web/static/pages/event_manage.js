@@ -1,20 +1,6 @@
-/* Moved from templates/event_manage.html, where it ran inline (Tududi 434). */
+/* Moved from templates/event_manage.html, where it ran inline (Tududi 434). evApi() and dropEntrant() are in
+   event_match.js, which the live page uses too. */
 const TOURNAMENT_ID = pageData("event-manage-data").tournamentId;
-
-async function evApi(method, url, body, confirmText) {
-    if (confirmText && !confirm(confirmText)) return false;
-    try {
-        const res = await fetch(url, { method, headers: authHeaders(), body: body ? JSON.stringify(body) : undefined });
-        const data = await res.json().catch(() => ({}));
-        if (res.status === 401) throw new Error("Sign in again to make changes.");
-        if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "That didn't save. Try again.");
-        location.reload();
-        return true;
-    } catch (err) {
-        toast(err.message, "error");
-        return false;
-    }
-}
 
 function addEntrant(e) {
     e.preventDefault();
@@ -88,9 +74,4 @@ async function deleteEvent() {
 function saveRounds(e) {
     e.preventDefault();
     evApi("PATCH", `/api/events/${TOURNAMENT_ID}`, { roundCount: Number(document.getElementById("liveRounds").value) });
-}
-
-function dropEntrant(btn, id) {
-    evApi("POST", `/api/events/entrants/${id}/drop`, { dropped: true },
-        `Drop ${btn.dataset.name}? They keep their results but aren't paired again, and a match they haven't finished goes to their opponent.`);
 }

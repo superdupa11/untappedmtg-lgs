@@ -1,13 +1,14 @@
 {% extends "layout.html" %}
 
 {% from "macros/event_limited.html" import limited_fields %}
+{% import "macros/event_match.html" as match_menu with context %}
 
 {% block title %}Run {{ event.name if event else 'Event' }} · {{ store_brand() }}{% endblock %}
 {% block page_title %}Run Event{% endblock %}
 
 {% block styles %}
 <style>
-    .rm-grid { display: grid; gap: 22px; margin: 0; padding: 0; border: 0; min-width: 0; }
+    .rm-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; margin: 0; padding: 0; border: 0; min-width: 0; }
     .rm-view-only { margin: 0 0 14px; font-size: 13px; color: var(--text-muted); }
     .rm-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 16px 18px; box-shadow: var(--elev-sm); }
     .rm-card h2 { margin: 0 0 4px; font-size: 13px; font-weight: 800; letter-spacing: var(--track-head); text-transform: uppercase; color: var(--gold); }
@@ -21,9 +22,26 @@
     .rm-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
     .rm-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
     .rm-row .form-group { margin-bottom: 0; flex: 1 1 180px; }
-    .rm-games { display: flex; flex-direction: column; gap: 4px; }
-    .rm-game { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    .rm-game a { color: var(--gold); font-weight: 600; text-decoration: none; }
+    @media (max-width: 640px) {
+        /* The tiebreakers are on the event's own page, so Drop stays in view here. */
+        .rm-standings .rm-extra { display: none; }
+        .rm-standings th, .rm-standings td { padding-left: 4px; padding-right: 4px; }
+    }
+    h3.rm-stage { margin: 24px 0 0; padding-top: 20px !important; border-top: 1px solid var(--hairline); font-size: 21px; line-height: 1.2; color: var(--gold); }
+    .rm-round { margin: 22px 0 10px; font-size: 17px; line-height: 1.25; font-weight: 800; color: var(--text); }
+    .rm-stage + .rm-round { margin-top: 12px; }
+    .rm-matches { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 10px; }
+    .rm-match { display: block; border: 1px solid var(--border-muted); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); text-decoration: none; overflow: hidden; }
+    a.rm-match:hover, a.rm-match:focus-visible { border-color: var(--gold); }
+    .rm-side { display: flex; justify-content: space-between; gap: 10px; padding: 9px 12px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+    .rm-side + .rm-side { border-top: 1px solid var(--hairline); }
+    .rm-side--win { font-weight: 800; }
+    .rm-side--win .ev-num { color: var(--gold); }
+    .rm-match-foot { display: flex; justify-content: space-between; gap: 10px; padding: 7px 12px; font-size: 12px; color: var(--text-muted); background: var(--gold-band); border-top: 1px solid var(--hairline); }
+    .rm-edit { color: var(--gold); font-weight: 700; }
+    .rm-rules { margin-top: 14px; font-size: 13px; color: var(--text-muted); }
+    .rm-rules summary { cursor: pointer; font-weight: 600; }
+    .rm-rules .rm-note { margin: 8px 0 0; }
     .rm-tie { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; }
     .rm-tie + .rm-tie { border-top: 1px solid var(--hairline); }
     .rm-tie ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
@@ -225,25 +243,28 @@
     </div>
     {% endif %}
 
-    {% if swiss_rows %}
+    {% if standings %}
     <div class="rm-card">
         <h2>Standings</h2>
-        <p class="rm-note">Someone who drops keeps their results but isn't paired again. If their match isn't finished, their opponent wins it.</p>
+        <p class="rm-note">{% if swiss %}Someone who drops keeps their results but isn't paired again. If their match isn't finished, their opponent wins it.{% else %}Someone who drops keeps the results they have. Every match they haven't finished is a loss, and their opponent gets the win.{% endif %}{% if t.playoffSize %} {% if playoff_started %}The playoff has started, so tap their match below and set its result instead.{% else %}They can't take a playoff spot.{% endif %}{% endif %}</p>
         <div style="overflow-x:auto;">
-        <table class="rm-table">
-            <thead><tr><th>#</th><th>{{ 'Team' if format and format.hasTeams else 'Player' }}</th><th>Pts</th><th>W–L–D</th><th>Opp %</th><th>Game %</th><th>Opp game %</th><th>Margin</th><th></th></tr></thead>
+        <table class="rm-table rm-standings">
+            <thead><tr><th>#</th><th>{{ 'Team' if format and format.hasTeams else 'Player' }}</th><th>Pts</th><th>W–L–D</th>{% if swiss %}<th class="rm-extra">Opp %</th><th class="rm-extra">Game %</th><th class="rm-extra">Opp game %</th>{% endif %}<th class="rm-extra">Margin</th><th></th></tr></thead>
             <tbody>
-            {% for r in swiss_rows %}
+            {% for g in standings %}
+            {% if g.title %}<tr><td colspan="{{ 9 if swiss else 6 }}" class="rm-stage">{{ g.title }}</td></tr>{% endif %}
+            {% for r in g.rows %}
             <tr>
                 <td class="ev-num">{{ r.place }}{% if r.tied %}={% endif %}</td>
                 <td style="font-weight:600;">{{ r.name }}{% if r.dropped %} <span class="ev-dropped">Dropped</span>{% endif %}</td>
                 <td class="ev-num">{{ r.points }}</td><td class="ev-num" style="white-space:nowrap;">{{ r.wins }}–{{ r.losses }}–{{ r.draws }}</td>
-                <td class="ev-num">{{ r.opponentWinPct }}</td><td class="ev-num">{{ r.gameWinPct }}</td><td class="ev-num">{{ r.opponentGameWinPct }}</td><td class="ev-num">{{ r.margin }}</td>
-                <td><div class="rm-actions">{% if t.status == 'Live' and not playoff_started %}
-                    {% if r.dropped %}<button class="btn btn-secondary btn-sm" data-on-click="evApi" data-args='{{ ["POST", ("/api/events/entrants/" ~ r.entrantId ~ "/drop"), {"dropped": false}] | tojson }}'>Bring back</button>
-                    {% else %}<button class="btn btn-secondary btn-sm" data-name="{{ r.name }}" data-on-click="dropEntrant" data-args='{{ ["$el", r.entrantId] | tojson }}'>Drop</button>{% endif %}
-                {% endif %}</div></td>
+                {% if swiss %}<td class="ev-num rm-extra">{{ r.opponentWinPct }}</td><td class="ev-num rm-extra">{{ r.gameWinPct }}</td><td class="ev-num rm-extra">{{ r.opponentGameWinPct }}</td>{% endif %}<td class="ev-num rm-extra">{{ r.margin }}</td>
+                <td><div class="rm-actions">
+                    {% if r.dropped %}{% if can_bring_back %}<button class="btn btn-secondary btn-sm" data-on-click="evApi" data-args='{{ ["POST", ("/api/events/entrants/" ~ r.entrantId ~ "/drop"), {"dropped": false}] | tojson }}'>Bring back</button>{% endif %}
+                    {% elif can_drop %}<button class="btn btn-secondary btn-sm" data-name="{{ r.name }}" data-on-click="dropEntrant" data-args='{{ ["$el", r.entrantId, swiss] | tojson }}'>Drop</button>{% endif %}
+                </div></td>
             </tr>
+            {% endfor %}
             {% endfor %}
             </tbody>
         </table>
@@ -329,30 +350,28 @@
 
     <div class="rm-card">
         <h2>Matches</h2>
-        <p class="rm-note">When time runs out, finish the turn, then play {{ '3' if format and format.hasTeams else '5' }} more turns in total. If the game still isn't finished, don't log it. Call time: the side ahead on games wins{% if t.bestOf > 1 %}, and a level match is a draw{% else %}, and a match with no game is a draw{% endif %}. If your store gives an unfinished game to the most life, log it with that side as the winner instead.{% if t.playoffSize %} A playoff match can't be a draw: if it's level, log the unfinished game for the side with the most life. If life is level too, play on until one side has more.{% endif %} Detach a game that landed in the wrong match.</p>
-        <table class="rm-table">
-            <thead><tr><th>Match</th><th>Sides</th><th>Score</th><th>Games</th><th></th></tr></thead>
-            <tbody>
-            {% set ns = namespace(stage='') %}
-            {% for m in matches %}
-            {% set stage = 'Playoff' if m.stage == 'Playoff' else ('Swiss rounds' if swiss else 'Group stage' if t.groupCount == 1 else 'Group ' ~ ('ABCDEFGH'[m.groupNumber - 1])) %}
-            {% if stage != ns.stage %}{% set ns.stage = stage %}<tr><td colspan="5" class="rm-stage">{{ stage }}</td></tr>{% endif %}
-            <tr>
-                <td style="white-space:nowrap;font-weight:600;">{{ m.label }}<div class="rm-sub">{{ m.status }}{% if m.timeCalledAt %} · time called{% endif %}</div></td>
-                <td>{{ m.name1 }} <span class="rm-sub">v</span> {{ m.name2 }}{% if m.status == 'Complete' %}<div class="rm-sub">{{ 'Draw' if m.winnerEntrantId is none else 'Won by ' ~ (m.name1 if m.winnerEntrantId == m.entrant1Id else m.name2) }}</div>{% endif %}</td>
-                <td class="ev-num">{{ m.entrant1Wins }}–{{ m.entrant2Wins }}</td>
-                <td><div class="rm-games">{% for g in m.games %}<div class="rm-game"><a href="/games/{{ g.gameId }}">#{{ g.gameId }}</a><span class="rm-sub">{{ g.winner or 'no winner' }}</span>
-                    <button class="btn btn-secondary btn-sm" data-on-click="evApi" data-args='{{ ["DELETE", ("/api/events/games/" ~ g.gameId), none, ("Take game #" ~ g.gameId ~ " out of this match?")] | tojson }}'>Detach</button></div>{% endfor %}</div></td>
-                <td><div class="rm-actions">
-                    {% if t.status == 'Live' and m.status in ('Open', 'Complete') and m.entrant1Id and m.entrant2Id %}
-                    {% if m.timeCalledAt %}<button class="btn btn-secondary btn-sm" data-on-click="evApi" data-args='{{ ["POST", ("/api/events/matches/" ~ m.matchId ~ "/call-time"), {"called": false}] | tojson }}'>Undo time</button>
-                    {% elif m.status == 'Open' %}<button class="btn btn-secondary btn-sm" data-on-click="evApi" data-args='{{ ["POST", ("/api/events/matches/" ~ m.matchId ~ "/call-time"), {"called": true}, ("Call time on " ~ m.label ~ "? The side ahead wins.")] | tojson }}'>Call time</button>{% endif %}
-                    {% endif %}
-                </div></td>
-            </tr>
+        <p class="rm-note">Tap a matchup to set its result, fix or take out a game, call time, or drop a player.</p>
+        {% set ns = namespace(stage='', round='') %}
+        {% for m in matches %}
+        {% set stage = 'Playoff' if m.stage == 'Playoff' else ('Swiss rounds' if swiss else 'Group stage' if t.groupCount == 1 else 'Group ' ~ ('ABCDEFGH'[m.groupNumber - 1])) %}
+        {% if (stage, m.round) != (ns.stage, ns.round) %}
+        {% if not loop.first %}</div>{% endif %}
+        {% if stage != ns.stage %}<h3 class="rm-stage">{{ stage }}</h3>{% endif %}
+        <h4 class="rm-round">{{ m.round }}</h4>
+        <div class="rm-matches">
+        {% set ns.stage = stage %}{% set ns.round = m.round %}
+        {% endif %}
+        {% set tag = 'a' if m.known else 'div' %}
+        <{{ tag }} class="rm-match"{% if m.known %} href="#match-{{ m.matchId }}"{% endif %}>
+            {% for name, wins, id in ((m.name1, m.entrant1Wins, m.entrant1Id), (m.name2, m.entrant2Wins, m.entrant2Id)) %}
+            <span class="rm-side{% if m.status == 'Complete' and m.winnerEntrantId == id %} rm-side--win{% endif %}"><span>{{ name }}</span><span class="ev-num">{{ wins if m.known else '' }}</span></span>
             {% endfor %}
-            </tbody>
-        </table>
+            <span class="rm-match-foot"><span>{% if m.status == 'Complete' %}{{ 'Draw' if m.winnerEntrantId is none else 'Finished' }}{% elif not m.known %}Waiting for its players{% elif m.entrant1Wins or m.entrant2Wins %}In progress{% else %}Not played yet{% endif %}{% if m.staffSet %} · set by staff{% elif m.timeCalledAt %} · time called{% endif %}</span>{% if m.known and can("events", "edit") %}<span class="rm-edit">Edit ›</span>{% endif %}</span>
+        </{{ tag }}>
+        {% if loop.last %}</div>{% endif %}
+        {% endfor %}
+        <details class="rm-rules"><summary>When time runs out</summary>
+        <p class="rm-note">Finish the turn, then play {{ '3' if format and format.hasTeams else '5' }} more turns in total. If the game still isn't finished, don't log it. Call time: the side ahead on games wins{% if t.bestOf > 1 %}, and a level match is a draw{% else %}, and a match with no game is a draw{% endif %}. If your store gives an unfinished game to the most life, log it with that side as the winner instead.{% if t.playoffSize %} A playoff match can't be a draw: if it's level, log the unfinished game for the side with the most life. If life is level too, play on until one side has more.{% endif %}</p></details>
         {% if has_staff_tiebreaks %}<div style="margin-top:12px;"><button class="btn btn-secondary btn-sm" data-on-click="evApi" data-args='{{ ["DELETE", ("/api/events/" ~ tournament_id ~ "/ties"), none, "Take back every tie order set for this event?"] | tojson }}'>Clear tie orders</button></div>{% endif %}
     </div>
 
@@ -377,7 +396,7 @@
         <button class="btn btn-secondary" data-on-click="evApi" data-args='{{ ["POST", ("/api/events/" ~ tournament_id ~ "/reopen")] | tojson }}'>Reopen event</button>
         {% else %}
         <h2>Finished</h2>
-        <p class="rm-note">{% if t.playoffSize and playoff_started %}The final decided this event. Detach or delete the final's game to reopen it.{% else %}The standings decided this event. Detach or delete a game from its last round to reopen it.{% endif %}</p>
+        <p class="rm-note">{% if t.playoffSize and playoff_started %}The final decided this event. If its result is wrong, tap it above to set the right one, or take its game out to reopen the event.{% else %}The standings decided this event. If a result is wrong, tap that matchup above to set the right one, or take out a game from the last round to reopen the event.{% endif %}</p>
         {% endif %}
     </div>
     {% endif %}
@@ -410,6 +429,7 @@
 <script type="application/json" id="event-manage-data">{{ {"tournamentId": tournament_id} | tojson }}</script>
 <script src="/static/pages/event_limited.js?version={{ asset_version('pages/event_limited.js') }}"></script>
 {% if t.status == 'Draft' %}<script src="/static/pages/event_pairing.js?version={{ asset_version('pages/event_pairing.js') }}"></script>{% endif %}
+{{ match_menu.menu(tournament_id) }}
 <script src="/static/pages/event_manage.js?version={{ asset_version('pages/event_manage.js') }}"></script>
 {% endif %}
 {% endblock %}

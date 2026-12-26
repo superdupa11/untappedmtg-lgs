@@ -9,7 +9,7 @@ from itertools import combinations
 from API.handlers.tournaments import (
     BYE, COMPLETE, LIVE, OPEN, PENDING, PLAYOFF, GROUP,
     _check_limited, bracket_seed_order, compute, current_round, deck_names, entrants_for_game, group_matches, limited_label,
-    round_robin, split_groups)
+    result_options, round_robin, split_groups)
 
 
 class Event:
@@ -468,6 +468,150 @@ class CurrentRoundTests(unittest.TestCase):
         event = Event(2, playoff_size=0)
         event.play(1, 2, 1)
         self.assertEqual(self.current(event), [])
+
+
+class DropTests(unittest.TestCase):
+    """Dropping from a round robin. test_swiss.py has Swiss events."""
+
+    def drop(self, e, entrant_id, dropped=True):
+        e.entrant(entrant_id)['droppedAfterRound'] = 0 if dropped else None
+        return e.save()
+
+    def row(self, e, entrant_id):
+        return next(r for r in e.state['standings'][1] if r['entrantId'] == entrant_id)
+
+    def test_they_lose_every_match_they_havent_finished(self):
+        e = Event(4, best_of=3, playoff_size=0)
+        first = next(m for m in e.matches if m['roundNumber'] == 1 and 1 in (m['entrant1Id'], m['entrant2Id']))
+        rival = first['entrant2Id'] if first['entrant1Id'] == 1 else first['entrant1Id']
+        e.play(1, rival, 1)
+        e.play(1, rival, 1)
+        self.drop(e, 1)
+        self.assertEqual((first['status'], first['winnerEntrantId']), (COMPLETE, 1), "a finished match stands")
+        for other in {2, 3, 4} - {rival}:
+            m = e.match(1, other)
+            self.assertEqual((m['status'], m['winnerEntrantId']), (COMPLETE, other))
+            self.assertEqual(max(m['entrant1Wins'], m['entrant2Wins']), 2)
+        row = self.row(e, 1)
+        self.assertEqual((row['wins'], row['losses'], row['played']), (1, 2, 3))
+        self.assertEqual(row['margin'], 20, "a loss by dropping has no margin")
+
+    def test_the_rounds_go_on_without_them(self):
+        e = Event(4)
+        self.assertEqual({m['roundNumber'] for m in current_round(e.matches)}, {1})
+        others = next({m['entrant1Id'], m['entrant2Id']} for m in e.matches
+                      if m['roundNumber'] == 1 and 1 not in (m['entrant1Id'], m['entrant2Id']))
+        self.drop(e, 1)
+        self.assertEqual([{m['entrant1Id'], m['entrant2Id']} for m in current_round(e.matches)], [others])
+        e.play(*others, min(others))
+        self.assertEqual({m['roundNumber'] for m in current_round(e.matches)}, {2})
+
+    def test_bringing_them_back_reopens_their_matches(self):
+        e = Event(4, best_of=3)
+        rival = 2
+        e.play(1, rival, 1)
+        self.drop(e, 1)
+        self.assertEqual(e.match(1, rival)['winnerEntrantId'], rival)
+        self.drop(e, 1, False)
+        m = e.match(1, rival)
+        self.assertEqual((m['status'], m['winnerEntrantId'], m['entrant1Wins'] + m['entrant2Wins']), (OPEN, None, 1))
+        self.assertEqual(sum(x['status'] == OPEN for x in e.matches), 6)
+
+    def test_bringing_someone_back_reopens_an_event_their_drop_finished(self):
+        e = Event(2, playoff_size=0)
+        self.drop(e, 1)
+        self.assertEqual((e.tournament['status'], e.placements()), (COMPLETE, {1: 2, 2: 1}))
+        self.drop(e, 1, False)
+        self.assertEqual(e.tournament['status'], LIVE)
+
+    def test_the_playoff_skips_them_and_shrinks_to_fit(self):
+        e = Event(4, playoff_size=4)
+        e.play(1, 2, 1)
+        self.drop(e, 1)
+        for a, b in ((2, 3), (2, 4), (3, 4)):
+            e.play(a, b, a)
+        self.assertEqual(e.playoff(1), [(2, 3)], "three are left, so the top two play")
+        e.play(2, 3, 2)
+        self.assertEqual(e.tournament['status'], COMPLETE)
+        self.assertEqual(sorted(e.placements().values()), [1, 2, 3, 4])
+
+    def test_a_full_field_keeps_its_playoff(self):
+        e = Event(5, playoff_size=4)
+        self.drop(e, 5)
+        e.finish_groups(by_seed)
+        self.assertEqual(e.playoff(1), [(1, 4), (2, 3)])
+
+
+class StaffResultTests(unittest.TestCase):
+
+    def set(self, e, match, a, wins):
+        """Sets match to wins, entrant a's first."""
+        w1, w2 = (wins if match['entrant1Id'] == a else wins[::-1]) if wins else (None, None)
+        match.update(staffEntrant1Wins=w1, staffEntrant2Wins=w2)
+        return e.save()
+
+    def score(self, m, a):
+        return (m['entrant1Wins'], m['entrant2Wins']) if m['entrant1Id'] == a else (m['entrant2Wins'], m['entrant1Wins'])
+
+    def test_it_replaces_the_games_until_taken_back(self):
+        e = Event(4, best_of=3)
+        e.play(1, 2, 2)
+        e.play(1, 2, 2)
+        m = e.match(1, 2)
+        self.set(e, m, 1, (2, 1))
+        self.assertEqual((m['status'], m['winnerEntrantId'], self.score(m, 1)), (COMPLETE, 1, (2, 1)))
+        rows = {r['entrantId']: r for r in e.state['standings'][1]}
+        self.assertEqual((rows[1]['points'], rows[2]['points']), (3, 0))
+        self.assertEqual((rows[1]['margin'], rows[2]['margin']), (0, 0), "the replaced games' margins don't count")
+        self.set(e, m, 1, None)
+        self.assertEqual((m['winnerEntrantId'], self.score(m, 1)), (2, (0, 2)))
+
+    def test_it_finishes_a_match_nobody_logged(self):
+        e = Event(4, best_of=3)
+        for m in [m for m in e.matches if m['roundNumber'] == 1]:
+            self.set(e, m, m['entrant1Id'], (2, 0))
+        self.assertEqual({m['roundNumber'] for m in current_round(e.matches)}, {2})
+
+    def test_a_draw(self):
+        e = Event(4, best_of=3)
+        m = e.match(1, 2)
+        self.set(e, m, 1, (1, 1))
+        self.assertEqual((m['status'], m['winnerEntrantId']), (COMPLETE, None))
+        self.assertEqual({r['points'] for r in e.state['standings'][1] if r['entrantId'] in (1, 2)}, {1})
+
+    def test_it_stands_when_someone_in_it_drops(self):
+        e = Event(4)
+        m = e.match(1, 2)
+        self.set(e, m, 1, (1, 0))
+        e.entrant(1)['droppedAfterRound'] = 0
+        e.save()
+        self.assertEqual(m['winnerEntrantId'], 1)
+        self.assertEqual(e.match(1, 3)['winnerEntrantId'], 3)
+
+    def test_correcting_a_semifinal_moves_the_right_player_on(self):
+        e = Event(4, playoff_size=4)
+        e.finish_groups(by_seed)
+        e.play(1, 4, 4)
+        e.play(2, 3, 2)
+        self.assertEqual(e.playoff(2), [(4, 2)])
+        semi = next(m for m in e.matches if m['stage'] == PLAYOFF and {m['entrant1Id'], m['entrant2Id']} == {1, 4})
+        self.set(e, semi, 1, (1, 0))
+        self.assertEqual(e.playoff(2), [(1, 2)])
+
+    def test_correcting_the_final_changes_the_champion(self):
+        e = Event(4, playoff_size=2)
+        e.finish_groups(by_seed)
+        e.play(1, 2, 2)
+        self.assertEqual((e.tournament['status'], e.placements()[2]), (COMPLETE, 1))
+        final = next(m for m in e.matches if m['stage'] == PLAYOFF)
+        self.set(e, final, 1, (1, 0))
+        self.assertEqual((e.tournament['status'], e.placements()[1], e.placements()[2]), (COMPLETE, 1, 2))
+
+    def test_the_results_a_match_can_end_on(self):
+        self.assertEqual(result_options(1, GROUP), [(1, 0), (0, 1), (0, 0)])
+        self.assertEqual(result_options(1, PLAYOFF), [(1, 0), (0, 1)])
+        self.assertEqual(result_options(3, GROUP), [(2, 0), (2, 1), (1, 0), (0, 2), (1, 2), (0, 1), (1, 1), (0, 0)])
+        self.assertNotIn((1, 1), result_options(3, PLAYOFF))
 
 
 class LimitedTests(unittest.TestCase):

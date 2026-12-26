@@ -15,7 +15,11 @@ losses'. Schema: Migrations/2026-11-03_01_tournaments.sql.
 A Swiss event is one group (Stage 'Group') whose rounds staff pair one at a time (pair_round). Its
 ties go to the Magic Tournament Rules' tiebreakers: opponents' match-win %, game-win % and opponents'
 game-win %, then margin, then the staff's pick. Paired rounds never change by themselves: when an
-earlier result does, staff get a warning and can pair the latest round again until it has a game.
+earlier result does, staff get a warning and can pair the latest round again until it has a result.
+
+Before the playoff, staff can drop an entrant (drop_entrant): they keep the matches they finished, and
+their opponents win the rest. Staff can also set any match's result by hand (set_result), for a wrong or
+missing entry. That replaces the result from its games until they take it back. Neither has a margin.
 
 A draft or sealed event (LimitedType and SetCode) makes each player a deck when it starts, and sets
 those decks inactive once it's over, since most are taken apart.
@@ -218,15 +222,33 @@ def game_margin(game: dict, winner_id, loser_id, players_of: dict) -> int:
     return life(winner_id) - max(0, life(loser_id))
 
 
+def staff_set(match: dict) -> bool:
+    """Whether staff set this match's result by hand."""
+    return match.get('staffEntrant1Wins') is not None
+
+
+def result_options(best_of: int, stage: str) -> list[tuple]:
+    """Every (entrant 1's wins, entrant 2's wins) a match can end on, fullest first, those cut short by
+    time included. A playoff match needs a winner."""
+    to_win = best_of // 2 + 1
+    scores = [(a, b) for a in range(to_win, -1, -1) for b in range(to_win + 1)
+              if a + b <= best_of and not a == b == to_win and (a != b or stage == GROUP)]
+    return sorted(scores, key=lambda s: (s[0] == s[1], s[0] < s[1], -max(s), min(s) if s[0] != s[1] else -s[0]))
+
+
 def match_result(match: dict, entrant1_id, entrant2_id, games: list[dict], players_of: dict, best_of: int) -> dict:
     """A match's wins, winner and status from its attached games. Best of 3 takes 2 wins. Once
     staff call time, the side ahead wins. Level games are a draw in the group stage; a playoff
-    match goes on to another game."""
+    match goes on to another game. A result staff set replaces all of that."""
     out = {'entrant1Id': entrant1_id, 'entrant2Id': entrant2_id, 'entrant1Wins': 0, 'entrant2Wins': 0, 'winnerEntrantId': None}
     if match['status'] == BYE:
         return {**out, 'status': BYE}
     if entrant1_id is None or entrant2_id is None:
         return {**out, 'status': PENDING}
+    if staff_set(match):
+        w1, w2 = match['staffEntrant1Wins'], match['staffEntrant2Wins']
+        return {**out, 'entrant1Wins': w1, 'entrant2Wins': w2, 'status': COMPLETE,
+                'winnerEntrantId': None if w1 == w2 else entrant1_id if w1 > w2 else entrant2_id}
     for g in games:
         winner = game_winner(g, entrant1_id, entrant2_id, players_of)
         if winner == entrant1_id:
@@ -294,7 +316,7 @@ def group_standings(entrant_ids: list, matches: list[dict], games_by_match: dict
         e1, e2 = m['entrant1Id'], m['entrant2Id']
         if m['status'] == BYE or e1 not in stats or e2 not in stats:
             continue
-        for g in games_by_match.get(m['matchId'], []):
+        for g in [] if staff_set(m) else games_by_match.get(m['matchId'], []):
             winner = game_winner(g, e1, e2, players_of)
             if winner is None:
                 continue
@@ -358,7 +380,7 @@ def swiss_standings(entrant_ids: list, matches: list[dict], games_by_match: dict
             won[e1] += to_win
             games[e1] += to_win
             continue
-        for g in games_by_match.get(m['matchId'], []):
+        for g in [] if staff_set(m) else games_by_match.get(m['matchId'], []):
             winner = game_winner(g, e1, e2, players_of)
             if winner is None:
                 continue
@@ -447,13 +469,18 @@ def compute(tournament: dict, entrants: list[dict], matches: list[dict], games: 
             if g['winnerPlayerId'] is not None and game_winner(g, e1, e2, players_of) is None:
                 warnings.append(f"Game {g['gameId']} is attached to a match its winner didn't play in.")
 
+    def left_before(entrant_id, round_number) -> bool:
+        """Whether they dropped with this round unfinished. A round robin's matches are all paired at
+        the start, so any still open when they drop is one they won't finish."""
+        return entrant_id in dropped and (not swiss or dropped[entrant_id] < round_number)
+
     group_stage = [m for m in matches if m['stage'] == GROUP]
     for m in group_stage:
         settle(m, m['entrant1Id'], m['entrant2Id'])
         r = result[m['matchId']]
-        if swiss and r['status'] == OPEN:
-            # Someone who drops mid-match gives it to their opponent, by the games it takes to win.
-            staying = [side for side in (1, 2) if dropped.get(m[f'entrant{side}Id'], m['roundNumber']) >= m['roundNumber']]
+        if r['status'] == OPEN:
+            # Someone who drops loses every match they haven't finished, by the games it takes to win.
+            staying = [side for side in (1, 2) if not left_before(m[f'entrant{side}Id'], m['roundNumber'])]
             if len(staying) < 2:
                 r['status'] = COMPLETE
             if len(staying) == 1:
@@ -475,7 +502,7 @@ def compute(tournament: dict, entrants: list[dict], matches: list[dict], games: 
     # Those who dropped keep their place in the standings, but don't take a playoff seed.
     field = [e for e in order if e not in dropped]
     size = 2 * sum(1 for m in playoff if m['roundNumber'] == 1) if playoff else tournament['playoffSize']
-    if swiss and not playoff:
+    if not playoff:
         while size > len(field):
             size = size // 2 if size > 2 else 0
     has_playoff = size > 0
@@ -645,12 +672,13 @@ async def load_tournament(tournament_id: int) -> dict | None:
             headers=['entrantId', 'playerId', 'deckId'], params=(tournament_id,)),
         sql.select("""
             SELECT MatchID, MatchUUID, Stage, GroupNumber, RoundNumber, BracketSlot, Entrant1ID, Entrant2ID,
-                   Entrant1Wins, Entrant2Wins, WinnerEntrantID, Status, TimeCalledAt, Entrant1Points, Entrant2Points
+                   Entrant1Wins, Entrant2Wins, WinnerEntrantID, Status, TimeCalledAt, Entrant1Points, Entrant2Points,
+                   StaffEntrant1Wins, StaffEntrant2Wins
             FROM TournamentMatches WHERE TournamentID = ?
             ORDER BY Stage DESC, GroupNumber, RoundNumber, BracketSlot""",
             headers=['matchId', 'matchUuid', 'stage', 'groupNumber', 'roundNumber', 'bracketSlot', 'entrant1Id',
                      'entrant2Id', 'entrant1Wins', 'entrant2Wins', 'winnerEntrantId', 'status', 'timeCalledAt',
-                     'entrant1Points', 'entrant2Points'],
+                     'entrant1Points', 'entrant2Points', 'staffEntrant1Wins', 'staffEntrant2Wins'],
             params=(tournament_id,)),
         sql.select("""
             SELECT tg.MatchID, g.GameID, w.PlayerID, g.CreateDate
@@ -1169,6 +1197,8 @@ async def pair_round(tournament_id: int, round_number: int, again: bool = False,
                 raise ValueError(f"Round {latest} is the latest, so only it can be paired again")
             if any(g['matchId'] in replaced for g in data['games']):
                 raise ValueError(f"Round {round_number} already has a game. Detach it first to pair the round again")
+            if any(staff_set(m) for m in matches if m['matchId'] in replaced):
+                raise ValueError(f"Round {round_number} has a result set by staff. Take it back first to pair the round again")
         else:
             if round_number != latest + 1:
                 raise ValueError(f"Round {round_number} can't be paired now: round {latest} is the latest")
@@ -1209,12 +1239,19 @@ async def start_playoff(tournament_id: int, actor: str = ACTOR) -> dict | None:
 
 
 async def drop_entrant(entrant_id: int, dropped: bool = True, actor: str = ACTOR) -> dict | None:
-    """Staff drop an entrant from a Swiss event, or bring them back. They keep their results and place
-    but aren't paired again, and a match they haven't finished goes to their opponent. Returns the
-    event's recomputed state."""
+    """Staff drop an entrant before the playoff, or bring them back. They keep the results they have, and
+    every match they haven't finished goes to their opponent: a Swiss event's current one, or all that's
+    left of a round robin. Returns the event's recomputed state."""
     async with _lock:
         tournament_id = (await _entrant(entrant_id))['tournamentId']
-        data, state = await _live_swiss(tournament_id)
+        data = await load_tournament(tournament_id)
+        t = data['tournament']
+        # A drop can finish an event with no playoff, so bringing them back can reopen it.
+        if t['status'] != LIVE and not (not dropped and t['status'] == COMPLETE and not t['endDate']):
+            raise ValueError(f"The event is {t['status']}, not Live")
+        if any(m['stage'] == PLAYOFF for m in data['matches']):
+            raise ValueError("The playoff has already started. Set the result of their match instead")
+        state = compute(t, data['entrants'], data['matches'], data['games'])
         entrant = next(e for e in data['entrants'] if e['entrantId'] == entrant_id)
         was = entrant['droppedAfterRound']
         if dropped == (was is not None):
@@ -1225,7 +1262,7 @@ async def drop_entrant(entrant_id: int, dropped: bool = True, actor: str = ACTOR
             playing = [m['roundNumber'] for m in data['matches'] if state['matches'][m['matchId']]['status'] == OPEN
                        and entrant_id in (m['entrant1Id'], m['entrant2Id'])]
             after = min(playing) - 1 if playing else latest
-        elif was + 1 < latest and any(m['roundNumber'] == was + 1 and entrant_id in (m['entrant1Id'], m['entrant2Id'])
+        elif t['pairing'] == SWISS and was + 1 < latest and any(m['roundNumber'] == was + 1 and entrant_id in (m['entrant1Id'], m['entrant2Id'])
                                       for m in data['matches']):
             raise ValueError(f"Their round {was + 1} match went to their opponent and later rounds were paired on it, so they can't come back")
         if not await sql.exec_transaction([
@@ -1250,6 +1287,36 @@ async def call_time(match_id: int, called: bool = True, actor: str = ACTOR) -> d
                 _touch(rows[0]['tournamentId'], actor)]):
             raise SystemError(f"Couldn't call time on MatchID={match_id}")
         return await _recompute(rows[0]['tournamentId'], actor)
+
+
+async def set_result(match_id: int, wins: tuple[int, int] | None, actor: str = ACTOR) -> dict | None:
+    """Staff set a match's result by hand, as each side's game wins, or take that back (None) so its games
+    decide it again. Works once the event is over too. Returns the event's recomputed state."""
+    async with _lock:
+        rows = await sql.select("""
+            SELECT m.TournamentID, m.Stage, m.Status, m.Entrant1ID, m.Entrant2ID, t.Status, t.BestOf
+            FROM TournamentMatches m
+            JOIN Tournaments t ON t.TournamentID = m.TournamentID
+            WHERE m.MatchID = ?""",
+            headers=['tournamentId', 'stage', 'status', 'entrant1Id', 'entrant2Id', 'eventStatus', 'bestOf'], params=(match_id,))
+        if not rows or rows[0]['eventStatus'] not in (LIVE, COMPLETE):
+            raise ValueError(f"MatchID={match_id} Not Found")
+        match = rows[0]
+        if wins is not None:
+            if match['status'] == BYE or match['entrant1Id'] is None or match['entrant2Id'] is None:
+                raise ValueError(f"MatchID={match_id} has no opponents to play yet")
+            if tuple(wins) not in result_options(match['bestOf'], match['stage']):
+                if wins[0] == wins[1] and match['stage'] == PLAYOFF:
+                    raise ValueError("A playoff match needs a winner")
+                raise ValueError(f"A best of {match['bestOf']} can't end {wins[0]}–{wins[1]}")
+        if not await sql.exec_transaction([
+                ("UPDATE TournamentMatches SET StaffEntrant1Wins = ?, StaffEntrant2Wins = ?, UpdateDate = CURRENT_TIMESTAMP, "
+                 "UpdatorID = ? WHERE MatchID = ?", (*(wins or (None, None)), actor, match_id)),
+                _touch(match['tournamentId'], actor)]):
+            raise SystemError(f"Couldn't save MatchID={match_id}'s result")
+        logger.info(f"Tournaments | MatchID={match_id} (TournamentID={match['tournamentId']}) | "
+                    f"{f'Result set to {wins[0]}-{wins[1]}' if wins else 'Result left to its games'} by {actor}")
+        return await _recompute(match['tournamentId'], actor)
 
 
 async def set_staff_tiebreak(entrant_id: int, tiebreak: int | None, actor: str = ACTOR) -> dict | None:

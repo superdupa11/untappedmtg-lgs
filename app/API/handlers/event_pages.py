@@ -110,6 +110,8 @@ def view(loaded: dict) -> dict:
         games = []
         for g in games_by_match.get(m['matchId'], []):
             life1, life2, side = side_lives(g, m['entrant1Id'], m['entrant2Id'], by_entrant)
+            if tournaments.staff_set(m):
+                life1 = life2 = None  # they can contradict the result staff set
             games.append({'url': f"/games/{g['gameId']}", 'at': g['createDate'], 'life1': life1, 'life2': life2, 'winner': side})
         matches.append({
             'key': m['matchId'], 'stage': m['stage'], 'groupNumber': m['groupNumber'], 'roundNumber': m['roundNumber'],

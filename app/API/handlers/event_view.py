@@ -267,7 +267,9 @@ def build_event(event: dict, entrants: list[dict], matches: list[dict]) -> dict:
             'key': m['key'], 'label': label(m), 'state': st, 'seeded': seeded, 'rows': rows,
             'time': clock(max(times)) if times else '', 'links': links,
             'drawn': st == 'done' and m['winner'] is None,
-            'byDrop': swiss and m['stage'] == GROUP and st == 'done' and m['winner'] is not None and not games, 'timeCalled': bool(m.get('timeCalled')),
+            'byDrop': (m['stage'] == GROUP and st == 'done' and m['winner'] is not None and not games
+                       and views[m['entrant1'] if m['winner'] == m['entrant2'] else m['entrant2']]['dropped']),
+            'timeCalled': bool(m.get('timeCalled')),
             'scoreTitle': 'Life at the end' + (' (the team\'s shared total)' if has_teams else '')
                           if best_of == 1 else 'Games won',
             'live': st == 'live', 'bestOf': best_of,

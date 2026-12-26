@@ -1,0 +1,65 @@
+{# What the matchup menu shows for one match (macros/event_match.html). A role that only views events
+   sees the result and its games, with nothing to change. #}
+{% set edit = can("events", "edit") %}
+{% macro score_choice(w1, w2) -%}
+<label class="mm-score"><input type="radio" name="result" value="{{ w1 }}-{{ w2 }}" data-on-change="pickResult"{% if m.status == 'Complete' and (w1, w2) == (m.entrant1Wins, m.entrant2Wins) %} checked{% endif %}><span class="ev-num">{{ [w1, w2] | max }}–{{ [w1, w2] | min }}</span></label>
+{%- endmacro %}
+<div class="modal-title" id="mmTitle">{{ m.label }}</div>
+<p class="mm-names">{{ m.name1 }} <span>v</span> {{ m.name2 }}</p>
+<p class="mm-state">{{ m.stateLabel }}</p>
+
+{% if edit and m.results %}
+<form class="mm-sec" data-on-submit="saveResult" data-args='["$event", {{ m.matchId }}]'>
+    <h3>Result</h3>
+    {% for name, scores in m.choices %}
+    <div class="mm-side" role="group" aria-label="{{ name }}"><span>{{ name }}</span><div class="mm-scores">{% for w1, w2 in scores %}{{ score_choice(w1, w2) }}{% endfor %}</div></div>
+    {% endfor %}
+    <div class="mm-buttons">
+        <button class="btn btn-primary" type="submit" id="mmSave" disabled>Save result</button>
+        {% if m.staffSet %}<button class="btn btn-secondary" type="button" data-on-click="evApi" data-args='{{ ["DELETE", ("/api/events/matches/" ~ m.matchId ~ "/result")] | tojson }}'>{{ 'Use its games instead' if m.games else 'Clear this result' }}</button>{% endif %}
+    </div>
+    <p class="mm-note">{% if t.bestOf > 1 %}The shorter scores are for a match that ran out of time. {% endif %}A result you save counts in place of the logged games.</p>
+</form>
+{% endif %}
+
+<div class="mm-sec">
+    <h3>Logged games</h3>
+    {% for g in m.games %}
+    <div class="mm-game">
+        <span>{{ g.winner ~ ' won' if g.winner else 'No winner' }}{% if g.time %} · {{ g.time }}{% endif %}</span>
+        <div class="mm-buttons">
+            <a class="btn btn-secondary btn-sm" href="/games/{{ g.gameId }}">View</a>
+            {% if can("games", "edit") %}<a class="btn btn-secondary btn-sm" href="/games/{{ g.gameId }}/edit">Fix</a>{% endif %}
+            {% if edit %}<button class="btn btn-secondary btn-sm" type="button" data-on-click="evApi" data-args='{{ ["DELETE", ("/api/events/games/" ~ g.gameId), none, "Take this game out of the match? The game itself stays."] | tojson }}'>Take out</button>{% endif %}
+        </div>
+    </div>
+    {% else %}
+    <p class="mm-note" style="margin:0;">None yet.</p>
+    {% endfor %}
+    {% if m.games and can("games", "edit") %}<p class="mm-note">Wrong winner logged? Fix the game, and this match, the leaderboards and ratings all follow.</p>{% endif %}
+</div>
+
+{% if edit and m.canCallTime %}
+<div class="mm-sec">
+    <h3>Out of time</h3>
+    {% if m.timeCalledAt %}
+    <button class="btn btn-secondary" type="button" data-on-click="evApi" data-args='{{ ["POST", ("/api/events/matches/" ~ m.matchId ~ "/call-time"), {"called": false}] | tojson }}'>Undo time</button>
+    {% else %}
+    <button class="btn btn-secondary" type="button" data-on-click="evApi" data-args='{{ ["POST", ("/api/events/matches/" ~ m.matchId ~ "/call-time"), {"called": true}] | tojson }}'>Call time</button>
+    <p class="mm-note">Ends the match on the games logged so far.{% if m.stage != 'Playoff' %} If it's level, it's a draw.{% else %} It needs a side ahead: a playoff match can't be a draw.{% endif %}</p>
+    {% endif %}
+</div>
+{% endif %}
+
+{% if edit and m.drops %}
+<div class="mm-sec">
+    <h3>Leaving the event</h3>
+    <div class="mm-buttons" style="margin-top:0;">
+        {% for d in m.drops %}
+        {% if d.dropped %}<button class="btn btn-secondary" type="button" data-on-click="evApi" data-args='{{ ["POST", ("/api/events/entrants/" ~ d.entrantId ~ "/drop"), {"dropped": false}] | tojson }}'>Bring back {{ d.name }}</button>
+        {% else %}<button class="btn btn-secondary" type="button" data-name="{{ d.name }}" data-on-click="dropEntrant" data-args='{{ ["$el", d.entrantId, swiss] | tojson }}'>Drop {{ d.name }}</button>{% endif %}
+        {% endfor %}
+    </div>
+    <p class="mm-note">{% if swiss %}Someone who drops isn't paired again. If this match isn't finished, their opponent wins it.{% else %}Someone who drops loses every match they haven't finished, this one included.{% endif %}</p>
+</div>
+{% endif %}

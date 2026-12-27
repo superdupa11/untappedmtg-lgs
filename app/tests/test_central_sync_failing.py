@@ -1,9 +1,11 @@
 """Unit tests for the failing-step record (API/handlers/central_sync.py), which the admin shows when
-a Central sync step keeps failing. No database and no Central: last_sync.json is a dict here.
+a Central sync step keeps failing, and which each run reports to Central. No database and no Central:
+last_sync.json is a dict here.
 
 Run from app/: ../.venv/bin/python -m unittest discover -s tests
 """
 import unittest
+from datetime import datetime
 from unittest import mock
 
 import API.handlers.central_sync as cs
@@ -12,8 +14,9 @@ import API.handlers.central_sync as cs
 class FailingStepsTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.stored = {}
+        self.post = mock.AsyncMock(return_value=mock.Mock(status_code=200))
         for name, fake in (("_read_watermarks", lambda: dict(self.stored)),
-                           ("_write_watermark", self.stored.__setitem__)):
+                           ("_write_watermark", self.stored.__setitem__), ("_post", self.post)):
             patcher = mock.patch.object(cs, name, fake)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -47,6 +50,31 @@ class FailingStepsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual({s["step"]: s["runs"] for s in cs.failing_steps()}, {"decklists": 1, "connection": 1})
         await self.run_with({"decklists": True})
         self.assertEqual(cs.failing_steps(), [])
+
+    def reported(self):
+        path, body = self.post.call_args.args
+        self.assertEqual(path, "/api/sync/status")
+        return body["failing"]
+
+    async def test_a_clean_run_reports_no_failures(self):
+        await self.run_with({"games": True, "decklists": True})
+        self.assertEqual(self.reported(), [])
+
+    async def test_a_failing_step_is_reported_with_its_first_time_and_offset(self):
+        for _ in range(2):
+            await self.run_with({"games": True, "decklists": False})
+        [step] = self.reported()
+        self.assertEqual((step["step"], step["runs"]), ("decklists", 2))
+        since = datetime.fromisoformat(step["since"])
+        self.assertIsNotNone(since.tzinfo)
+        self.assertEqual(since, datetime.fromisoformat(cs.failing_steps()[0]["since"]).astimezone())
+
+    async def test_reporting_never_changes_the_run(self):
+        self.post.side_effect = ConnectionError("down")
+        self.assertEqual(await self.run_with({"games": True}), {"games": True})
+        self.post.side_effect = None
+        self.post.return_value = mock.Mock(status_code=404)
+        self.assertEqual(await self.run_with({"games": True}), {"games": True})
 
     async def test_every_step_has_a_label(self):
         ok = mock.AsyncMock(return_value=True)

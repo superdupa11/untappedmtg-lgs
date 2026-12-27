@@ -1498,14 +1498,33 @@ def failing_steps(min_runs: int = 1) -> list[dict]:
     return sorted(steps, key=lambda s: s["since"])
 
 
+async def _report_status() -> None:
+    """Tells Central which steps are failing here, or that none are, so its admins hear about a step
+    that fails on this side after Central answered normally (POST /api/sync/status, Tududi 458). Best
+    effort: whatever happens here, the run's own result stands. A Central without the endpoint
+    answers 404."""
+    failing = [{"step": s["step"], "runs": s["runs"],
+                # _failing keeps naive container time; Central gets it with the offset.
+                "since": datetime.fromisoformat(s["since"]).astimezone().isoformat()} for s in failing_steps()]
+    try:
+        response = await _post("/api/sync/status", {"failing": failing}, timeout=10, retry=False)
+        if response.status_code >= 400 and response.status_code != 404:
+            logger.error(f"Central-Sync: reporting this run failed ({response.status_code}): {response.text}")
+    except Exception as exc:
+        logger.error(f"Central-Sync: reporting this run failed: {exc}")
+
+
 async def run_sync_now() -> dict:
     try:
         results = await _run_steps()
     except Exception:
         # Central couldn't be reached at all, so the run stopped before most steps.
         _record_results({"connection": False})
+        # It may only have been this one call, and then Central should hear the run isn't finishing.
+        await _report_status()
         raise
     _record_results({"connection": True, **results})
+    await _report_status()
     return results
 
 

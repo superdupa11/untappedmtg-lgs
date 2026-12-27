@@ -1327,17 +1327,12 @@ async def players(request: Request, all: bool = False, page: int = 1,
 async def player_edit(request: Request, player_id: int, user=Depends(require_web_login)):
     player = await get_players_by_id(player_id)
     color_identities = await get_color_identities()
-    # Read here rather than added to /api/players/{id}, which anyone can call: whether someone
-    # turned their emails off is nobody else's business.
-    optional_rows = await sql_h.select("SELECT OptionalEmails FROM Players WHERE PlayerID = ?",
-                                       headers=["optionalEmails"], params=(int(player_id),))
     return templates.TemplateResponse(request, "player_edit.html", {
         # Saving a display name renames the signed-in account (PATCH /api/users/me), so staff editing
         # someone else's profile only see theirs.
         "own_profile": user.player_id == int(player_id),
         "player": player,
         "color_identities": color_identities,
-        "optional_emails": bool(optional_rows[0]["optionalEmails"]) if optional_rows else True,
     })
 
 

@@ -361,8 +361,8 @@ def _player_row_to_payload(r: dict) -> dict:
         # The player's favorite color identity as its code ('UG'); Central draws the player's
         # identity ring from it. NULL when none is picked.
         "favoriteColorIdentity": r["favoriteColorIdentity"],
-        # The player's switch for optional emails (wishlist alerts). Central stops its own wishlist
-        # alerts to this player's email while it's off here.
+        # The player's switch for this store's optional emails (none today). Central's unsubscribe
+        # page shows it and queues changes back (_apply_player_edit).
         "optionalEmails": bool(r["optionalEmails"]),
     }
 
@@ -1235,7 +1235,7 @@ async def _apply_player_edit(player_uuid: str, fields: dict) -> bool:
     update_dict = {}
     if fields.get("realName"):
         update_dict["realName"] = fields["realName"]
-    # Set on Central's Shop or its unsubscribe page. Patch_Player bumps UpdateDate, so the next
+    # Set on Central's unsubscribe page. Patch_Player bumps UpdateDate, so the next
     # player sync sends the new value back up too.
     if isinstance(fields.get("optionalEmails"), bool):
         update_dict["optionalEmails"] = fields["optionalEmails"]

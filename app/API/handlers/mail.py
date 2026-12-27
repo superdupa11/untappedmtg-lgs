@@ -11,9 +11,10 @@ import API.handlers.config as cf
 #
 # Adding an email? Confirm with the project owner which category it belongs in before wiring it.
 # Account, security and order emails are usually required; alerts, digests and news optional. The
-# switch is labelled "wishlist alerts" today, so a different kind of optional email also needs a
-# decision on sharing that switch or getting its own. This store's switch covers only this
-# store's emails: Central and other stores have their own.
+# switch is labelled "wishlist alerts" on Central's unsubscribe page, which is the only place to set
+# it since Edit Player's checkbox went. So a new optional email also needs a decision on sharing that
+# switch or getting its own, and a place to set it here for stores that aren't connected to Central.
+# This store's switch covers only this store's emails: Central and other stores have their own.
 
 def _send(to_email: str, subject: str, body: str, headers: dict | None = None) -> None:
     config = cf.load_config("Server-Info")
@@ -31,20 +32,15 @@ def _send(to_email: str, subject: str, body: str, headers: dict | None = None) -
     mt.MailtrapClient(token=key).send(mail)
 
 
-async def _send_optional(to_email: str, subject: str, body: str, unsubscribe_url: str | None) -> None:
-    """With a link (central_signing.unsubscribe_url, this store's page on Central), the footer
-    links it and the RFC 8058 headers give mail apps their own one-click Unsubscribe button. A
-    store that isn't connected to Central has no public page, so the footer says where the switch
-    is here instead."""
+async def _send_optional(to_email: str, subject: str, body: str, unsubscribe_url: str) -> None:
+    """The footer links unsubscribe_url (central_signing.unsubscribe_url, this store's page on
+    Central), and the RFC 8058 headers give mail apps their own one-click Unsubscribe button. A
+    store that isn't connected to Central has no link (None), so it can't send these: there would be
+    no way to turn them off."""
     store = cf.get_store_name()
-    if unsubscribe_url:
-        body += (f"\n\n—\nDon't want wishlist alerts from {store}? Turn them off here:\n{unsubscribe_url}\n"
-                 f"Sign-up codes and order emails still come either way.")
-        headers = {"List-Unsubscribe": f"<{unsubscribe_url}>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"}
-    else:
-        body += (f"\n\n—\nDon't want wishlist alerts from {store}? Untick \"Email me when a card on my wishlist "
-                 f"comes in stock\" when you edit your player here.")
-        headers = None
+    body += (f"\n\n—\nDon't want wishlist alerts from {store}? Turn them off here:\n{unsubscribe_url}\n"
+             f"Sign-up codes and order emails still come either way.")
+    headers = {"List-Unsubscribe": f"<{unsubscribe_url}>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"}
     await asyncio.to_thread(_send, to_email, subject, body, headers)
 
 

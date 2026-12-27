@@ -233,8 +233,6 @@ async function submitEdit(e) {
     }
     const colorRaw = document.getElementById('favoriteColorIdentityId').value;
     if (colorRaw) payload.favoriteColorIdentityId = parseInt(colorRaw, 10);
-    const optionalEmailsEl = document.getElementById('optionalEmails');
-    if (optionalEmailsEl) payload.optionalEmails = optionalEmailsEl.checked;
 
     try {
         const res = await fetch(`/api/players/${PLAYER.playerId}`, {

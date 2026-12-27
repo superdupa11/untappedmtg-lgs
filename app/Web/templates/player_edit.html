@@ -116,19 +116,6 @@
                 </select>
             </div>
 
-            {% if player.username %}
-            <div class="form-group">
-                <label class="form-label">Emails</label>
-                <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
-                    <input type="checkbox" id="optionalEmails" {% if optional_emails %}checked{% endif %}>
-                    Email me when a card on my wishlist comes in stock
-                </label>
-                <div style="font-size:12px;color:var(--text-muted);margin-top:6px;">
-                    This store's wishlist alerts only. UntappedMTG Central and other stores have their own setting. Sign-up codes and order emails always come.
-                </div>
-            </div>
-            {% endif %}
-
             <div style="display:flex; gap:12px; margin-top:8px;">
                 <button type="submit" class="btn btn-primary">Save Changes</button>
                 <a href="/players/{{ player.playerId }}" class="btn btn-secondary">Cancel</a>

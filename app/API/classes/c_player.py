@@ -47,7 +47,8 @@ class PatchPlayer(BaseModel):
     favoriteCardArtist:Optional[str] = None
     favoriteCardSetCode:Optional[str] = None
     favoriteCardFace:Optional[Literal['front', 'back']] = None
-    # The switch for optional emails (wishlist alerts). Required ones, like sign-up codes, ignore it.
+    # The switch for optional emails (none today). Required ones, like sign-up codes, ignore it. No page
+    # here sets it: Central's unsubscribe page does, through central_sync.py.
     optionalEmails:Optional[bool] = None
 
 

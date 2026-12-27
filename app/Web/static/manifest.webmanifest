@@ -1,6 +1,6 @@
 {
   "name": "UntappedMTG LGS",
-  "short_name": "UntappedMTG",
+  "short_name": "UntappedMTG-LGS",
   "description": "Track MTG Commander games, decks, and player stats at your LGS.",
   "start_url": "/",
   "scope": "/",

@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="/static/elderspell.css?version={{ asset_version('elderspell.css') }}">
     <link rel="stylesheet" href="/static/events.css?version={{ asset_version('events.css') }}">
     <link rel="manifest" href="/static/manifest.webmanifest">
-    <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+    <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png?v=2">
     <meta name="theme-color" content="#000000">
     <script src="/static/actions.js?version={{ asset_version('actions.js') }}"></script>
     <script src="/static/theme.js?version={{ asset_version('theme.js') }}"></script>
@@ -25,7 +25,7 @@
 
 <nav class="nav">
     <a class="nav-brand" href="/home" aria-label="{{ store_brand() }}, home">
-        <div class="nav-brand-icon" aria-hidden="true">✦</div>
+        <div class="nav-brand-icon" aria-hidden="true"></div>
         <span class="nav-brand-text">{{ store_brand() }}</span>
     </a>
 
@@ -52,7 +52,7 @@
      drawer (nav + filters), search/more bottom sheets. See design_handoff_mobile_shell/. ══ -->
 <header class="mhead" id="mhead">
     <button class="icobtn" data-on-click="openDrawer" data-args='[1]' aria-label="Open menu">☰</button>
-    <a class="mhead-tile" href="/home" aria-label="Home">✦</a>
+    <a class="mhead-tile" href="/home" aria-label="Home"></a>
     <div class="mhead-title">
         <span class="brand" id="mheadBrand">{{ store_brand() }}</span>
         <span class="ctx" id="mheadCtx">{% block page_title %}{% endblock %}</span>

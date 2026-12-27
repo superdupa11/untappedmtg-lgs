@@ -21,9 +21,9 @@
   --surface-4:     #242424;
   --outline:       #424242;   /* neutral outline (inputs, stat boxes) */
   --field:         #1a1a1a;   /* input / icon-button fill */
-  --surface-lit:   linear-gradient(129deg, #1b1a16 0%, #0a0a09 45%, #000 100%); /* panel fill lit from the ✦ tile */
+  --surface-lit:   linear-gradient(129deg, #1b1a16 0%, #0a0a09 45%, #000 100%); /* panel fill lit from the logo tile */
 
-  /* Page background: the glow comes from the ✦ brand tile (top-left, ~42px 30px) */
+  /* Page background: the glow comes from the logo tile (top-left, ~42px 30px) */
   --page-bg:
     radial-gradient(circle 1200px at 42px 30px, rgba(255,215,0,0.085), transparent 70%),
     radial-gradient(circle 700px at 42px 30px, rgba(255,240,200,0.03), transparent),
@@ -43,7 +43,7 @@
   /* Gold */
   --gold:          #ffd700;   /* ink: text and icons */
   --gold-fill:     #ffd700;   /* namebars, primary buttons, rank 1 */
-  --gold-edge:     #ffd700;   /* active pill border, ✦ tile outline (darker in light mode) */
+  --gold-edge:     #ffd700;   /* active pill border, logo tile outline (darker in light mode) */
   --on-gold:       #000000;   /* text on gold fills */
   --gold-dim:      #a07800;
   --gold-glow:     rgba(255,215,0,0.12);   /* active pill / chip fill */
@@ -71,7 +71,7 @@
   --medal-silver: #8d93a3;
   --medal-bronze: #a2703c;
 
-  /* Elevation: light source = ✦ brand tile, top-left. Shadows fall down-right. */
+  /* Elevation: light source = logo tile, top-left. Shadows fall down-right. */
   --elev:
     inset 0.9px 0.8px 0 rgba(255,236,150,0.20),
     inset -0.8px -0.6px 0 rgba(0,0,0,0.9),
@@ -262,18 +262,12 @@ a:hover { text-decoration: underline; color: var(--text); }
 
 .nav-brand:hover { text-decoration: none; }
 
-/* The ✦ brand tile is the scene's light source: page glow and --elev highlights radiate from it */
+/* The logo tile is the scene's light source: page glow and --elev highlights radiate from it */
 .nav-brand-icon {
   width: 36px;
   height: 36px;
-  background: var(--gold-fill);
+  background: #000 url("icons/logo.svg") center / cover;
   border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 16px;
-  line-height: 1;
-  color: #000;
   flex-shrink: 0;
   box-shadow: var(--brand-glow);
 }
@@ -3326,13 +3320,12 @@ body.shell-locked { overflow: hidden; }
     border: 1px solid var(--outline); border-radius: 10px; background: var(--field);
     color: var(--text); font-size: 16px; cursor: pointer; padding: 0;
   }
-  /* ✦ brand tile — the mobile light source, right after the hamburger */
+  /* logo tile — the mobile light source, right after the hamburger */
   .mhead-tile {
-    width: 28px; height: 28px; flex: none; border-radius: 8px; display: grid; place-items: center;
-    background: var(--gold-fill); color: #000; font-size: 13px; line-height: 1; text-decoration: none;
+    width: 28px; height: 28px; flex: none; border-radius: 8px;
+    background: #000 url("icons/logo.svg") center / cover;
     box-shadow: 0 0 0 1px rgba(255,236,150,0.6), 0 0 14px 3px rgba(255,215,0,0.45), 0 0 50px 12px rgba(255,215,0,0.16);
   }
-  .mhead-tile:hover { text-decoration: none; color: #000; }
   [data-theme="light"] .mhead-tile { box-shadow: var(--brand-glow); }
   /* Ringed account avatars (favorite colors, set by loadNavAvatarArt in layout.html):
      the ring is the .id-ring wrapper, .avatar its inner */

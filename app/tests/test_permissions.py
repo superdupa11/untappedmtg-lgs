@@ -136,6 +136,11 @@ class Guards(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(seen, 100)
         self.assertEqual(unguarded, PLAYER_WRITES | STAFF_ROUTES)
 
+    def test_deck_art_is_the_only_part_of_decks_open_to_anyone(self):
+        open_routes = {f"{method} {route.path}" for route in api_routes(app.routes) if route.path.startswith("/api/decks")
+                       and auth.get_current_user not in calls(route.dependant) for method in route.methods - {"HEAD"}}
+        self.assertEqual(open_routes, {"GET /api/decks/{deck_id}/commander-image"})
+
     def test_every_page_is_guarded_or_listed_as_open(self):
         open_pages = {r.path for router in (home.router, home.public_router, home.guest_router) for r in router.routes
                       if isinstance(r, APIRoute) and not any(hasattr(f, "access") for f in calls(r.dependant))}

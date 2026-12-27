@@ -442,3 +442,25 @@ body {
 .swagger-ui .markdown a {
     color: var(--gold);
 }
+
+/* ── Page header (macros/docs_nav.html) ──
+   This page doesn't load layout.html's phone shell, which elderspell.css hides .nav for below
+   769px. So here the bar stays, and its links move into the ☰ dropdown. */
+.hamburger, .mobile-nav { display: none; }
+
+@media (max-width: 768px) {
+  .nav { display: flex; padding: 0 16px; }
+  .nav-links, .nav-user-name { display: none; }
+  .nav-user-chip { padding: 3px; }
+  .hamburger {
+    display: grid; place-items: center; width: 40px; height: 40px;
+    background: transparent; color: var(--gold); font-size: 18px; line-height: 1;
+    border: 1px solid var(--border-strong); border-radius: var(--radius-btn); cursor: pointer;
+  }
+  .mobile-nav.open {
+    display: flex; flex-direction: column; position: sticky; top: 60px; z-index: 99;
+    background: var(--nav-bg); backdrop-filter: blur(10px); border-bottom: 1px solid var(--nav-border);
+  }
+  .mobile-nav a { padding: 13px 16px; color: var(--text); font-weight: 700; text-decoration: none; }
+  .mobile-nav a + a { border-top: 1px solid var(--border-muted); }
+}

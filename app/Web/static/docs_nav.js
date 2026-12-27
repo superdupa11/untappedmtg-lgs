@@ -1,6 +1,6 @@
 function toggleMobile() {
-    const nav = document.getElementById("mobileNav");
-    nav.style.display = nav.style.display === "flex" ? "none" : "flex";
+    const open = document.getElementById("mobileNav").classList.toggle("open");
+    document.querySelector(".hamburger").setAttribute("aria-expanded", open);
 }
 function openLogin() {
     document.getElementById("loginModal").classList.add("open");
@@ -103,7 +103,7 @@ function refreshAuthUI() {
             <div class="nav-user-wrap">
                 <div class="nav-user-chip" data-on-click="toggleUserMenu" data-args='["$event"]' title="Account menu">
                     <div class="nav-user-avatar">${initials}</div>
-                    ${user}
+                    <span class="nav-user-name">${user}</span>
                 </div>
                 <div class="nav-user-menu" id="navUserMenu">
                     ${editItem}

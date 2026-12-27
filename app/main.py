@@ -18,6 +18,9 @@ if __name__ == "__main__":
         reload=config.get('uvicorn_reload', False),
         reload_includes=["*.py"],
         reload_excludes=["App_Files/*"],
+        # The largest message a shared game's host can send (API/routers/shared_games.py). uvicorn's
+        # own limit is 16 MB.
+        ws_max_size=1024 * 1024,
         # forwarded_allow_ips="*",
         # proxy_headers=True,
         # timeout_graceful_shutdown=10,

@@ -9,7 +9,7 @@ from slowapi.errors import RateLimitExceeded
 import asyncio
 import secrets
 import traceback
-from API.routers import auth, games, game_turns, players, decks, death_messages, archidekt, game_formats, game_layouts, scryfall, device_auth, elimination_methods, damage_types, admin, central_drafts, tournaments, roles
+from API.routers import auth, games, game_turns, players, decks, death_messages, archidekt, game_formats, game_layouts, scryfall, device_auth, elimination_methods, damage_types, admin, central_drafts, tournaments, roles, shared_games
 from API.handlers.logs import Logging
 from API.handlers.rate_limit import limiter
 import API.handlers.config as cf
@@ -201,6 +201,7 @@ app.include_router(death_messages.router)
 app.include_router(decks.router)
 app.include_router(games.router)
 app.include_router(game_turns.router)
+app.include_router(shared_games.router)
 app.include_router(game_formats.router)
 app.include_router(game_layouts.router)
 app.include_router(elimination_methods.router)

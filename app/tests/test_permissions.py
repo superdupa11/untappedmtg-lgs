@@ -51,6 +51,8 @@ PLAYER_WRITES = {
     "POST /api/games", "POST /api/games/import",
     "PATCH /api/games/{game_id}", "POST /api/games/{game_id}/players", "PATCH /api/games/details/{game_detail_id}",
     "POST /api/gameTurns/create", "DELETE /api/gameTurns/{turn_id}",
+    # Opens a room other phones can join, and changes nothing in the database.
+    "POST /api/shared-games",
 }
 # Admin API routes for anyone with an admin page, which pick what to send by role themselves.
 STAFF_ROUTES = {"GET /api/admin/summary", "GET /api/admin/config"}

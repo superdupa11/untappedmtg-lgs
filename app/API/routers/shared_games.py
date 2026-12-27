@@ -11,16 +11,26 @@ Messages are JSON objects with a "type". "data" is the app's own and isn't read 
       host     {"type": "hello", "version": 1, "hostKey": "..."}
       others   {"type": "hello", "version": 1, "code": "...", "device": "<an ID it keeps>"}
     To the host:
-      {"type": "welcome", "devices": ["..."]}      who's already here
+      {"type": "welcome", "devices": ["..."], "code": "...", "locked": false}  who's already here
       {"type": "joined" | "left", "device": "..."}  joined comes again if it reconnects
       {"type": "action", "device": "...", "data": {}}
+      {"type": "locked"}                           too many wrong codes: nobody new can join
+      {"type": "code", "code": "..."}              the new one it asked for, which unlocks it
+      Another device's host key closes it with REPLACED: that one is the host now. It can join as
+      one of the others, without the code.
     To the others:
       {"type": "welcome", "host": true}            whether the host is connected
       {"type": "host", "connected": false}         it left, or came back
       {"type": "setup" | "game", "data": {}}       the latest of each also comes after welcome
+      {"type": "handOver", "hostKey": "...", "data": {}}  the first hello with this key makes that
+                                                   connection the host, until the host cancels it
+      {"type": "cancelHandOver"}
     From the host:
       {"type": "setup", "data": {}}                what stays the same all game
       {"type": "game", "data": {}}                 the whole game, after every change
+      {"type": "newCode"}                          the devices that have joined stay
+      {"type": "handOver", "device": "...", "from": "<its own ID>", "data": {}}
+      {"type": "cancelHandOver", "device": "..."}
       {"type": "end"}                              closes the room for everyone
     From the others:
       {"type": "action", "data": {}}
@@ -49,6 +59,18 @@ MAX_ACTION_SIZE = 8 * 1024
 # Holding + on a phone sends about 14 a second.
 MESSAGES_PER_SECOND = 100
 MESSAGE_BURST = 200
+
+
+# What each may send once it's connected, and the fields that has to have.
+_HOST_MESSAGES = {
+    "setup": {"data": dict},
+    "game": {"data": dict},
+    "newCode": {},
+    "handOver": {"device": str, "from": str, "data": dict},
+    "cancelHandOver": {"device": str},
+    "end": {},
+}
+_DEVICE_MESSAGES = {"action": {"data": dict}}
 
 
 class Refused(Exception):
@@ -117,13 +139,16 @@ async def _hello(socket: WebSocket) -> tuple[Room, str | None]:
 
     host_key, code, device = hello.get("hostKey"), hello.get("code"), hello.get("device")
     if isinstance(host_key, str):
-        room, device = rooms.by_host_key(host_key), None
+        room, device = rooms.by_code(host_key), None
     elif isinstance(code, str) and isinstance(device, str) and 0 < len(device) <= MAX_DEVICE_ID:
         room = rooms.by_code(code)
     else:
         raise Refused(Close.BAD_MESSAGE)
     if room is None:
         raise Refused(Close.NOT_FOUND)
+    refusal = room.host_refusal(host_key) if device is None else room.refusal(code, device)
+    if refusal is not None:
+        raise Refused(refusal)
     return room, device
 
 
@@ -167,14 +192,13 @@ async def _receive_all(socket: WebSocket, room: Room, device: str | None, connec
             if connection.close_code is not None:  # replaced or ended while this was on its way
                 return
             message = _parsed(text, None if device is None else MAX_ACTION_SIZE)
-            type_, data = message["type"], message.get("data")
-            types = ("setup", "game", "end") if device is None else ("action",)
-            if type_ not in types or not (isinstance(data, dict) or type_ == "end"):
+            fields = (_HOST_MESSAGES if device is None else _DEVICE_MESSAGES).get(message["type"])
+            if fields is None or any(not isinstance(message.get(name), t) for name, t in fields.items()):
                 raise Refused(Close.BAD_MESSAGE)
             if device is None:
-                room.from_host(type_, data)
+                room.from_host(message)
             else:
-                room.from_device(device, data)
+                room.from_device(device, message["data"])
     except WebSocketDisconnect:
         return
     except Refused as refused:

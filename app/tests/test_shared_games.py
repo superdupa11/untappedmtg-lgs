@@ -101,7 +101,8 @@ class SharedGameTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_tap_reaches_the_host_and_the_game_comes_back(self):
         room = await self.open_room()
         host = await self.host(room)
-        self.assertEqual(await host.next(), {"type": "welcome", "devices": []})
+        self.assertEqual(await host.next(),
+                         {"type": "welcome", "devices": [], "code": room["code"], "locked": False})
         phone = await self.join(room)
         self.assertEqual(await phone.next(), {"type": "welcome", "host": True})
         self.assertEqual(await host.next(), {"type": "joined", "device": "phone-2"})
@@ -135,7 +136,7 @@ class SharedGameTests(unittest.IsolatedAsyncioTestCase):
         waiting = await self.join(room, "phone-3")
         self.assertEqual(await waiting.next(), {"type": "welcome", "host": False})
         host = await self.host(room)
-        self.assertEqual(await host.next(), {"type": "welcome", "devices": ["phone-2", "phone-3"]})
+        self.assertEqual((await host.next())["devices"], ["phone-2", "phone-3"])
         self.assertEqual(await phone.next(), {"type": "host", "connected": True})
 
     async def test_a_phone_that_reconnects_replaces_its_old_connection(self):
@@ -179,7 +180,8 @@ class SharedGameTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_the_code_only_joins(self):
         room, host, phone = await self.table()
-        typed = f" {room['code'][:4].lower()}-{room['code'][4:].lower()} "
+        self.assertRegex(room["code"], r"^[0-9]{12}$")  # the app types it on a number keyboard
+        typed = " " + ":".join(room["code"][i:i + 2] for i in range(0, 12, 2)) + " "
         self.assertEqual((await (await self.join({"code": typed}, "phone-3")).next())["type"], "welcome")
         self.assertEqual(await (await self.host({"hostKey": room["code"]})).closed(), Close.NOT_FOUND)
         for type_ in ("game", "setup", "end"):
@@ -190,11 +192,114 @@ class SharedGameTests(unittest.IsolatedAsyncioTestCase):
         await host.send("game", data={"life": 40})
         self.assertEqual(await phone.next(), {"type": "game", "data": {"life": 40}})
 
+    @staticmethod
+    def wrong(code: str) -> dict:
+        """For the same room, but not its code."""
+        return {"code": code[:-1] + str((int(code[-1]) + 1) % 10)}
+
+    async def test_wrong_codes_lock_the_room_until_its_host_makes_a_new_code(self):
+        room, host, phone = await self.table()
+        other = await self.open_room()
+        old = room["code"]
+        for n in range(4):
+            self.assertEqual(await (await self.join(self.wrong(old), f"guess-{n}")).closed(), Close.NOT_FOUND)
+        self.assertEqual(await (await self.join(self.wrong(old), "guess-4")).closed(), Close.CODE_LOCKED)
+        self.assertEqual(await host.next(), {"type": "locked"})
+        # Even the right one, or it could still be guessed.
+        self.assertEqual(await (await self.join(room, "phone-3")).closed(), Close.CODE_LOCKED)
+        self.assertEqual((await (await self.join(other, "phone-3")).next())["type"], "welcome")
+
+        # The phone that had joined plays on, and gets back in.
+        await phone.send("action", data={"n": 1})
+        self.assertEqual((await host.next())["type"], "action")
+        phone = await self.join(room)
+        await phone.next()
+        self.assertEqual(await host.next(), {"type": "joined", "device": "phone-2"})
+        # The host coming back hears that it's locked.
+        host = await self.host(room)
+        self.assertTrue((await host.next())["locked"])
+        self.assertEqual(await phone.next(), {"type": "host", "connected": True})
+
+        await host.send("newCode")
+        new = await host.next()
+        self.assertEqual(new["type"], "code")
+        self.assertRegex(new["code"], r"^[0-9]{12}$")
+        self.assertNotEqual(new["code"], old)
+        self.assertEqual(await (await self.join(room, "phone-3")).closed(), Close.NOT_FOUND)
+        self.assertEqual((await (await self.join(new, "phone-3")).next())["type"], "welcome")
+        self.assertEqual(await host.next(), {"type": "joined", "device": "phone-3"})
+        # With the code it joined with.
+        await phone.socket.close()
+        self.assertEqual(await host.next(), {"type": "left", "device": "phone-2"})
+        self.assertEqual((await (await self.join(room)).next())["type"], "welcome")
+
+    async def test_handing_over_makes_another_phone_the_host(self):
+        room, host, phone = await self.table()
+        for n in range(5):  # locked, which must not keep the old host out
+            await (await self.join(self.wrong(room["code"]), f"guess-{n}")).closed()
+        self.assertEqual(await host.next(), {"type": "locked"})
+        await host.send("game", data={"turnNumber": 4})
+        await phone.next()
+
+        await host.send("handOver", device="phone-2", **{"from": "phone-1"}, data={"turns": [1, 2]})
+        offer = await phone.next()
+        self.assertEqual((offer["type"], offer["data"]), ("handOver", {"turns": [1, 2]}))
+        self.assertNotEqual(offer["hostKey"], room["hostKey"])
+        new_host = await self.host(offer)
+        self.assertEqual((await new_host.next())["devices"], ["phone-2"])
+        self.assertEqual(await host.closed(), Close.REPLACED)
+
+        # The old one's key is no good any more, even after its app was killed. It's one of the others.
+        self.assertEqual(await (await self.host(room)).closed(), Close.REPLACED)
+        old = await self.join(room, "phone-1")
+        self.assertEqual([(await old.next())["type"] for _ in range(2)], ["welcome", "game"])
+        self.assertEqual(await new_host.next(), {"type": "joined", "device": "phone-1"})
+        # And it can be handed back.
+        await new_host.send("handOver", device="phone-1", **{"from": "phone-2"}, data={})
+        back = await self.host(await old.next())
+        self.assertEqual((await back.next())["type"], "welcome")
+        self.assertEqual(await new_host.closed(), Close.REPLACED)
+
+    async def test_a_hand_over_that_came_to_nothing_leaves_the_host_alone(self):
+        room, host, phone = await self.table()
+
+        async def offer():
+            await host.send("handOver", device="phone-2", **{"from": "phone-1"}, data={})
+            return await phone.next()
+
+        late = await offer()
+        await host.send("cancelHandOver", device="phone-2")
+        self.assertEqual(await phone.next(), {"type": "cancelHandOver"})
+        self.assertEqual(await (await self.host(late)).closed(), Close.NOT_FOUND)
+        # The host losing its connection calls it off too: it comes back as the host.
+        late = await offer()
+        host = await self.host(room)
+        self.assertEqual((await host.next())["type"], "welcome")
+        self.assertEqual(await phone.next(), {"type": "host", "connected": True})
+        self.assertEqual(await (await self.host(late)).closed(), Close.NOT_FOUND)
+        # To a phone that isn't there.
+        await host.send("handOver", device="phone-9", **{"from": "phone-1"}, data={})
+        await phone.send("action", data={"n": 1})
+        self.assertEqual((await host.next())["type"], "action")
+        # Only the host can, and it has to say who it is.
+        await phone.send("handOver", device="phone-2", **{"from": "phone-2"}, data={})
+        self.assertEqual(await phone.closed(), Close.BAD_MESSAGE)
+        await host.send("handOver", device="phone-2", data={})
+        self.assertEqual(await host.closed(), Close.BAD_MESSAGE)
+
+    async def test_a_room_forgets_the_oldest_of_many_devices(self):
+        room = self.rooms.create(1)
+        with patch.object(game_rooms, "MAX_KNOWN_DEVICES", 2):
+            for device in ("a", "b", "c"):
+                room.connect_device(device, Connection())
+        self.assertEqual([room.refusal("x", d) for d in ("a", "b", "c")], [Close.NOT_FOUND, None, None])
+        room.close()
+
     async def test_what_is_refused_at_the_door(self):
         room = await self.open_room()
         hello = {"type": "hello", "version": 1, "code": room["code"], "device": "a"}
         for message, code in [
-            (hello | {"code": "ZZZZZZZZ"}, Close.NOT_FOUND),
+            (hello | {"code": "x"}, Close.NOT_FOUND),
             (hello | {"version": 2}, Close.OLD_VERSION),
             (hello | {"type": "action"}, Close.BAD_MESSAGE),
             (hello | {"device": ""}, Close.BAD_MESSAGE),

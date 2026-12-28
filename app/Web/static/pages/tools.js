@@ -600,7 +600,7 @@ function renderArchSelectedChips() {
         const name = el.querySelector('.pc-arch-picker-name').textContent;
         return `
             <div class="pc-arch-chip" data-archidekt-id="${archidektId}">
-                ${artUrl ? `<img class="pc-arch-chip-img" src="${escapeHtml(artUrl)}" alt="" data-remove-on-error>` : ''}
+                ${artUrl ? `<img class="pc-arch-chip-img"${artTitle(el.dataset.artist)} src="${escapeHtml(artUrl)}" alt="" data-remove-on-error>` : ''}
                 <span class="pc-arch-chip-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
                 <button type="button" class="pc-arch-chip-remove" data-on-click="removeArchDeckChip" data-args='["$el"]' title="Remove">×</button>
             </div>`;

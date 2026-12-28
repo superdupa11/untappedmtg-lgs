@@ -1,0 +1,62 @@
+{% extends "layout.html" %}
+{% from "macros/components.html" import fan_content_notice, brush_icon %}
+
+{% block title %}Card Art & Credits · {{ store_brand() }}{% endblock %}
+
+{% block styles %}
+<style>
+.credits-card { padding: 24px 28px; margin-bottom: 16px; }
+.credits-card h2 { margin: 0 0 10px; font-size: 16px; font-weight: 700; color: var(--gold); }
+.credits-card p, .credits-card ul { margin: 0 0 10px; font-size: 14px; line-height: 1.6; color: var(--text-2); }
+.credits-card ul { padding-left: 20px; }
+.credits-card li { margin-bottom: 4px; }
+.credits-card > :last-child { margin-bottom: 0; }
+</style>
+{% endblock %}
+
+{% block content %}
+{# Upkeep opens this page from its sign-in page and Settings, so it can't ask for a sign-in, and its
+   address can't change (creditsPage in Upkeep's fan_content_notice.dart). #}
+<div class="page-container narrow">
+    <div class="page-header">
+        <div>
+            <div class="page-title">Card Art &amp; Credits</div>
+            <div class="page-subtitle">Who made the cards, the art and the pictures you see here and in the Upkeep app</div>
+        </div>
+    </div>
+
+    <div class="card credits-card">
+        {{ fan_content_notice() }}
+    </div>
+
+    <div class="card credits-card">
+        <h2>The artists</h2>
+        <p>A paint brush marks the name of the artist who made the card art beside it: {{ brush_icon() }}Artist name. Where a picture is too small for a name, such as in a list, it's on the page for that deck, player or game.</p>
+    </div>
+
+    <div class="card credits-card">
+        <h2>Wizards of the Coast</h2>
+        <p>Magic: The Gathering, its cards, their names and their art belong to Wizards of the Coast LLC. This site and the Upkeep app are made by fans under the Wizards of the Coast Fan Content Policy. In short, it asks that fan projects:</p>
+        <ul>
+            <li>are free to use</li>
+            <li>say that they're unofficial, and not approved or endorsed by Wizards</li>
+            <li>leave the legal notices on Wizards' material in place</li>
+        </ul>
+        <p>Read the <a href="https://company.wizards.com/en/legal/fancontentpolicy" rel="noopener">Fan Content Policy</a>.</p>
+    </div>
+
+    <div class="card credits-card">
+        <h2>Scryfall</h2>
+        <p>The card pictures and card details come from Scryfall. Scryfall doesn't make or endorse this site or the Upkeep app. In short, it asks that anyone who shows its pictures:</p>
+        <ul>
+            <li>names the artist and the copyright holder of card art</li>
+            <li>doesn't stretch, blur or recolor the pictures, or add marks to them</li>
+            <li>doesn't charge for access to its data</li>
+        </ul>
+        <p>Read Scryfall's <a href="https://scryfall.com/docs/api" rel="noopener">rules for using its data and images</a> and its <a href="https://scryfall.com/docs/terms" rel="noopener">Terms of Service</a>.</p>
+    </div>
+</div>
+{% endblock content %}
+
+{# The notice is at the top of the page instead. #}
+{% block footer %}<footer class="fan-notice"></footer>{% endblock footer %}

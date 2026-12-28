@@ -242,6 +242,14 @@
 
 {% block content %}{% endblock content %}
 
+{% block footer %}
+{% from "macros/components.html" import fan_content_notice %}
+<footer class="fan-notice">
+    {{ fan_content_notice() }}
+    <p><a href="/credits">Learn more</a></p>
+</footer>
+{% endblock footer %}
+
 <script src="/static/mobile-shell.js?version={{ asset_version('mobile-shell.js') }}"></script>
 <script src="/static/draft-offers.js?version={{ asset_version('draft-offers.js') }}"></script>
 <script src="/static/layout.js?version={{ asset_version('layout.js') }}"></script>

@@ -1,5 +1,5 @@
 {% extends "layout.html" %}
-{% from "macros/components.html" import favorite_card_position, favorite_card_art_url, identity_ring, color_dots %}
+{% from "macros/components.html" import favorite_card_position, favorite_card_art_url, identity_ring, color_dots, art_title %}
 
 {% macro lb_url(cat, sub, active) %}/leaderboard?cat={{ cat }}{% if cat == 'overview' %}&sub={{ sub }}{% endif %}&active={{ 'true' if active else 'false' }}{% endmacro %}
 {% set deck_shared = ['mostWins', 'winRate', 'gamesPlayed'] %}
@@ -98,7 +98,7 @@
             <div class="rk">
                 <span class="rank-tile{% if rank <= 3 %} r{{ rank }}{% endif %}">{{ rank }}</span>
             </div>
-            <span class="ring-avatar lbav id-ring id-ring--round" style="--ring: {{ identity_ring(p.favoriteColorIdentity | color_chars) }}"><span class="id-ring__inner">
+            <span class="ring-avatar lbav id-ring id-ring--round"{{ art_title(p.favoriteCardArtist) }} style="--ring: {{ identity_ring(p.favoriteColorIdentity | color_chars) }}"><span class="id-ring__inner">
                 <span>{{ pname[:2].upper() }}</span>
                 {% if p.favoriteCardScryfallId %}<img loading="lazy" src="{{ favorite_card_art_url(p) }}" alt="" style="object-position:{{ favorite_card_position(p) }};" data-remove-on-error>{% endif %}
             </span></span>
@@ -219,7 +219,7 @@
                         <!-- Player with avatar -->
                         <td>
                             <div class="flex-center gap-2">
-                                <span class="ring-avatar id-ring id-ring--round" style="--ring: {{ identity_ring(p.favoriteColorIdentity | color_chars) }}"><span class="id-ring__inner">
+                                <span class="ring-avatar id-ring id-ring--round"{{ art_title(p.favoriteCardArtist) }} style="--ring: {{ identity_ring(p.favoriteColorIdentity | color_chars) }}"><span class="id-ring__inner">
                                     <span>{{ (p.displayName or p.playerName)[:2].upper() }}</span>
                                     {% if p.favoriteCardScryfallId %}<img loading="lazy" src="{{ favorite_card_art_url(p) }}" alt="" style="object-position:{{ favorite_card_position(p) }};" data-remove-on-error>{% endif %}
                                 </span></span>
@@ -272,7 +272,7 @@
                         <!-- Player with avatar -->
                         <td>
                             <div class="flex-center gap-2">
-                                <span class="ring-avatar id-ring id-ring--round" style="--ring: {{ identity_ring(p.favoriteColorIdentity | color_chars) }}"><span class="id-ring__inner">
+                                <span class="ring-avatar id-ring id-ring--round"{{ art_title(p.favoriteCardArtist) }} style="--ring: {{ identity_ring(p.favoriteColorIdentity | color_chars) }}"><span class="id-ring__inner">
                                     <span>{{ (p.displayName or p.playerName)[:2].upper() }}</span>
                                     {% if p.favoriteCardScryfallId %}<img loading="lazy" src="{{ favorite_card_art_url(p) }}" alt="" style="object-position:{{ favorite_card_position(p) }};" data-remove-on-error>{% endif %}
                                 </span></span>

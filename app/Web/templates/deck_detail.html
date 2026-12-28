@@ -1,5 +1,5 @@
 {% extends "layout.html" %}
-{% from "macros/components.html" import mana_pip, identity_ring, color_dots, seat_hex, brush_icon %}
+{% from "macros/components.html" import mana_pip, identity_ring, color_dots, seat_hex, art_credit %}
 
 {#
   Deck Detail — "Codex" layout · drop-in replacement for deck_detail.html
@@ -66,12 +66,9 @@
 }
 .cx-art-ph svg { width:46%; max-width:120px; }
 .cx-art-ph span { font-size:9px; font-weight:700; letter-spacing:var(--track-label); text-transform:uppercase; }
-/* Artist credit: a caption under the art window, not over the art, so it stays readable.
-   Hidden until the art loads, so a deck with no image doesn't credit an artist under the placeholder. */
-.cx-art-credit {
-  width:85%; align-self:center; flex-shrink:0; margin-top:3px;
-  font-size:9px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
-}
+/* Artist credit: hidden until the art loads, so a deck with no image doesn't credit an artist under
+   the placeholder. */
+.cx-art-credit { width:85%; align-self:center; margin-top:1px; }
 .cx-art:not(.cx-art--img) ~ .cx-art-credit { display:none; }
 .cx-typeline {
   display:flex; justify-content:space-between; align-items:center; gap:8px; flex-shrink:0; margin-top:6px;
@@ -255,12 +252,7 @@ a.cx-chip:hover { color:var(--gold); text-decoration:none; }
           <div class="cmdr-partner-overlay" {% if deck.commander2ArtUrl %}style="background-image:url('{{ deck.commander2ArtUrl }}');"{% endif %}></div>
           {% endif %}
         </div>
-        {% if deck.commanderArtist or (deck.commander2ImageUrl and deck.commander2Artist) %}
-        <div class="cx-art-credit">
-          <span class="cmdr-caption-primary">{% if deck.commanderArtist %}{{ brush_icon() }}{{ deck.commanderArtist }}{% endif %}</span>
-          {% if deck.commander2ImageUrl %}<span class="cmdr-caption-partner">{% if deck.commander2Artist %}{{ brush_icon() }}{{ deck.commander2Artist }}{% endif %}</span>{% endif %}
-        </div>
-        {% endif %}
+        {{ art_credit(deck.commanderArtist, has_partner=deck.commander2ImageUrl, partner_artist=deck.commander2Artist, css_class='cx-art-credit') }}
 
         <div class="cx-typeline">
           <span class="cx-typeline-text">Legendary Deck{% if deck.gameFormatCode %} — {{ deck.gameFormatCode }}{% endif %}</span>

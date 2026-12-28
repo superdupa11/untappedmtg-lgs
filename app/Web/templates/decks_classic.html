@@ -1,4 +1,5 @@
 {% extends "layout.html" %}
+{% from "macros/components.html" import art_credit %}
 
 {% block styles %}
 <style>
@@ -60,6 +61,8 @@
     padding: 8px;
     flex-wrap: wrap;
 }
+
+.classic-deck-credit { margin-top: 1px; padding: 5px 14px; }
 
 .classic-deck-body {
     padding: 12px 14px;
@@ -154,6 +157,7 @@
                 <div class="cmdr-partner-overlay" {% if deck.commander2ArtUrl %}style="background-image:url('{{ deck.commander2ArtUrl }}');"{% endif %}></div>
                 {% endif %}
             </div>
+            {{ art_credit(deck.commanderArtist, deck.commanderSetCode, deck.hasCommander2, deck.commander2Artist, deck.commander2SetCode, css_class='classic-deck-credit') }}
 
             <!-- Body -->
             <div class="classic-deck-body">

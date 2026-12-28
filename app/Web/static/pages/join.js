@@ -314,16 +314,19 @@ function renderDecks(decks) {
         el.className = 'deck-option';
         if (deck.deckId === selectedDeckId) el.classList.add('selected');
         el.innerHTML = `
-            <div class="deck-thumb">
-                ${deckArtImg(deck)}
-            </div>
-            <div class="deck-overlay">
-                <div class="deck-name">${escHtml(deck.name)}</div>
-                <div class="deck-footer">
-                    <div class="deck-owner">${escHtml(deck.ownerDisplayName || deck.ownerName || '')}</div>
-                    <div class="color-pips">${pips}</div>
+            <div class="deck-pic">
+                <div class="deck-thumb">
+                    ${deckArtImg(deck)}
                 </div>
-            </div>`;
+                <div class="deck-overlay">
+                    <div class="deck-name">${escHtml(deck.name)}</div>
+                    <div class="deck-footer">
+                        <div class="deck-owner">${escHtml(deck.ownerDisplayName || deck.ownerName || '')}</div>
+                        <div class="color-pips">${pips}</div>
+                    </div>
+                </div>
+            </div>
+            ${deckArtCredit(deck)}`;
         el.addEventListener('click', () => {
             document.querySelectorAll('#deckGrid .deck-option').forEach(d => d.classList.remove('selected'));
             el.classList.add('selected');
@@ -390,7 +393,13 @@ function deckArtImg(deck) {
         : DECK_ART_PLACEHOLDER;
 }
 
+// Who drew it, in a row below the picture.
+function deckArtCredit(deck) {
+    return deck.commanderArtUrl ? artCredit(deck.commanderArtist, "deck-artist") : "";
+}
+
 function deckImgFallback(img) {
+    img.closest(".deck-option, .slot-card").querySelector(".deck-artist")?.remove();
     img.parentElement.innerHTML = DECK_ART_PLACEHOLDER;
 }
 
@@ -532,16 +541,19 @@ function showSlotDeck(deck, durMs) {
     card.className = 'slot-card';
     card.style.transition = `opacity ${fadeDur}ms ease`;
     card.innerHTML = `
-        <div class="slot-card-img">
-            ${deckArtImg(deck)}
-        </div>
-        <div class="deck-overlay">
-            <div class="deck-name">${escHtml(deck.name)}</div>
-            <div class="deck-footer">
-                <div class="deck-owner">${escHtml(deck.ownerDisplayName || deck.ownerName || '')}</div>
-                <div class="color-pips">${pips}</div>
+        <div class="deck-pic">
+            <div class="slot-card-img">
+                ${deckArtImg(deck)}
             </div>
-        </div>`;
+            <div class="deck-overlay">
+                <div class="deck-name">${escHtml(deck.name)}</div>
+                <div class="deck-footer">
+                    <div class="deck-owner">${escHtml(deck.ownerDisplayName || deck.ownerName || '')}</div>
+                    <div class="color-pips">${pips}</div>
+                </div>
+            </div>
+        </div>
+        ${deckArtCredit(deck)}`;
 
     // Fade out the outgoing card and remove it after the transition
     if (_slotActiveCard) {

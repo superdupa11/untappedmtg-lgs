@@ -22,6 +22,7 @@
                 <span>Mana: <span id="scryfallMana{{ slot }}" style="color:var(--text-primary);font-weight:500;"></span></span>
                 <span>CMC: <span id="scryfallCmc{{ slot }}" style="color:var(--text-primary);font-weight:500;"></span></span>
             </div>
+            <div class="art-credit art-credit--beside" id="scryfallArtist{{ slot }}" style="margin-top:6px;"></div>
         </div>
         <button type="button" class="submit-btn" data-on-click="autofillFromScryfall" data-args='{{ [slot] | tojson }}' style="width:auto;padding:0 16px;font-size:13px;flex-shrink:0;">Use This Card</button>
     </div>

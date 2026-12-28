@@ -120,6 +120,7 @@ window.loadMoreRecentGames = function () {
                     ${colorDots(d.colorIdentity)}
                 </div>
                 <div class="v3-art">${artImg(d)}${partnerOverlay(d)}</div>
+                ${artCredit(d.commanderArtist, 'v3-art-credit', d.hasCommander2, d.commander2Artist)}
                 <div class="v3-body">
                     <div class="v3-type-row"><span class="v3-type">${escapeHtml(d.gameFormatCode || 'Deck')}</span></div>
                     <p class="v3-flavor${d.description ? '' : ' v3-flavor--empty'}">${d.description ? escapeHtml(d.description) : 'No description provided.'}</p>
@@ -142,6 +143,7 @@ window.loadMoreRecentGames = function () {
             <div class="id-ring__inner">
                 <div class="dcard-m-head"><div class="dcard-m-n">${escapeHtml(d.deckName)}</div>${colorDots(d.colorIdentity, 10)}</div>
                 <div class="dcard-m-art">${d.commanderArtUrl ? `<img src="${d.commanderArtUrl}" alt="" loading="lazy" data-remove-on-error>` : ""}</div>
+                ${artCredit(d.commanderArtist, 'dcard-m-credit')}
                 <div class="dcard-m-o">${escapeHtml(PILOT_NAME)}${d.gameFormatCode ? ' · ' + escapeHtml(d.gameFormatCode) : ''}</div>
                 <div class="dcard-m-text">
                     <p class="dcard-m-desc${d.description ? '' : ' dcard-m-desc--empty'}">${d.description ? escapeHtml(d.description) : 'No description provided.'}</p>

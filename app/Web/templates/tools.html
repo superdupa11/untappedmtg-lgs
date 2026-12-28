@@ -486,7 +486,7 @@
                         <div class="pc-arch-picker" style="margin-bottom:16px;">
                             <div class="pc-arch-picker-list" id="pcArchDeckList">
                                 {% for d in archidekt_decks %}
-                                <div class="pc-arch-picker-option" data-archidekt-id="{{ d.archidektId }}" data-deck-id="{{ d.deckId }}" data-art-url="{{ d.commanderArtUrl or '' }}"
+                                <div class="pc-arch-picker-option" data-archidekt-id="{{ d.archidektId }}" data-deck-id="{{ d.deckId }}" data-art-url="{{ d.commanderArtUrl or '' }}" data-artist="{{ d.commanderArtist or '' }}"
                                      data-deck-search="{{ (d.name ~ ' ' ~ (d.ownerDisplayName or d.ownerName))|lower }}" data-on-click="toggleArchDeckOption" data-args='["$el"]'>
                                     <div class="pc-arch-picker-check"></div>
                                     <span class="pc-arch-picker-name">{{ d.name }} — {{ d.ownerDisplayName or d.ownerName }}</span>

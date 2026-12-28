@@ -516,6 +516,20 @@ a:hover { text-decoration: underline; color: var(--text); }
 }
 
 .page-container.narrow { max-width: 760px; }
+
+/* Under every page (fan_content_notice in macros/components.html) */
+.fan-notice {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 8px 24px 28px;
+  font-size: 11px;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--text-muted);
+}
+.fan-notice p { margin: 0; }
+.fan-notice p + p { margin-top: 4px; }
+.fan-notice a { color: inherit; text-decoration: underline; }
 /* LGS's Overview leaderboard has eight columns (expand, rank, move, player + four stats) */
 .page-container.narrow.lb-wide { max-width: 960px; }
 
@@ -1169,7 +1183,8 @@ a.stat-card:hover { transform: translateY(-2px); }
 
 .pw-card:hover { transform: translateY(-6px); }
 
-.pw-card--inactive { filter: saturate(0.3); opacity: 0.72; }
+/* Dimmed only: Scryfall doesn't allow changing the colors of card art. */
+.pw-card--inactive { opacity: 0.72; }
 
 /* Inner card body */
 .pw-inner {
@@ -1260,29 +1275,38 @@ a.stat-card:hover { transform: translateY(-2px); }
   z-index: 1;
 }
 
-/* Artist credit (art_credit in macros/components.html): a caption beside the art window, never
-   over the art, so it stays readable whatever the picture. */
+/* Artist credit (art_credit in macros/components.html): a boxed row attached to the bottom of the
+   art window, never over the art, so it stays readable whatever the picture. */
 .art-credit {
   flex-shrink: 0;
+  box-sizing: border-box;
+  padding: 3px 8px;
+  background: var(--surface-3);
+  box-shadow: 0 0 0 1px var(--border);
   font-family: var(--font-ui);
   font-size: 10px;
   line-height: 1.3;
-  min-height: 1.3em;
   color: var(--text-2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.art-credit:empty { display: none; }
+/* Next to a thumbnail instead of under it: a plain line */
+.art-credit--beside { padding: 0; background: none; box-shadow: none; }
 .brush-icon { width: 1.1em; height: 1.1em; margin-right: 0.45em; vertical-align: -0.15em; }
 /* Show the partner's artist while the partner's art is up: revealed over the first commander's,
    or flipped to on /decks. Without :has() the caption just stays on the first artist. */
 .cmdr-caption-partner { display: none; }
 .v3-art-flip.flipped ~ .art-credit .cmdr-caption-primary,
-:is(.v3-art, .gd-winner-art):has(.cmdr-partner-overlay.revealed) ~ .art-credit .cmdr-caption-primary { display: none; }
+.dcard-m-art:has(.art-flip.flipped) ~ .art-credit .cmdr-caption-primary,
+:is(.v3-art, .gd-winner-art, .classic-deck-art):has(.cmdr-partner-overlay.revealed) ~ .art-credit .cmdr-caption-primary { display: none; }
 .v3-art-flip.flipped ~ .art-credit .cmdr-caption-partner,
-:is(.v3-art, .gd-winner-art):has(.cmdr-partner-overlay.revealed) ~ .art-credit .cmdr-caption-partner { display: inline; }
+.dcard-m-art:has(.art-flip.flipped) ~ .art-credit .cmdr-caption-partner,
+:is(.v3-art, .gd-winner-art, .classic-deck-art):has(.cmdr-partner-overlay.revealed) ~ .art-credit .cmdr-caption-partner { display: inline; }
 
-.pw-art-credit { width: 90%; align-self: center; margin-block: 2px 4px; }
+/* 1px below the art, so the two outlines share a line (the art link has 4px below it) */
+.pw-art-credit { width: 90%; align-self: center; margin-block: -3px 5px; }
 
 /* Some of Scryfall's art crops keep a sliver of the card's frame along an edge. Art in a card's art
    window is drawn 7% larger than the window, which clips it, so those slivers fall outside. */
@@ -1744,7 +1768,7 @@ a.stat-card:hover { transform: translateY(-2px); }
   flex-shrink: 0;
 }
 .v3-art-img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.v3-art-credit { width: 85%; align-self: center; margin-top: 4px; }
+.v3-art-credit { width: 85%; align-self: center; margin-top: 1px; }
 .v3-art-credit + .v3-body { padding-top: 6px; }
 
 .v3-body {
@@ -2276,7 +2300,9 @@ a.stat-card:hover { transform: translateY(-2px); }
   /* The desktop top nav is fully replaced by the mobile shell (.mhead header, .qa bottom
      bar, .drawer) below 769px — see the "MOBILE SHELL" block further down this file. */
   .nav { display: none; }
-  .page-container { padding: 68px 16px 118px; }
+  .page-container { padding: 68px 16px 24px; }
+  /* Ends above the floating bar (.qa) */
+  .fan-notice { padding: 0 16px 118px; }
   .page-title { font-size: 20px; }
   .form-grid { grid-template-columns: 1fr; }
   .deck-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 200px)); gap: 14px; justify-content: center; }
@@ -2299,7 +2325,7 @@ a.stat-card:hover { transform: translateY(-2px); }
   /* No height to spare for a caption as well, so the credit takes the type line's strip. */
   .pw-art-credit {
     width: 100%; margin: 0; padding: 2px 8px; font-size: 9px;
-    background: var(--surface-3); border-block: 1px solid var(--border);
+    box-shadow: none; border-block: 1px solid var(--border);
   }
   .pw-art-credit + .pw-typeline { display: none; }
   .pw-ability { gap: 5px; padding: 2px 8px; }
@@ -2636,11 +2662,12 @@ a.stat-card:hover { transform: translateY(-2px); }
   text-overflow: ellipsis;
 }
 
-/* Artist credit — last line of the text box, on its solid background */
+/* Artist credit — a row of its own along the bottom of the text box, out to its edges */
 .bc-art-credit {
-  margin-top: 2px;
-  padding-top: 4px;
+  margin: 4px -30px -8px -10px;
+  padding: 4px 30px 4px 10px;
   border-top: 1px solid var(--border);
+  box-shadow: none;
   font-size: 9.5px;
 }
 
@@ -3555,6 +3582,7 @@ body.shell-locked { overflow: hidden; }
   .dcard-m .dcard-m-n { min-width: 0; font-size: 11.5px; font-weight: 800; letter-spacing: var(--track-label); text-transform: uppercase; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .dcard-m .dcard-m-art { width: 85%; align-self: center; flex-shrink: 0; aspect-ratio: 626 / 457; background: repeating-linear-gradient(135deg, var(--stripe-a), var(--stripe-a) 6px, var(--stripe-b) 6px, var(--stripe-b) 12px); box-shadow: 0 0 0 1px var(--border); position: relative; overflow: hidden; }
   .dcard-m .dcard-m-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .dcard-m .dcard-m-credit { width: 85%; align-self: center; margin-top: 1px; padding: 2px 6px; font-size: 9px; }
   .dcard-m .dcard-m-o { flex-shrink: 0; padding: 4px 8px 0; font-size: 10px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .dcard-m .dcard-m-text { flex: 1; min-height: 0; margin: 4px 6px 6px; display: flex; flex-direction: column; background: var(--surface-3); border: 1px solid var(--outline); border-radius: var(--radius-input); overflow: hidden; }
   .dcard-m .dcard-m-desc { flex: 0 1 auto; min-height: 0; margin: 0; padding: 4px 6px 0; font-size: 9.5px; line-height: 1.35; color: var(--text-2); overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
@@ -3565,6 +3593,13 @@ body.shell-locked { overflow: hidden; }
   @container (min-width: 184px) { .dcard-m .dcard-m-desc { -webkit-line-clamp: 4; } }
   @container (min-width: 201px) { .dcard-m .dcard-m-desc { -webkit-line-clamp: 5; } }
   @container (min-width: 217px) { .dcard-m .dcard-m-desc { -webkit-line-clamp: 6; } }
+  /* The artist's name takes the room of one of those lines */
+  .dcard-m .dcard-m-credit ~ .dcard-m-text .dcard-m-desc { display: none; }
+  @container (min-width: 151px) { .dcard-m .dcard-m-credit ~ .dcard-m-text .dcard-m-desc { display: -webkit-box; -webkit-line-clamp: 1; } }
+  @container (min-width: 168px) { .dcard-m .dcard-m-credit ~ .dcard-m-text .dcard-m-desc { -webkit-line-clamp: 2; } }
+  @container (min-width: 184px) { .dcard-m .dcard-m-credit ~ .dcard-m-text .dcard-m-desc { -webkit-line-clamp: 3; } }
+  @container (min-width: 201px) { .dcard-m .dcard-m-credit ~ .dcard-m-text .dcard-m-desc { -webkit-line-clamp: 4; } }
+  @container (min-width: 217px) { .dcard-m .dcard-m-credit ~ .dcard-m-text .dcard-m-desc { -webkit-line-clamp: 5; } }
   .dcard-m .dcard-m-desc--empty { color: var(--text-muted); font-style: italic; }
   .dcard-m .dcard-m-stats { flex-shrink: 0; margin-top: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 3px 0; border-top: 1px solid var(--border); }
   .dcard-m .dcard-m-stat { min-width: 0; display: flex; flex-direction: column; align-items: center; }

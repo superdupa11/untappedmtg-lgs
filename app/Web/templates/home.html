@@ -1,6 +1,6 @@
 {% extends "layout.html" %}
 {% from "macros/game_card.html" import render as game_card %}
-{% from "macros/components.html" import favorite_card_position, favorite_card_art_url, identity_ring, identity_glow, color_dots, art_credit %}
+{% from "macros/components.html" import favorite_card_position, favorite_card_art_url, identity_ring, identity_glow, color_dots, art_credit, art_title %}
 
 {% block page_title %}Home{% endblock %}
 
@@ -108,7 +108,7 @@
         <div class="sechead"><h3 style="font-size:13px;font-weight:800;letter-spacing:var(--track-head);text-transform:uppercase;color:var(--gold);margin:0">Recent Games</h3><a href="/games" style="font-size:11px;color:var(--text-muted)">View all</a></div>
         {% for game in my_recent_games[:3] %}
         <a class="rowcard" href="/games/{{ game.gameId }}" data-recent='{{ {"type": "game", "label": "Game #" ~ game.gameId, "url": "/games/" ~ game.gameId} | tojson }}'>
-            <div class="art" {% if game.winnerCommanderArtUrl %}style="background-image:url('{{ game.winnerCommanderArtUrl }}');"{% endif %}></div>
+            <div class="art"{{ art_title(game.winnerCommanderArtist) }} {% if game.winnerCommanderArtUrl %}style="background-image:url('{{ game.winnerCommanderArtUrl }}');"{% endif %}></div>
             <div class="body">
                 <div class="t">{{ (game.players | selectattr('deckId','equalto',game.winningDeckId) | map(attribute='deckName') | first) or ('Game #' ~ game.gameId) }}</div>
                 <div class="s">{% set my_row = (game.players | selectattr('playerId','equalto', current_user.player_id) | first) if current_user.player_id else none %}{% if my_row and my_row.won %}Won{% elif my_row %}Lost{% else %}Played{% endif %} · {{ game.players | length }} players{% if game.gameTime %} · {{ game.gameTime }}{% endif %}{% if game.createDate %} · {{ game.createDate }}{% endif %}</div>
@@ -122,7 +122,7 @@
         <div class="sechead"><h3 style="font-size:13px;font-weight:800;letter-spacing:var(--track-head);text-transform:uppercase;color:var(--gold);margin:0">Deck Leaderboard</h3><a href="/deck-leaderboard" style="font-size:11px;color:var(--text-muted)">Browse all</a></div>
         {% for d in deck_lb.winRate[:3] %}
         <a class="rowcard" href="/decks/{{ d.deckId }}" data-recent='{{ {"type": "deck", "label": d.name, "url": "/decks/" ~ d.deckId} | tojson }}'>
-            <div class="art" {% if d.commanderArtUrl %}style="background-image:url('{{ d.commanderArtUrl }}');"{% endif %}></div>
+            <div class="art"{{ art_title(d.commanderArtist) }} {% if d.commanderArtUrl %}style="background-image:url('{{ d.commanderArtUrl }}');"{% endif %}></div>
             <div class="body">
                 <div class="t">{{ loop.index }} · {{ d.name }}</div>
                 <div class="s">{{ d.ownerDisplayName or d.ownerName }} · {{ d.gamesCount }} games</div>

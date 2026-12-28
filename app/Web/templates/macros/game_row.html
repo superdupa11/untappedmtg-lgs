@@ -1,4 +1,4 @@
-{% from "macros/components.html" import identity_ring %}
+{% from "macros/components.html" import identity_ring, art_title %}
 {# ── game_row ──────────────────────────────────────────────────────────────
    A game on the phone's /games list: who won with what, then a row per seat with its deck
    and how it went out (the winner's row has their final life). The whole card links to the game.
@@ -13,7 +13,7 @@
 <a class="gamerow" href="/games/{{ game.gameId }}" data-recent='{{ {"type": "game", "label": "Game #" ~ game.gameId, "url": "/games/" ~ game.gameId} | tojson }}'>
     <div class="gr-top">
         {# The winner's art in a ring of the winning deck's colors #}
-        <span class="gr-art id-ring" style="--ring: {{ identity_ring((winner.commanderColors if winner else none) | color_chars) }}"><span class="id-ring__inner" {% if game.winnerCommanderArtUrl %}style="background-image:url('{{ game.winnerCommanderArtUrl }}');"{% endif %}></span></span>
+        <span class="gr-art id-ring"{{ art_title(game.winnerCommanderArtist) }} style="--ring: {{ identity_ring((winner.commanderColors if winner else none) | color_chars) }}"><span class="id-ring__inner" {% if game.winnerCommanderArtUrl %}style="background-image:url('{{ game.winnerCommanderArtUrl }}');"{% endif %}></span></span>
         <div class="gr-body">
             <div class="gr-line">
                 <span class="gr-winner">{% if winner %}<span class="gr-star" aria-label="Winner">★</span> {% for p in winners %}{{ p.displayName or p.playerName }}{% if not loop.last %} &amp; {% endif %}{% endfor %}{% else %}No winner{% endif %}</span>

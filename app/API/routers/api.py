@@ -21,7 +21,6 @@ from Web.routers import home
 
 
 VERSION = "1.1.0"
-scryfall.VERSION = VERSION
 DESCRIPTION = """<a href="https://github.com/superdupa11/untappedmtg-lgs" target="_blank">Github Project</a> \n\nClick here to go back to <a href=/home>home</a>"""
 SUMMARY = "Fun development project to track status for MTG Commander games with my friends!"
 

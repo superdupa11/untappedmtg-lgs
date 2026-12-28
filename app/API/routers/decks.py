@@ -98,6 +98,7 @@ def commander_crop_box(width: int, height: int, planeswalker: bool = False) -> t
 async def get_decks(active:bool = False, owner_id:int = 0, game_format_id:int=0):
     logger.info("/decks")
     parameters = []
+    # commanderArtist is for Upkeep, which credits it on the art from /decks/{deck_id}/commander-image.
     query = """
         SELECT d.DeckID, d.Name, d.Description, d.GameFormatID, RTRIM(gf.GameFormatCode), d.OwnerId, p.PlayerName,
                ci.IdentityCode, d.ManaCost, d.Cost, d.ArchidektID, d.Active, d.ColorIdentityID, d.CMC,
@@ -105,7 +106,8 @@ async def get_decks(active:bool = False, owner_id:int = 0, game_format_id:int=0)
                COALESCE(wins.WinCount, 0) AS WinCount,
                COALESCE(games.GamesCount, 0) AS GamesCount,
                NULL AS WinRate,
-               p.RealName, u.Username
+               p.RealName, u.Username,
+               d.CommanderArtist
         FROM Decks d
         JOIN Players p ON p.PlayerID = d.OwnerID
         JOIN GameFormats gf ON gf.GameFormatID = d.GameFormatID
@@ -134,7 +136,7 @@ async def get_decks(active:bool = False, owner_id:int = 0, game_format_id:int=0)
     if filters:
         query += "WHERE " + "\nAND ".join(filters) + "\n"
     query += 'ORDER BY d.Name, p.PlayerName, d.DeckID'
-    decks:list[dict] = await sql.select(query, headers=['deckId','name','description','gameFormatId','gameFormatCode','ownerId','ownerName','colorIdentity','manaCost','cost','archidektId','active','colorIdentityId','cmc','legalityStatus','illegalCardsJson','winCount','gamesCount','winRate','ownerRealName','ownerUsername'],
+    decks:list[dict] = await sql.select(query, headers=['deckId','name','description','gameFormatId','gameFormatCode','ownerId','ownerName','colorIdentity','manaCost','cost','archidektId','active','colorIdentityId','cmc','legalityStatus','illegalCardsJson','winCount','gamesCount','winRate','ownerRealName','ownerUsername','commanderArtist'],
                                         params=tuple(params))
     for deck in decks:
         deck['winRate'] = percent(deck['winCount'], deck['gamesCount']) if deck['gamesCount'] > 0 else None

@@ -13,6 +13,7 @@ from API.handlers.background_tasks import scryfall_win_condition_updates
 from API.classes.c_auth import get_current_active_user
 from API.classes.c_scryfall import ScryfallInfo, ScryfallAddByOracleId, ScryfallAddByName, trim_print
 from API.handlers.files import atomic_write
+from API.handlers.scryfall_bulk import HEADERS
 from API.handlers.scryfall_images import (
     IMAGE_CACHE_HEADERS,
     IMAGE_SIZE_EXT,
@@ -27,8 +28,6 @@ logger = Logging()
 router = APIRouter(prefix="/api/scryfall", tags=['Scryfall'], dependencies=[Depends(get_current_active_user)])
 public_router = APIRouter(prefix="/api/scryfall-cache", tags=['Scryfall'])
 BASE_URL = "https://api.scryfall.com"
-VERSION = 1.0
-HEADERS = {"User-Agent": f"MTGStatsTrackerApp/{VERSION}", "Accept": "application/json"}
 PRINT_CACHE_TTL = timedelta(days=7)
 
 _SCRYFALL_ID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)

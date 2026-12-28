@@ -119,6 +119,7 @@ function selectNewFavCard(card) {
     // Served through this app's own image proxy - the CSP's img-src doesn't allow Scryfall's CDN.
     const hasArt = card.image_uris?.art_crop || card.card_faces?.[0]?.image_uris?.art_crop;
     document.getElementById("newFavCardImg").src = hasArt ? `/api/scryfall-cache/image/${card.id}?size=art_crop&face=front` : "";
+    document.getElementById("newFavCardImg").title = card.artist ? `Art by ${card.artist}` : "";
     document.getElementById("newFavCardName").textContent = card.name;
     document.getElementById("newFavCardPreview").style.display = "flex";
 }

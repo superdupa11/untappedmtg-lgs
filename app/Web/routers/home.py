@@ -466,6 +466,12 @@ async def central_link_page(request: Request):
     return templates.TemplateResponse(request, "central_link.html", {})
 
 
+@public_router.get("/credits")
+async def credits_page(request: Request):
+    # Upkeep links here, so its address can't change.
+    return templates.TemplateResponse(request, "credits.html", {})
+
+
 @router.get("/home")
 async def home(request: Request, current_user: UserDB = Depends(require_web_login)):
     player_id = current_user.player_id
@@ -1258,6 +1264,13 @@ async def leaderboard(request: Request, cat: str = "overview", sub: str = "mostW
         if active and active_ids:
             rows = [r for r in rows if r.get("playerId") in active_ids]
 
+    try:
+        fav_card_art_map = await get_player_favorite_card_art_map()
+    except Exception:
+        fav_card_art_map = {}
+    for row in rows:
+        row.update(fav_card_art_map.get(row.get("playerId"), {}))
+
     return templates.TemplateResponse(request, "leaderboard.html", {
         "categories": _LB_CATEGORIES,
         "overview_sorts": _LB_OVERVIEW_SORTS,
@@ -1511,7 +1524,7 @@ async def deck_edit_page(request: Request, deck_id: int):
         # (single-row, low blast radius) to pre-populate the commander sections of the edit form.
         try:
             full_deck = await get_deck(deck_id)
-            for key in ('commander2Name', 'commander2Artist', 'commander2SetCode', 'commander2ImageUrl',
+            for key in ('commander2Name', 'commanderArtist', 'commander2Artist', 'commander2SetCode', 'commander2ImageUrl',
                         'commanderArtUrl', 'commander2ArtUrl',
                         'commanderImageScryfallId', 'commander2ImageScryfallId'):
                 deck[key] = full_deck.get(key)

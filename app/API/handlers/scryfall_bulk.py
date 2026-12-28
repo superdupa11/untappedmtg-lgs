@@ -23,7 +23,8 @@ BULK_DATA_FILE = f"{BULK_DATA_DIR}/default-cards.jsonl"
 LEGACY_BULK_DATA_FILE = f"{BULK_DATA_DIR}/default-cards.json"
 LAST_REFRESH_FILE = f"{BULK_DATA_DIR}/last_refresh.json"
 SCRYFALL_BULK_DATA_URL = "https://api.scryfall.com/bulk-data"
-HEADERS = {"User-Agent": "MTGStatsTrackerApp/1.0", "Accept": "application/json"}
+# Scryfall wants every request to name the app that sends it (https://scryfall.com/docs/api).
+HEADERS = {"User-Agent": "UntappedMTG-LGS/1.0", "Accept": "application/json"}
 
 DEFAULT_REFRESH_FREQUENCY_HOURS = 24
 DEFAULT_REFRESH_TIME = "04:00"

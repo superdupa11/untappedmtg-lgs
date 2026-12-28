@@ -309,7 +309,7 @@ async function loadNavAvatarArt(playerId) {
         const y = player.favoriteCardArtFocusY ?? 50;
         const el = document.getElementById("navUserAvatar");
         if (el) {
-            el.innerHTML = `<img class="nav-user-avatar-img" src="/api/scryfall-cache/image/${player.favoriteCardScryfallId}?size=art_crop&face=${player.favoriteCardFace === 'back' ? 'back' : 'front'}" style="object-position:${x}% ${y}%;" alt="">`;
+            el.innerHTML = `<img class="nav-user-avatar-img"${artTitle(player.favoriteCardArtist)} src="/api/scryfall-cache/image/${player.favoriteCardScryfallId}?size=art_crop&face=${player.favoriteCardFace === 'back' ? 'back' : 'front'}" style="object-position:${x}% ${y}%;" alt="">`;
         }
     } catch { /* initials fallback is fine */ }
 }

@@ -22,6 +22,7 @@
                 <span>Mana: <span id="scryfallMana{{ slot }}" style="color:var(--text-primary);font-weight:500;"></span></span>
                 <span>CMC: <span id="scryfallCmc{{ slot }}" style="color:var(--text-primary);font-weight:500;"></span></span>
             </div>
+            <div class="art-credit art-credit--beside" id="scryfallArtist{{ slot }}" style="margin-top:6px;"></div>
         </div>
         <button type="button" class="submit-btn" data-on-click="autofillFromScryfall" data-args='{{ [slot] | tojson }}' style="width:auto;padding:0 16px;font-size:13px;flex-shrink:0;">Use This Card</button>
     </div>
@@ -39,7 +40,10 @@
 <div style="margin-top:4px;display:flex;align-items:center;gap:10px;">
     <img id="artPreview{{ slot }}" alt="Commander art" data-on-error="retryImgLoad"
          style="display:none; height:48px; border-radius:6px; border:1px solid var(--border); object-fit:cover;">
-    <span id="artPreviewNote{{ slot }}" style="color:var(--text-muted); font-size:12px;"></span>
+    <div style="min-width:0;">
+        <div class="art-credit art-credit--beside" id="artPreviewCredit{{ slot }}"></div>
+        <span id="artPreviewNote{{ slot }}" style="color:var(--text-muted); font-size:12px;"></span>
+    </div>
 </div>
 {% endmacro %}
 
@@ -187,7 +191,7 @@
     </div>
 </div>
 
-<script type="application/json" id="deck-edit-data">{{ {"colorIdentities": color_identities, "deckId": deck.deckId, "ownerId": deck.ownerId, "hasPartner": (true if deck.commander2ImageUrl else false), "scryfallId1": (deck.commanderImageScryfallId or none), "scryfallId2": (deck.commander2ImageScryfallId or none), "artUrl1": (deck.commanderArtUrl or none), "artUrl2": (deck.commander2ArtUrl or none)} | tojson }}</script>
+<script type="application/json" id="deck-edit-data">{{ {"colorIdentities": color_identities, "deckId": deck.deckId, "ownerId": deck.ownerId, "hasPartner": (true if deck.commander2ImageUrl else false), "scryfallId1": (deck.commanderImageScryfallId or none), "scryfallId2": (deck.commander2ImageScryfallId or none), "artUrl1": (deck.commanderArtUrl or none), "artUrl2": (deck.commander2ArtUrl or none), "artist1": (deck.commanderArtist or none), "artist2": (deck.commander2Artist or none)} | tojson }}</script>
 <script src="/static/pages/deck_edit.js?version={{ asset_version('pages/deck_edit.js') }}"></script>
 
 {% endblock content %}

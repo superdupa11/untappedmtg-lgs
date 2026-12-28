@@ -116,6 +116,7 @@ async function selectCard(slot, idx) {
     document.getElementById(`scryfallCmc${slot}`).textContent = card.cmc ?? "—";
 
     document.getElementById(`scryfallImg${slot}`).src = scryfallCacheUrl(card.id, "art_crop");
+    document.getElementById(`scryfallArtist${slot}`).innerHTML = artistName(card.artist);
     document.getElementById(`scryfallResult${slot}`).style.display = "block";
 
     await loadArtPrints(slot, card);
@@ -139,7 +140,7 @@ async function loadArtPrints(slot, card) {
         if (prints.length === 0) { wrap.style.display = "none"; return; }
 
         grid.innerHTML = prints.map((p, i) =>
-            `<div id="art${slot}_${i}" data-on-click="selectArt" data-args='[${slot}, ${i}]' title="${p.set_name} (${p.released_at?.slice(0,4) || ''})${p._face === 'back' ? ' — back' : ''}"
+            `<div id="art${slot}_${i}" data-on-click="selectArt" data-args='[${slot}, ${i}]' title="${p.set_name} (${p.released_at?.slice(0,4) || ''})${p._face === 'back' ? ' — back' : ''}${p.artist ? ` · Art by ${escapeArtist(p.artist)}` : ''}"
                 style="cursor:pointer;border-radius:6px;overflow:hidden;border:2px solid transparent;flex-shrink:0;transition:border-color .15s,transform .15s;" class="hover-grow">
                 <img src="${scryfallCacheUrl(p.id, 'art_crop', p._face)}" data-on-error="retryImgLoad" style="width:72px;height:52px;object-fit:cover;display:block;">
             </div>`
@@ -157,6 +158,7 @@ function selectArt(slot, idx) {
     grid.querySelectorAll(`[id^='art${slot}_']`).forEach(el => el.style.borderColor = "transparent");
     document.getElementById(`art${slot}_${idx}`).style.borderColor = "var(--gold-edge)";
     document.getElementById(`scryfallImg${slot}`).src = scryfallCacheUrl(print.id, "art_crop", print._face);
+    document.getElementById(`scryfallArtist${slot}`).innerHTML = artistName(print.artist);
     scryfallCard[slot] = { ...scryfallCard[slot], _selectedPrint: print };
 }
 

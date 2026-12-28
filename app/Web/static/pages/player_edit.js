@@ -93,7 +93,7 @@ async function loadFavArtPrints(card, preselectId) {
             return;
         }
         grid.innerHTML = prints.map((p, i) =>
-            `<div id="favArt_${i}" data-on-click="selectFavArt" data-args='[${i}]' title="${p.set_name} (${p.released_at ? p.released_at.slice(0,4) : ''})${p._face === 'back' ? ' — back' : ''}"
+            `<div id="favArt_${i}" data-on-click="selectFavArt" data-args='[${i}]' title="${p.set_name} (${p.released_at ? p.released_at.slice(0,4) : ''})${p._face === 'back' ? ' — back' : ''}${p.artist ? ` · Art by ${escapeArtist(p.artist)}` : ''}"
                 style="cursor:pointer;border-radius:6px;overflow:hidden;border:2px solid transparent;flex-shrink:0;transition:border-color .15s,transform .15s;" class="hover-grow">
                 <img src="/api/scryfall-cache/image/${p.id}?size=art_crop&face=${p._face}" style="width:72px;height:52px;object-fit:cover;display:block;">
             </div>`
@@ -149,6 +149,7 @@ function applyFavArt(scryfallId, face = 'front') {
     document.getElementById('favFocusWrap').style.display = scryfallId ? 'block' : 'none';
     if (!scryfallId) return;
     document.getElementById('favFocusImg').src = `/api/scryfall-cache/image/${scryfallId}?size=art_crop&face=${face}`;
+    document.getElementById('favArtCredit').innerHTML = artistName(favoriteCard.artist);
     updateFavFocusPreview();
 }
 

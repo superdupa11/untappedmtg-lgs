@@ -49,6 +49,27 @@ function colorDots(code, size = 10) {
     return `<span class="cdots" style="--cdot:${size}px">${cs.map(c => `<span class="cdot" style="background:${SEAT_COLORS[c]}"></span>`).join("")}</span>`;
 }
 
+/* Artist credits for client-rendered card art: the JS copy of macros/components.html's brush_icon,
+   art_credit and art_title. Keep the two in sync. */
+const BRUSH_ICON = `<svg class="brush-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M1 1c3.4 0 6.6 1.5 7.2 4.4L5.4 8.2C2.5 7.6 1 4.4 1 1z"/><path d="M8.9 6.1l1.6 1.6-2.8 2.8-1.6-1.6z"/><path d="M11.2 8.4l3.5 4.7a1.15 1.15 0 0 1-1.6 1.6l-4.7-3.5z"/></svg>`;
+function escapeArtist(artist) {
+    return String(artist).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+}
+// A brush and the artist's name, or nothing when there's no artist.
+function artistName(artist) {
+    return artist ? BRUSH_ICON + escapeArtist(artist) : "";
+}
+// A boxed row under an art window. With a partner commander it swaps along with the art.
+function artCredit(artist, cssClass, hasPartner = false, partnerArtist = null) {
+    if (!artist && !partnerArtist) return "";
+    const partner = hasPartner ? `<span class="cmdr-caption-partner">${artistName(partnerArtist)}</span>` : "";
+    return `<div class="art-credit ${cssClass}"><span class="cmdr-caption-primary">${artistName(artist)}</span>${partner}</div>`;
+}
+// The tooltip on art too small for a caption: a title attribute, or nothing when there's no artist.
+function artTitle(artist) {
+    return artist ? ` title="Art by ${escapeArtist(artist)}"` : "";
+}
+
 /* Registering from "/sw.js" (not "/static/sw.js") gives it root scope, so the
    "Install app" prompt is offered on every page, not just /static/*. */
 if ('serviceWorker' in navigator) {

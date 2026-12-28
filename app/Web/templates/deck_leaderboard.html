@@ -1,5 +1,5 @@
 {% extends "layout.html" %}
-{% from "macros/components.html" import identity_ring, color_dots %}
+{% from "macros/components.html" import identity_ring, color_dots, art_title %}
 
 {% macro lb_url(cat, active) %}/deck-leaderboard?cat={{ cat }}&active={{ 'true' if active else 'false' }}{% endmacro %}
 {% set player_lb_url = '/leaderboard?cat=overview&sub=' ~ current_cat ~ '&active=' ~ ('true' if active_only else 'false') %}
@@ -82,7 +82,7 @@
             <div class="rk">
                 <span class="rank-tile{% if rank <= 3 %} r{{ rank }}{% endif %}">{{ rank }}</span>
             </div>
-            <span class="ring-avatar ring-avatar--sq lbav id-ring" style="--ring: {{ identity_ring(d.colorIdentity | color_chars) }}"><span class="id-ring__inner">
+            <span class="ring-avatar ring-avatar--sq lbav id-ring"{{ art_title(d.commanderArtist) }} style="--ring: {{ identity_ring(d.colorIdentity | color_chars) }}"><span class="id-ring__inner">
                 <span>{{ d.name[:2].upper() }}</span>
                 {% if d.commanderArtUrl %}<img loading="lazy" src="{{ d.commanderArtUrl }}" alt="" data-remove-on-error>{% endif %}
             </span></span>
@@ -145,7 +145,7 @@
                         <!-- Deck with image avatar -->
                         <td>
                             <div class="flex-center gap-2">
-                                <span class="ring-avatar ring-avatar--sq id-ring" style="--ring: {{ identity_ring(d.colorIdentity | color_chars) }}"><span class="id-ring__inner">
+                                <span class="ring-avatar ring-avatar--sq id-ring"{{ art_title(d.commanderArtist) }} style="--ring: {{ identity_ring(d.colorIdentity | color_chars) }}"><span class="id-ring__inner">
                                     <span>{{ d.name[:2].upper() }}</span>
                                     {% if d.commanderArtUrl %}<img loading="lazy" src="{{ d.commanderArtUrl }}" alt="" data-remove-on-error>{% endif %}
                                 </span></span>

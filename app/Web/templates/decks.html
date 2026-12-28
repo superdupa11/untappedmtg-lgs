@@ -190,6 +190,7 @@
                 <img src="{{ deck.commanderArtUrl }}" alt="" loading="lazy" data-remove-on-error>
                 {% endif %}
             </div>
+            {{ art_credit(deck.commanderArtist, has_partner=deck.hasCommander2, partner_artist=deck.commander2Artist, css_class='dcard-m-credit') }}
             <div class="dcard-m-o">{{ deck.ownerDisplayName or deck.ownerName }}{% if deck.gameFormatCode %} · {{ deck.gameFormatCode }}{% endif %}</div>
             <div class="dcard-m-text">
                 <p class="dcard-m-desc{% if not deck.description %} dcard-m-desc--empty{% endif %}">{{ deck.description or 'No description provided.' }}</p>

@@ -151,8 +151,23 @@ radial-gradient(circle at 50% 40%, {{ c }}55 0%, {{ c }}18 45%, var(--art-inner)
 <svg class="brush-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M1 1c3.4 0 6.6 1.5 7.2 4.4L5.4 8.2C2.5 7.6 1 4.4 1 1z"/><path d="M8.9 6.1l1.6 1.6-2.8 2.8-1.6-1.6z"/><path d="M11.2 8.4l3.5 4.7a1.15 1.15 0 0 1-1.6 1.6l-4.7-3.5z"/></svg>
 {%- endmacro %}
 
+{# ── Fan content notice ──────────────────────────────────────────────────────
+   What the Fan Content Policy asks fan projects to show, in its own words
+   (https://company.wizards.com/en/legal/fancontentpolicy), and where the card images come from.
+   On every page: layout.html's footer and layout_builder.html. Upkeep shows the same text. #}
+{% macro fan_content_notice() -%}
+<p>UntappedMTG is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.</p>
+<p>Card images from Scryfall.</p>
+{%- endmacro %}
+
+{# ── Artist tooltip ─────────────────────────────────────────────────────────
+   For card art too small for a caption. The page it links to has the full credit. #}
+{% macro art_title(artist) -%}
+{% if artist %} title="Art by {{ artist }}"{% endif %}
+{%- endmacro %}
+
 {# ── Artist credit ──────────────────────────────────────────────────────────
-   A caption that goes next to an art window, never on top of the art. With a partner
+   A boxed row attached to the bottom of an art window, never on top of the art. With a partner
    commander, .art-credit in elderspell.css swaps to the partner's artist while that art shows. #}
 {% macro art_credit(artist, set_code=none, has_partner=false, partner_artist=none, partner_set_code=none, css_class='') -%}
 {% if artist or partner_artist %}

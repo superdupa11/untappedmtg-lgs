@@ -1,6 +1,6 @@
 {% extends "layout.html" %}
 {% from "macros/game_card.html" import render as game_card %}
-{% from "macros/components.html" import favorite_card_art_url, identity_ring, color_dots %}
+{% from "macros/components.html" import favorite_card_art_url, identity_ring, color_dots, art_credit %}
 
 {% block styles %}
 <style>
@@ -65,6 +65,10 @@
 }
 .vault-art--img .id-ring__inner { height: auto; aspect-ratio: auto; }
 .vault-art-img { height: 152px; width: auto; max-width: 340px; object-fit: cover; display: block; }
+@media (min-width: 769px) { .vault-art-img:has(+ .art-credit) { height: 138px; } }
+/* Inside the frame, along the art's bottom edge. As wide as the art, however long the name, and
+   on top of it: the art is drawn larger than its box (elderspell.css). */
+.vault-art-credit { position: relative; width: 0; min-width: 100%; padding: 4px 10px; border-top: 1px solid var(--border); box-shadow: none; font-weight: 500; }
 .vault-name {
   font-size: 30px; font-weight: 800; letter-spacing: var(--track-head); text-transform: uppercase;
   color: var(--gold); line-height: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -189,6 +193,7 @@
                 <div class="id-ring__inner">
                     {% if fav_art %}
                     <img class="vault-art-img" src="{{ fav_art }}" alt="">
+                    {{ art_credit(player.favoriteCardArtist, css_class='vault-art-credit') }}
                     {% else %}
                     <span class="u-outline">{{ (player.realName or player.playerName)[:2].upper() }}</span>
                     {% endif %}

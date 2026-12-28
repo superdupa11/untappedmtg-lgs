@@ -39,6 +39,7 @@ const colors = commanderColors({
 });
 // Each slot's art as saved, shown until a print is picked in that slot's search box.
 let currentArt = { 1: DECK.artUrl1, 2: DECK.artUrl2 };
+const currentArtist = { 1: DECK.artist1, 2: DECK.artist2 };
 
 // Commander art only ever comes from a Scryfall print picked in the search box - there's no
 // free-form image URL, so a deck's art is always a real Magic card. This is the print Save
@@ -71,6 +72,7 @@ function showArtPreview(slot) {
     }
     document.getElementById(`artPreviewNote${slot}`).textContent = art ? "Saves with this deck"
         : src ? "Current art — pick a card and print above to change it" : "No art set — pick a card and print above";
+    document.getElementById(`artPreviewCredit${slot}`).innerHTML = src ? artistName(art ? art.artist : currentArtist[slot]) : "";
 }
 
 function debouncedSearch(slot) {
@@ -158,6 +160,7 @@ async function selectCard(slot, idx) {
     document.getElementById(`scryfallCmc${slot}`).textContent = card.cmc ?? "—";
 
     document.getElementById(`scryfallImg${slot}`).src = scryfallCacheUrl(card.id, "art_crop");
+    document.getElementById(`scryfallArtist${slot}`).innerHTML = artistName(card.artist);
     document.getElementById(`scryfallResult${slot}`).style.display = "block";
     showArtPreview(slot);
 
@@ -182,7 +185,7 @@ async function loadArtPrints(slot, card) {
         if (prints.length === 0) { wrap.style.display = "none"; return; }
 
         grid.innerHTML = prints.map((p, i) =>
-            `<div id="art${slot}_${i}" data-on-click="selectArt" data-args='[${slot}, ${i}]' title="${p.set_name} (${p.released_at?.slice(0,4) || ''})${p._face === 'back' ? ' — back' : ''}"
+            `<div id="art${slot}_${i}" data-on-click="selectArt" data-args='[${slot}, ${i}]' title="${p.set_name} (${p.released_at?.slice(0,4) || ''})${p._face === 'back' ? ' — back' : ''}${p.artist ? ` · Art by ${escapeArtist(p.artist)}` : ''}"
                 style="cursor:pointer;border-radius:6px;overflow:hidden;border:2px solid transparent;flex-shrink:0;transition:border-color .15s,transform .15s;" class="hover-grow">
                 <img src="${scryfallCacheUrl(p.id, 'art_crop', p._face)}" data-on-error="retryImgLoad" style="width:72px;height:52px;object-fit:cover;display:block;">
             </div>`
@@ -200,6 +203,7 @@ function selectArt(slot, idx) {
     grid.querySelectorAll(`[id^='art${slot}_']`).forEach(el => el.style.borderColor = "transparent");
     document.getElementById(`art${slot}_${idx}`).style.borderColor = "var(--gold-edge)";
     document.getElementById(`scryfallImg${slot}`).src = scryfallCacheUrl(print.id, "art_crop", print._face);
+    document.getElementById(`scryfallArtist${slot}`).innerHTML = artistName(print.artist);
     scryfallCard[slot] = { ...scryfallCard[slot], _selectedPrint: print };
     showArtPreview(slot);
 }

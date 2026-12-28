@@ -1,5 +1,5 @@
 {% extends "layout.html" %}
-{% from "macros/register.html" import checks, app_stores, github_button %}
+{% from "macros/register.html" import checks, app_stores %}
 
 {# mode, from API/handlers/accounts.py: "setup" (nobody has an account yet, so this makes the first
    Admin), "code" (a code emailed to them proves their address), or "approval" (staff let them in). #}
@@ -91,39 +91,22 @@
     </section>
 
     {% if not setup %}
-    <div class="reg-side">
-        <section class="card reg-panel">
-            <picture class="reg-pic">
-                <source media="(max-width: 768px)" srcset="/static/promo/upkeep-phone.webp?version={{ asset_version('promo/upkeep-phone.webp') }}">
-                <img src="/static/promo/upkeep-tablet.webp?version={{ asset_version('promo/upkeep-tablet.webp') }}" loading="lazy" alt="Upkeep, the app: players' life totals, each facing its own seat">
-            </picture>
-            <div class="reg-text">
-                <div>
-                    <h2 class="reg-h2">Play with Upkeep</h2>
-                    <p class="reg-lead">The app that keeps score at the table.</p>
-                </div>
-                {{ checks(["Life, poison and commander damage for every seat, turned to face each player",
-                           "A damage log, a turn timer and a D20",
-                           "Sign in to save your games to this site"]) }}
-                {{ app_stores() }}
+    <section class="card reg-panel">
+        <picture class="reg-pic">
+            <source media="(max-width: 768px)" srcset="/static/promo/upkeep-phone.webp?version={{ asset_version('promo/upkeep-phone.webp') }}" width="1200" height="598">
+            <img src="/static/promo/upkeep-tablet.webp?version={{ asset_version('promo/upkeep-tablet.webp') }}" width="1200" height="900" loading="lazy" alt="Upkeep, the app: four players' life totals, each facing its own seat">
+        </picture>
+        <div class="reg-text">
+            <div>
+                <h2 class="reg-h2">Play with Upkeep</h2>
+                <p class="reg-lead">The app that keeps score at the table.</p>
             </div>
-        </section>
-        <section class="card reg-panel">
-            <div class="reg-pic reg-pic--top">
-                <img src="/static/promo/site-event.webp?version={{ asset_version('promo/site-event.webp') }}" loading="lazy" alt="An event's page on a site like this one: the champion, the top four and the group standings">
-            </div>
-            <div class="reg-text">
-                <div>
-                    <h2 class="reg-h2">Host your own site</h2>
-                    <p class="reg-lead">Get a site like this one for your store or pod, free and open source.</p>
-                </div>
-                {{ checks(["Every player, deck and game, with leaderboards and ratings",
-                           "Events with round robin or Swiss rounds, then a playoff bracket",
-                           "Runs on a server with Docker. The setup guide is on GitHub"]) }}
-                {{ github_button() }}
-            </div>
-        </section>
-    </div>
+            {{ checks(["Life, poison and commander damage for every seat, turned to face each player",
+                       "A damage log, a turn timer and a D20",
+                       "Sign in to save your games to this site"]) }}
+            {{ app_stores() }}
+        </div>
+    </section>
     {% endif %}
 </div>
 </div>

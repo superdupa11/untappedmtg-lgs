@@ -9,6 +9,10 @@ function openLogin() {
     setTimeout(() => document.getElementById("loginUsername").focus(), 100);
 }
 
+document.addEventListener("DOMContentLoaded", () => {
+    if (document.querySelector("[data-open-login]")) openLogin();  // sign_in_required.html
+});
+
 function closeLogin() {
     document.getElementById("loginModal").classList.remove("open");
 }

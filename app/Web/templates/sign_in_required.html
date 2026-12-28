@@ -2,7 +2,7 @@
 
 {% block content %}
 <div class="page-container">
-    <div class="card">
+    <div class="card"{% if open_login %} data-open-login{% endif %}>
         <div class="empty-state">
             <div class="empty-state-icon">🔒</div>
             <div class="empty-state-text">
@@ -13,6 +13,7 @@
                 {% endif %}
             </div>
             <button class="submit-btn" style="margin-top:16px;max-width:200px;" data-on-click="openLogin">Sign In</button>
+            {% if not admin_required %}<div style="margin-top:14px;font-size:13px;">New here? <a href="/register" style="color:var(--gold);">Create an account</a></div>{% endif %}
         </div>
     </div>
 </div>

@@ -263,6 +263,9 @@ def updator_id(user: User | None) -> str | None:
     return f"WEB:{user.username}"[:50]
 
 
+RETURNING_COOKIE = "returning"  # set by signing in: this browser's owner already has an account
+
+
 class WebAuthRequired(Exception):
     """Raised by the Web-layer (cookie-based) auth dependencies below. Unlike the header-based
     dependencies above (which 401/403 as JSON, fine for API clients), a plain page navigation

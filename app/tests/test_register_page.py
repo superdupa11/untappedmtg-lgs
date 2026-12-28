@@ -2,10 +2,12 @@
 import re
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import API.handlers.accounts as accounts
-from API.classes.c_auth import ROLE_PLAYER, UserDB
+from API.classes.c_auth import RETURNING_COOKIE, ROLE_PLAYER, UserDB, WebAuthRequired
+from API.routers import api
 from Web.routers import home
 
 WEB = Path(home.__file__).resolve().parent.parent
@@ -39,6 +41,26 @@ class RegisterPageTests(unittest.IsolatedAsyncioTestCase):
                     patch.object(accounts, "register_mode", AsyncMock(return_value=mode)):
                 await home.register_page(None, "/events/4", None)
                 self.assertEqual(render.call_args.args[1:], ("register.html", {"mode": mode}))
+
+    async def opened(self, path, cookies=(), setup=False, admin_required=False):
+        """Where a guest who opens `path` goes, or what the page they get there is told."""
+        request = SimpleNamespace(url=SimpleNamespace(path=path), cookies=dict.fromkeys(cookies, "1"))
+        with patch.object(home.templates, "TemplateResponse") as render, \
+                patch.object(accounts, "setup_needed", AsyncMock(return_value=setup)):
+            answer = await api.web_auth_required(request, WebAuthRequired(admin_required))
+        return render.call_args.args[2] if render.called else answer.headers["location"]
+
+    async def test_the_front_door(self):
+        self.assertEqual(await self.opened("/home"), "/register")
+        self.assertTrue((await self.opened("/home", [RETURNING_COOKIE]))["open_login"])
+        self.assertEqual(await self.opened("/home", [RETURNING_COOKIE], setup=True), "/register")
+
+    async def test_other_pages_ask_a_guest_to_sign_in(self):
+        for path, admin in (("/decks/create", False), ("/admin", True)):
+            for cookies in ([], [RETURNING_COOKIE]):
+                with self.subTest(path=path, cookies=cookies):
+                    self.assertEqual(await self.opened(path, cookies, admin_required=admin),
+                                     {"admin_required": admin, "open_login": False})
 
     def test_the_page_has_every_field_its_scripts_use(self):
         ids = {found for template in ("register.html", "layout.html")

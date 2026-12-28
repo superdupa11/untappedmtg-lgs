@@ -80,6 +80,9 @@ async def get_access_token(request: Request, response: Response, form_data: OAut
         # (SERVER_INFO_SECURE_COOKIES=true) once this sits behind TLS.
         secure=cf.load_config('Server-Info').get('secure_cookies', False),
     )
+    # Outlives the sign-in: someone who's signed out gets the sign-in dialog at the site's front
+    # door, and someone new gets the Register page (api.py's web_auth_required).
+    response.set_cookie(c.RETURNING_COOKIE, "1", max_age=365 * 86400, httponly=True, samesite="lax")
     return {"access_token": access_token, "token_type": "bearer", "player_id": user.player_id, "role_id": user.role_id, "role_name": user.role_name}
 
 

@@ -1,5 +1,5 @@
 /* The Register pages (register.html, Tududi 487): Central's explains where an account comes from,
-   the LGS's has the form. Both show Upkeep and how to host a site (macros/register.html).
+   the LGS's has the form. Both show Upkeep (macros/register.html), and Central's how to host a site.
    Byte-identical in UntappedMTG Central and the LGS. */
 
 .page-container.reg-page { max-width: 1120px; }
@@ -74,7 +74,7 @@ a.reg-store:hover { border-color: var(--gold-edge); text-decoration: none; }
 .reg-row--pic-first .reg-pic { order: -1; }
 .reg-text { display: flex; flex-direction: column; gap: 20px; }
 
-/* ── LGS: the form, with a panel for each beside it ── */
+/* ── LGS: the form, with Upkeep beside it ── */
 .reg-split { display: grid; grid-template-columns: 440px minmax(0, 1fr); gap: 28px; padding-bottom: 24px; }
 .reg-split--alone { grid-template-columns: minmax(0, 480px); justify-content: center; }
 .reg-form { align-self: start; padding: 28px; }
@@ -86,12 +86,9 @@ a.reg-store:hover { border-color: var(--gold-edge); text-decoration: none; }
 .reg-hint code { font-family: var(--font-mono); color: var(--text); white-space: nowrap; }
 .reg-error { margin-bottom: 12px; font-size: 13px; color: var(--danger); }
 .reg-code { font-family: var(--font-mono); font-size: 22px; letter-spacing: 0.3em; text-align: center; }
-.reg-side { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
-.reg-panel { flex: 1 0 auto; display: flex; }
-.reg-panel .reg-pic { position: relative; flex: 0 0 236px; background: #000; border-right: 1px solid var(--border); }
-.reg-panel .reg-pic img { position: absolute; inset: 0; height: 100%; object-fit: cover; object-position: 0 50%; }
-.reg-panel .reg-pic--top img { object-position: 0 0; }
-.reg-panel .reg-text { flex: 1; min-width: 0; justify-content: center; gap: 14px; padding: 22px 24px; }
+.reg-panel { display: flex; flex-direction: column; min-width: 0; }
+.reg-panel .reg-pic { background: #000; border-bottom: 1px solid var(--border); }
+.reg-panel .reg-text { flex: 1; justify-content: center; gap: 14px; padding: 22px 24px; }
 .reg-panel .reg-h2 { font-size: 19px; line-height: 1.25; }
 .reg-panel .reg-lead { margin-top: 4px; font-size: 15px; }
 .reg-panel .reg-checks li { font-size: 14px; }
@@ -113,12 +110,8 @@ a.reg-store:hover { border-color: var(--gold-edge); text-decoration: none; }
   .reg-row .reg-lead { font-size: 18px; }
   .reg-device { border-radius: 18px; padding: 6px; }
   .reg-device img { border-radius: 12px; }
-  .reg-split, .reg-side { gap: 24px; }
+  .reg-split { gap: 24px; }
   .reg-form { padding: 24px 20px; }
-  .reg-panel { flex-direction: column; }
-  .reg-panel .reg-pic { flex-basis: 178px; border-right: 0; border-bottom: 1px solid var(--border); }
-  .reg-panel .reg-pic img { object-position: 50% 50%; }
-  .reg-panel .reg-pic--top img { object-position: 0 0; }
   .reg-panel .reg-text { padding: 20px; }
   .reg-store { flex: 1 1 0; }
   .reg-panel .reg-store { min-width: 0; }

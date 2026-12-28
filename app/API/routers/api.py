@@ -17,7 +17,7 @@ import API.handlers.config as cf
 import API.handlers.secret_check as secret_check
 import API.handlers.sql_handler as sql
 import API.handlers.scryfall_bulk as scryfall_bulk
-from API.classes.c_auth import get_current_active_user, WebAuthRequired
+from API.classes.c_auth import get_current_active_user, RETURNING_COOKIE, WebAuthRequired
 from Web.routers import home
 
 
@@ -116,11 +116,14 @@ async def web_auth_required(request: Request, exc: WebAuthRequired):
     """Every Web page embeds real data server-side, so there's no auth-free page to redirect
     an unauthenticated visitor to — render sign-in-required.html in place instead (still status
     401 so it isn't mistaken for a normal 200 response by anything scraping/monitoring the site).
-    On a site nobody has an account on yet, there's nothing to sign in to, so it's off to set it up."""
-    if await accounts.setup_needed():
+    On a site nobody has an account on yet, there's nothing to sign in to, so it's off to set it up.
+    /home is the front door (index below), so it does more: Register for someone new, and the
+    sign-in dialog already open for someone who has signed in on this browser before."""
+    front_door = request.url.path == "/home"
+    if await accounts.setup_needed() or (front_door and RETURNING_COOKIE not in request.cookies):
         return RedirectResponse("/register")
     return home.templates.TemplateResponse(
-        request, "sign_in_required.html", {"admin_required": exc.admin_required}, status_code=401)
+        request, "sign_in_required.html", {"admin_required": exc.admin_required, "open_login": front_door}, status_code=401)
 
 
 @app.exception_handler(Exception)

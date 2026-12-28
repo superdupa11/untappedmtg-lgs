@@ -1,5 +1,5 @@
 """Runs RSVPs on the configured test database, then rolls everything back: RSVPing, the waitlist, selling
-out, entering players, the payload Central gets and the changes it sends back. The unit tests use no
+out, guests, entering players, the payload Central gets and the changes it sends back. The unit tests use no
 database. Refuses the prod database.
 
 Run from the repo root: .venv/bin/python tests/parity/event_rsvps.py
@@ -172,14 +172,97 @@ async def run() -> None:
             assert await line(hg) == ([b, c], [d])
             print("ok  in a team format each player RSVPs, and a team takes two spots")
 
+            async def named_line(event):
+                found = await er.lineup(await tm.load_tournament(event))
+                return [[r["displayName"] if "guest" in r else r["player"] for r in found[k]] for k in ("going", "waiting")]
+
+            async def guest_id(event, name):
+                [found] = [g["guest"] for g in await er.guests(event) if g["displayName"] == name]
+                return found
+
+            async def player_count():
+                [found] = await sql.select("SELECT COUNT(*) FROM Players", headers=["n"])
+                return found["n"]
+
+            event = await tm.create_tournament("Guests", duel["id"], TODAY, 1, 1, 0, capacity=3, rsvp_mode="Waitlist")
+            await er.set_rsvp(event, a, True, "t")
+            await place(event, a)
+            keys = {name: await er.set_guest_rsvp(event, None, True, f" {name} ") for name in ("Zed Q", "Yan Q", "Wes Q")}
+            for n, name in enumerate(keys, start=100):
+                await sql.execute_ok("UPDATE TournamentGuestRSVPs SET RsvpAt = CURRENT_TIMESTAMP + ? * INTERVAL '1 second' "
+                                     "WHERE TournamentID = ? AND GuestName = ?", (n, event, name))
+            assert len(set(keys.values())) == 3 and await named_line(event) == [[a, "Zed Q", "Yan Q"], ["Wes Q"]]
+            assert await er.set_guest_rsvp(event, keys["Zed Q"], True, "Someone Else") == keys["Zed Q"], "saying it twice changes nothing"
+            await refused(er.set_guest_rsvp(event, None, True, "zed q"), "already has that name")
+            [mine] = [r for r in await er.rows(event) if r["player"] == a]
+            await refused(er.set_guest_rsvp(event, None, True, mine["displayName"].upper()), "already has that name")
+            await refused(er.set_guest_rsvp(event, None, True, " "), "Enter your name")
+            said = await er.guest_answer(event, keys["Wes Q"])
+            assert (said["state"], said["name"]) == ("waiting", "Wes Q") and said["text"].startswith("You're number 1")
+            assert (await er.guest_answer(event, None))["button"] == "Join the waitlist"
+            assert (await er.guest_answer(event, "made-up"))["name"] is None
+            with patch.object(er, "MAX_GUESTS", 3):
+                await refused(er.set_guest_rsvp(event, None, True, "Vic Q"), "can't take more guests")
+            assert await er.set_guest_rsvp(event, keys["Yan Q"], False) is None
+            assert await named_line(event) == [[a, "Zed Q", "Wes Q"], []]
+            assert (await er.guest_answer(event, keys["Yan Q"]))["name"] is None, "nothing of a canceled guest is kept"
+            [listed] = [t for t in await tm.list_tournaments() if t["tournamentId"] == event]
+            sent = await payload(event)
+            assert listed["rsvpCount"] == 3 and len(sent["rsvps"]) == 1 and " Q'" not in repr(sent), "guests' names stay here"
+            print("ok  guests RSVP with a name, share the line, cancel with their own key, and aren't sent to Central")
+
+            before = await player_count()
+            zed, wes = await guest_id(event, "Zed Q"), await guest_id(event, "Wes Q")
+            await refused(er.match_guest(event, 0, b, None, "t"), "isn't on the list")
+            await er.set_rsvp(event, b, True, "t")
+            await sql.execute_ok("UPDATE TournamentRSVPs SET RsvpAt = RsvpAt + INTERVAL '1 hour' WHERE TournamentID = ? AND PlayerID = ?", (event, b))
+            assert await er.match_guest(event, zed, b, None, "t") == b
+            assert await named_line(event) == [[a, b, "Wes Q"], []], "b keeps the earlier of their two places"
+            assert (await er.guest_answer(event, keys["Zed Q"]))["state"] == "going", "the phone still knows its RSVP"
+            await refused(er.match_guest(event, zed, c, None, "t"), "isn't on the list")
+            await tm.add_entrant(event, "B", [(b, None)])
+            assert (await er.guest_answer(event, keys["Zed Q"]))["state"] == "entered"
+            await refused(er.match_guest(event, wes, b, None, "t"), "already checked in")
+            [existing] = await sql.select("SELECT PlayerName FROM Players WHERE PlayerID = ?", headers=["name"], params=(c,))
+            await refused(er.match_guest(event, wes, None, existing["name"].lower(), "t"), "already a player called")
+            assert await player_count() == before, "nothing refused leaves a player behind"
+            made = await er.match_guest(event, wes, None, "Wes Quill", "t")
+            [new] = await sql.select("SELECT PlayerName, Active, PlayerUUID FROM Players WHERE PlayerID = ?", headers=["name", "active", "uuid"], params=(made,))
+            assert (new["name"], new["active"]) == ("Wes Quill", True) and await line(event) == ([a, made], [])
+            assert new["uuid"] in {r["playerUuid"] for r in (await payload(event))["rsvps"]}, "a matched guest syncs like anyone"
+            await er.set_guest_rsvp(event, keys["Wes Q"], False)
+            assert await line(event) == ([a], []), "they can still cancel from their phone"
+            await er.set_guest_rsvp(event, keys["Wes Q"], True, "ignored")
+            assert sorted((await line(event))[0]) == sorted([a, made])
+            late = await er.set_guest_rsvp(event, None, True, "Late Q")
+            for p in (a, made):
+                await tm.add_entrant(event, f"P{p}", [(p, None)])
+            await refused(er.match_guest(event, await guest_id(event, "Late Q"), c, None, "t"), "event is full")
+            await tm.start_tournament(event)
+            await refused(er.set_guest_rsvp(event, None, True, "Too Late"), "isn't taking RSVPs")
+            assert (await er.guest_answer(event, late))["state"] == "closed"
+            print("ok  staff match a guest to a player, or make one, at the same place in line")
+
+            pair = await tm.create_tournament("2HG guests", teams["id"], TODAY, 1, 1, 0, capacity=2, rsvp_mode="SoldOut")
+            for name in ("Zed Q", "Yan Q", "Wes Q", "Vic Q"):
+                await er.set_guest_rsvp(pair, None, True, name)
+            await refused(er.set_guest_rsvp(pair, None, True, "Uma Q"), "sold out")
+            await er.match_guest(pair, await guest_id(pair, "Zed Q"), a, None, "t")
+            await er.remove_guest(pair, await guest_id(pair, "Yan Q"), "t")
+            found = await er.lineup(await tm.load_tournament(pair))
+            assert len(found["going"]) == 3 and [r["player"] for r in found["going"] if "guest" not in r] == [a] and not found["entered"]
+            print("ok  guests take a team event's spots too, and staff can take them off")
+
             past = await tm.create_tournament("Past", duel["id"], TODAY - timedelta(days=1), 1, 1, 0, rsvp_mode="Waitlist")
             await refused(er.set_rsvp(past, a, True, "t"), "isn't taking RSVPs")
             settings = {"name": "FNM", "gameFormatId": duel["id"], "startTime": None, "bestOf": 1, "groupCount": 1, "playoffSize": 0,
                         "pairing": "RoundRobin", "roundCount": None, "capacity": None, "limitedType": None, "setCode": None, "rsvpMode": "Waitlist"}
             weekly = await es.create_series(settings, TODAY)
             await er.set_rsvp(weekly[4], a, True, "t")
-            assert await es.stop_series(weekly[0]) == 10
-            assert [x["tournamentId"] for x in (await es.series_of(weekly[0]))["later"]] == [weekly[4]]
+            await er.set_guest_rsvp(weekly[6], None, True, "Zed Q")
+            assert [x["rsvpCount"] for x in (await es.series_of(weekly[0]))["later"]].count(1) == 2
+            assert await es.stop_series(weekly[0]) == 9
+            assert [x["tournamentId"] for x in (await es.series_of(weekly[0]))["later"]] == [weekly[4], weekly[6]]
             print("ok  weekly dates take RSVPs, and stopping keeps a date someone RSVP'd to")
             raise _Undo
     except _Undo:

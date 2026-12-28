@@ -1887,6 +1887,11 @@ async def event_manage_page(request: Request, tournament_id: int, created: bool 
     eligible.sort(key=lambda p: (p.get('displayName') or '').lower())
     rsvps = [{**r, 'place': i, 'waiting': r in data['rsvps']['waiting'], 'atLabel': f"{r['at'].astimezone():%b} {r['at'].astimezone().day}, {clock(r['at'].astimezone())}"}
              for i, r in enumerate(data['rsvps']['going'] + data['rsvps']['waiting'], start=1)]
+    # Checking a guest in starts from the player with their name, if there is one.
+    by_name = {name.casefold(): p['playerId'] for p in reversed(eligible) for name in (p.get('realName'), p['playerName'], p['displayName']) if name}
+    for r in rsvps:
+        if 'guest' in r:
+            r['likely'] = by_name.get(r['displayName'].casefold())
     groups = {}
     if t['status'] == tm.DRAFT and data['entrants']:
         split = tm.split_groups([e['entrantId'] for e in data['entrants']], t['groupCount'])

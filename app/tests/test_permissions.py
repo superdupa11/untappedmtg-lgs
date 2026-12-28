@@ -48,6 +48,8 @@ PLAYER_WRITES = {
     # Playing a game on the tablet. Those that change a game refuse once it's finished (test_finished_games.py).
     # Their own RSVP, never anyone else's.
     "POST /api/events/{tournament_id}/rsvp",
+    # A guest's own RSVP, known by their cookie. Needs no account, so it's rate limited.
+    "POST /api/events/{tournament_id}/guest-rsvp",
     "POST /api/games", "POST /api/games/import",
     "PATCH /api/games/{game_id}", "POST /api/games/{game_id}/players", "PATCH /api/games/details/{game_detail_id}",
     "POST /api/gameTurns/create", "DELETE /api/gameTurns/{turn_id}",

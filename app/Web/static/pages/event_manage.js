@@ -21,6 +21,43 @@ function removeRsvp(btn, playerId) {
     evApi("DELETE", `/api/events/${TOURNAMENT_ID}/rsvps/${playerId}`, null, `Take ${btn.dataset.name} off the RSVP list?`);
 }
 
+// A guest RSVP'd without an account. Checking them in says which player they are, or makes a new one.
+let guestId = null;
+
+function openGuest(btn, id) {
+    guestId = id;
+    document.getElementById("guestMenuTitle").textContent = btn.dataset.name;
+    const player = document.getElementById("guestPlayer");
+    player.value = btn.dataset.likely || player.options[0].value;
+    const name = document.getElementById("guestNew");
+    if (name) name.value = btn.dataset.name;
+    guestPlayerChanged();
+    document.getElementById("guestMenu").classList.add("open");
+    player.focus();
+}
+
+function closeGuestMenu() {
+    document.getElementById("guestMenu").classList.remove("open");
+}
+
+function guestPlayerChanged() {
+    const isNew = document.getElementById("guestPlayer").value === "new";
+    const group = document.getElementById("guestNewGroup");
+    if (group) group.hidden = !isNew;
+    if (group) document.getElementById("guestNew").required = isNew;
+}
+
+function matchGuest(e) {
+    e.preventDefault();
+    const player = document.getElementById("guestPlayer").value;
+    evApi("POST", `/api/events/${TOURNAMENT_ID}/guests/${guestId}/check-in`,
+        player === "new" ? { newPlayer: document.getElementById("guestNew").value } : { playerId: Number(player) });
+}
+
+function removeGuest(btn, id) {
+    evApi("DELETE", `/api/events/${TOURNAMENT_ID}/guests/${id}`, null, `Take ${btn.dataset.name} off the RSVP list?`);
+}
+
 function removeEntrant(btn, id) {
     evApi("DELETE", `/api/events/entrants/${id}`, null, `Remove ${btn.dataset.name} from the event?`);
 }

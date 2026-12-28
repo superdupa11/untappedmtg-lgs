@@ -121,7 +121,8 @@ def _update_events(sets: str, params: tuple, where: str, where_params: tuple, ac
 
 
 _UNENTERED = "NOT EXISTS (SELECT 1 FROM TournamentEntrants te WHERE te.TournamentID = t.TournamentID)"
-_NO_RSVPS = "NOT EXISTS (SELECT 1 FROM TournamentRSVPs r WHERE r.TournamentID = t.TournamentID AND r.Going)"
+_NO_RSVPS = ("NOT EXISTS (SELECT 1 FROM TournamentRSVPs r WHERE r.TournamentID = t.TournamentID AND r.Going) "
+             "AND NOT EXISTS (SELECT 1 FROM TournamentGuestRSVPs g WHERE g.TournamentID = t.TournamentID AND g.PlayerID IS NULL)")
 
 
 async def remove_unused(today: date = None) -> int:
@@ -150,6 +151,7 @@ async def series_of(tournament_id: int) -> dict | None:
         SELECT t.TournamentID, t.Name, t.StartDate, t.StartTime,
                (SELECT COUNT(*) FROM TournamentEntrants te WHERE te.TournamentID = t.TournamentID),
                (SELECT COUNT(*) FROM TournamentRSVPs r WHERE r.TournamentID = t.TournamentID AND r.Going)
+                + (SELECT COUNT(*) FROM TournamentGuestRSVPs g WHERE g.TournamentID = t.TournamentID AND g.PlayerID IS NULL)
         FROM Tournaments t WHERE t.SeriesID = ? AND t.Status = ? AND t.StartDate >= ? AND t.TournamentID <> ?
         ORDER BY t.StartDate, t.TournamentID""",
         headers=['tournamentId', 'name', 'startDate', 'startTime', 'entrantCount', 'rsvpCount'],

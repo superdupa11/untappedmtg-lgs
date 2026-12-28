@@ -49,6 +49,7 @@
     .rm-tie li span { flex: 1; font-weight: 600; }
     .rm-stage { font-size: 11px; font-weight: 800; letter-spacing: var(--track-head); text-transform: uppercase; color: var(--text-muted); padding-top: 14px !important; }
     .rm-danger { border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+    #guestNewGroup[hidden] { display: none; }
     .rm-grid .btn:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
 </style>
 {% endblock %}
@@ -138,7 +139,7 @@
                 <select class="form-select" id="entPlayer{{ i }}" data-entrant-player required>
                     <option value="">Pick a player…</option>
                     {% if rsvps %}
-                    <optgroup label="RSVP'd">{% for r in rsvps %}<option value="{{ r.player }}">{{ r.displayName }}{% if r.waiting %} (waitlist){% endif %}</option>{% endfor %}</optgroup>
+                    <optgroup label="RSVP'd">{% for r in rsvps if not r.guest %}<option value="{{ r.player }}">{{ r.displayName }}{% if r.waiting %} (waitlist){% endif %}</option>{% endfor %}</optgroup>
                     <optgroup label="Everyone else">{% for p in eligible if p.playerId not in rsvp_ids %}<option value="{{ p.playerId }}">{{ p.displayName }}</option>{% endfor %}</optgroup>
                     {% else %}
                     {% for p in eligible %}<option value="{{ p.playerId }}">{{ p.displayName }}</option>{% endfor %}
@@ -152,10 +153,11 @@
     </div>
 
     {% if rsvp_summary %}
-    {% set to_enter = rsvps | rejectattr('waiting') | map(attribute='player') | list %}
+    {% set to_enter = rsvps | rejectattr('waiting') | rejectattr('guest') | map(attribute='player') | list %}
+    {% set guests = rsvps | selectattr('guest') | list %}
     <div class="rm-card">
         <h2>RSVPs ({{ rsvps | length }})</h2>
-        <p class="rm-note">{{ rsvp_summary.label[0] | upper }}{{ rsvp_summary.label[1:] }}. Players RSVP on this event's page{% if on_central %}, here or on UntappedMTG Central{% endif %}. An RSVP holds a spot, but only the {{ 'teams' if has_teams else 'players' }} above are entered{% if has_teams %}: put the teams together with the form above{% endif %}.</p>
+        <p class="rm-note">{{ rsvp_summary.label[0] | upper }}{{ rsvp_summary.label[1:] }}. Players RSVP on this event's page{% if on_central %}, here or on UntappedMTG Central{% endif %}. An RSVP holds a spot. {% if has_teams %}As players arrive, check them in by putting their team together with the form above.{% if guests %} Match a guest to a player first.{% endif %}{% else %}Check players in as they arrive, which enters them in the event.{% endif %}{% if guests %} Guests have no account here, and only staff see their names.{% endif %}</p>
         {% if rsvps %}
         <table class="rm-table">
             <thead><tr><th>#</th><th>Player</th><th>RSVP'd</th><th></th></tr></thead>
@@ -164,17 +166,22 @@
             {% if r.waiting and (loop.first or not loop.previtem.waiting) %}<tr><td colspan="4" class="rm-stage">Waitlist</td></tr>{% endif %}
             <tr>
                 <td class="ev-num">{{ r.place }}</td>
-                <td style="font-weight:600;">{{ r.displayName }}</td>
+                <td><span style="font-weight:600;">{{ r.displayName }}</span>{% if r.guest %} <span class="ev-chip">Guest</span>{% endif %}</td>
                 <td class="rm-sub">{{ r.atLabel }}</td>
                 <td><div class="rm-actions">
-                    {% if not has_teams and not full %}<button class="btn btn-secondary btn-sm" data-on-click="enterRsvp" data-args='{{ [r.player] | tojson }}'>Enter</button>{% endif %}
+                    {% if r.guest %}
+                    {% if has_teams or not full %}<button class="btn btn-secondary btn-sm" data-name="{{ r.displayName }}" data-likely="{{ r.likely or '' }}" data-on-click="openGuest" data-args='{{ ["$el", r.guest] | tojson }}'>{{ 'Match' if has_teams else 'Check in' }}</button>{% endif %}
+                    <button class="btn btn-danger btn-sm" data-name="{{ r.displayName }}" data-on-click="removeGuest" data-args='{{ ["$el", r.guest] | tojson }}'>Remove</button>
+                    {% else %}
+                    {% if not has_teams and not full %}<button class="btn btn-secondary btn-sm" data-on-click="enterRsvp" data-args='{{ [r.player] | tojson }}'>Check in</button>{% endif %}
                     <button class="btn btn-danger btn-sm" data-name="{{ r.displayName }}" data-on-click="removeRsvp" data-args='{{ ["$el", r.player] | tojson }}'>Remove</button>
+                    {% endif %}
                 </div></td>
             </tr>
             {% endfor %}
             </tbody>
         </table>
-        {% if not has_teams and to_enter | length > 1 %}<div style="margin-top:12px;"><button class="btn btn-primary" data-on-click="evApi" data-args='{{ ["POST", ("/api/events/" ~ tournament_id ~ "/rsvps/enter"), {"playerIds": to_enter}, ("Enter all " ~ (to_enter | length) ~ " players with a spot?")] | tojson }}'>Enter all {{ to_enter | length }}</button></div>{% endif %}
+        {% if not has_teams and to_enter | length > 1 %}<div style="margin-top:12px;"><button class="btn btn-primary" data-on-click="evApi" data-args='{{ ["POST", ("/api/events/" ~ tournament_id ~ "/rsvps/enter"), {"playerIds": to_enter}, ("Check in all " ~ (to_enter | length) ~ " players with a spot, here or not?" ~ (" Guests aren't included." if guests else ""))] | tojson }}'>Check in all {{ to_enter | length }}{{ ' players' if guests }}</button></div>{% endif %}
         {% else %}
         <div class="ev-empty">No RSVPs yet.</div>
         {% endif %}
@@ -442,6 +449,33 @@
 <script src="/static/pages/event_limited.js?version={{ asset_version('pages/event_limited.js') }}"></script>
 {% if t.status == 'Draft' %}<script src="/static/pages/event_pairing.js?version={{ asset_version('pages/event_pairing.js') }}"></script>{% endif %}
 {{ match_menu.menu(tournament_id) }}
+{% if rsvps | selectattr('guest') | list and can("events", "edit") %}
+{% set teams = format and format.hasTeams %}
+<div class="modal-overlay" id="guestMenu" data-on-click="closeGuestMenu" data-self-only>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="guestMenuTitle">
+        <button type="button" class="modal-close" data-on-click="closeGuestMenu" aria-label="Close">✕</button>
+        <div class="modal-title">{{ 'Match Guest' if teams else 'Check In Guest' }}</div>
+        <div class="modal-subtitle" id="guestMenuTitle"></div>
+        <form data-on-submit="matchGuest" data-args='["$event"]'>
+            <div class="form-group">
+                <label class="form-label" for="guestPlayer">Which player is this?</label>
+                <select class="form-select" id="guestPlayer" required data-on-change="guestPlayerChanged">
+                    {% if can("players", "edit") %}<option value="new">New player</option>{% else %}<option value="">Pick a player…</option>{% endif %}
+                    <optgroup label="Players here">{% for p in eligible %}<option value="{{ p.playerId }}">{{ p.displayName }}</option>{% endfor %}</optgroup>
+                </select>
+            </div>
+            {% if can("players", "edit") %}
+            <div class="form-group" id="guestNewGroup">
+                <label class="form-label" for="guestNew">Name for the new player</label>
+                <input class="form-input" id="guestNew" maxlength="50">
+                <div style="font-size:12px;color:var(--text-muted);margin-top:5px;">It's shown on this site like any player's.</div>
+            </div>
+            {% endif %}
+            <button type="submit" class="submit-btn">{{ 'Match to player' if teams else 'Check in' }}</button>
+        </form>
+    </div>
+</div>
+{% endif %}
 <script src="/static/pages/event_manage.js?version={{ asset_version('pages/event_manage.js') }}"></script>
 {% endif %}
 {% endblock %}

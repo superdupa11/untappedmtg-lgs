@@ -1,13 +1,14 @@
 """Events API ("Events" in the UI; Tournament* in the tables): staff set up and run round-robin,
 Swiss and playoff events. The engine is API/handlers/tournaments.py. Every write needs edit access to
-events, except a player's own RSVP. Each one ends by pushing the store's changed events to Central, when Central-Sync is on.
+events, except a player's own RSVP or a guest's. Each one ends by pushing the store's changed events to Central, when Central-Sync is on.
 """
 from datetime import date, time
 from typing import List, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
+import API.handlers.config as cf
 import API.handlers.event_rsvps as event_rsvps
 import API.handlers.event_series as event_series
 import API.handlers.sql_handler as sql
@@ -15,6 +16,7 @@ import API.handlers.tournaments as tournaments
 from API.classes.c_auth import UserDB, get_current_active_user, require_access, updator_id
 from API.classes.c_player import compose_display_name
 from API.handlers.logs import Logging
+from API.handlers.rate_limit import limiter
 
 
 logger = Logging()
@@ -98,6 +100,17 @@ class EventPatch(BaseModel):
 
 class Rsvp(BaseModel):
     going: bool
+
+
+class GuestRsvp(BaseModel):
+    going: bool
+    name: Optional[str] = Field(default=None, max_length=200)
+
+
+class GuestMatch(BaseModel):
+    """Which player a guest is: an existing one, or the name for a new one."""
+    playerId: Optional[int] = None
+    newPlayer: Optional[str] = Field(default=None, max_length=200)
 
 
 class RsvpEnter(BaseModel):
@@ -302,6 +315,83 @@ async def remove_rsvp(tournament_id: int, player_id: int, background_tasks: Back
     except (ValueError, SystemError) as exc:
         _fail(exc)
     _pushed(background_tasks)
+    return {"ok": True}
+
+
+# ── Guests: RSVPs without an account ─────────────────────────────────
+
+GUEST_COOKIE_DAYS = 180
+
+
+def _guest_cookie(tournament_id: int) -> dict:
+    """A cookie of its own for each event, sent only to the two routes below. The server sets it because
+    Safari forgets what a page's own script stores after a week, and an event can be months away."""
+    return {"key": f"guest_rsvp_{tournament_id}", "path": f"/api/events/{tournament_id}/guest-rsvp", "httponly": True, "samesite": "lax",
+            "secure": cf.load_config('Server-Info').get('secure_cookies', False)}
+
+
+@router.get("/{tournament_id}/guest-rsvp")
+async def get_guest_rsvp(tournament_id: int, request: Request):
+    """What the event page tells someone who isn't signed in: the RSVP made on this phone, if there is one."""
+    try:
+        return await event_rsvps.guest_answer(tournament_id, request.cookies.get(f"guest_rsvp_{tournament_id}"))
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
+
+
+# Everyone in the store may share one address, and so does everyone behind a proxy, so this only stops a script.
+@router.post("/{tournament_id}/guest-rsvp")
+@limiter.limit("40/minute")
+async def save_guest_rsvp(tournament_id: int, body: GuestRsvp, request: Request, response: Response, background_tasks: BackgroundTasks):
+    """Someone without an account RSVPs with their name, or cancels the RSVP made on this phone."""
+    from API.handlers.central_sync import pull_rsvps_now
+    await pull_rsvps_now(max_age_seconds=5)  # someone may have just taken the last spot there
+    cookie = _guest_cookie(tournament_id)
+    try:
+        token = await event_rsvps.set_guest_rsvp(tournament_id, request.cookies.get(cookie["key"]), body.going, body.name)
+        answer = await event_rsvps.guest_answer(tournament_id, token)
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
+    if token:
+        response.set_cookie(value=token, max_age=GUEST_COOKIE_DAYS * 86400, **cookie)
+    else:
+        response.delete_cookie(**cookie)
+    _pushed(background_tasks)
+    return answer
+
+
+@router.post("/{tournament_id}/guests/{guest_id}/check-in", status_code=201)
+async def check_in_guest(tournament_id: int, guest_id: int, body: GuestMatch, background_tasks: BackgroundTasks,
+                         user: UserDB = Depends(require_access("events", "edit"))):
+    """Staff say which player a guest is, or make them a new one, and enter them. In a team format they
+    only become that player's RSVP: the team is put together with POST /entrants."""
+    if body.playerId is not None:
+        await _check_players([body.playerId])
+    elif not user.can("players", "edit"):
+        raise HTTPException(403, "Your role can't add players. Pick one that exists.")
+    try:
+        player_id = await event_rsvps.match_guest(tournament_id, guest_id, body.playerId, body.newPlayer, _actor(user))
+        event = await tournaments.load_tournament(tournament_id)
+        entered = await tournaments.entrant_size(event['tournament']['gameFormatId']) == 1
+        if entered:
+            player = (await _check_players([player_id]))[player_id]
+            await tournaments.add_entrant(tournament_id, _entrant_name(player), [(player_id, None)], actor=_actor(user))
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
+    if body.playerId is None:  # as adding one on the Players page does
+        from API.handlers.background_tasks import send_ntfy_notification
+        background_tasks.add_task(send_ntfy_notification, f"Player={body.newPlayer} successfully created!")
+    _pushed(background_tasks)
+    return {"ok": True, "playerId": player_id, "entered": entered}
+
+
+@router.delete("/{tournament_id}/guests/{guest_id}")
+async def remove_guest(tournament_id: int, guest_id: int, user: UserDB = Depends(require_access("events", "edit"))):
+    """Staff take a guest's RSVP off the list. They can RSVP again."""
+    try:
+        await event_rsvps.remove_guest(tournament_id, guest_id, _actor(user))
+    except (ValueError, SystemError) as exc:
+        _fail(exc)
     return {"ok": True}
 
 

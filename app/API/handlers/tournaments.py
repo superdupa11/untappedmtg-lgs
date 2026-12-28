@@ -1514,7 +1514,8 @@ async def list_tournaments() -> list[dict]:
                (SELECT COUNT(*) FROM TournamentRSVPs r JOIN Players p ON p.PlayerID = r.PlayerID
                 WHERE r.TournamentID = t.TournamentID AND r.Going AND p.Active AND NOT EXISTS (
                     SELECT 1 FROM TournamentEntrantPlayers tep JOIN TournamentEntrants te ON te.EntrantID = tep.EntrantID
-                    WHERE te.TournamentID = t.TournamentID AND tep.PlayerID = r.PlayerID)),
+                    WHERE te.TournamentID = t.TournamentID AND tep.PlayerID = r.PlayerID))
+                + (SELECT COUNT(*) FROM TournamentGuestRSVPs g WHERE g.TournamentID = t.TournamentID AND g.PlayerID IS NULL),
                (SELECT te.Name FROM TournamentEntrants te WHERE te.TournamentID = t.TournamentID AND te.Placement = 1
                 ORDER BY te.EntrantID OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY)
         FROM Tournaments t

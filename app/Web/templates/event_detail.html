@@ -5,7 +5,15 @@
 {% block title %}{{ event.name if event else 'Event' }} · {{ store_brand() }}{% endblock %}
 {% block page_title %}Event{% endblock %}
 {# The TV view refreshes from the same fragment as the page, so staff's Edit links are hidden here. #}
-{% block styles %}{% if tv %}<style>.ev-tv a[href*="#match-"] { display: none; }</style>{% endif %}{% endblock %}
+{% block styles %}{% if tv %}<style>.ev-tv a[href*="#match-"] { display: none; }</style>{% endif %}
+<style>
+    .guest { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .guest [data-guest-note] { font-size: 13px; color: var(--text-muted); overflow-wrap: anywhere; }
+    .guest [data-guest-note]:empty { display: none; }
+    #guestError { margin-bottom: 12px; font-size: 13px; color: var(--danger); }
+    #guestError:empty { display: none; }
+</style>
+{% endblock %}
 {% block body_attrs %}{% if tv %} class="ev-tv"{% endif %}{% endblock %}
 
 {% block quick_actions %}
@@ -29,7 +37,11 @@
     </div>
     {% call ev.body(event, 'Event · ' ~ store_name) %}
     {% if event.rsvp and not tv %}
-    {% call ev.rsvp_strip(event.rsvp, '/api/events/' ~ tournament_id ~ '/rsvp') %}<button type="button" class="btn btn-primary btn-sm" data-on-click="openLogin">Sign in to RSVP</button>{% endcall %}
+    {% call ev.rsvp_strip(event.rsvp, '/api/events/' ~ tournament_id ~ '/rsvp') %}<span class="guest" data-guest-url="/api/events/{{ tournament_id }}/guest-rsvp">
+        <span data-guest-note role="status"></span>
+        <button type="button" class="btn btn-primary btn-sm" data-guest-sign-in data-on-click="openLogin">Sign in to RSVP</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-guest-button data-on-click="guestAction" hidden></button>
+    </span>{% endcall %}
     {% endif %}
     {% endcall %}
     {% if tv %}<p class="ev-sec-note" style="margin-top:18px;"><a href="/events/{{ tournament_id }}">Leave TV view</a></p>{% endif %}
@@ -37,5 +49,24 @@
 </div>
 {% if event %}{{ ev.page_script(15) }}{% endif %}
 {% if event and staff %}{{ match_menu.menu(tournament_id) }}{% endif %}
-{% if event and event.rsvp and not tv %}{{ ev.rsvp_script() }}{% endif %}
+{% if event and event.rsvp and not tv %}
+<div class="modal-overlay" id="guestModal" data-on-click="closeGuest" data-self-only>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="guestTitle">
+        <button type="button" class="modal-close" data-on-click="closeGuest" aria-label="Close">✕</button>
+        <div class="modal-title" id="guestTitle">RSVP as a Guest</div>
+        <div class="modal-subtitle">{{ event.name }}</div>
+        <form data-on-submit="saveGuest" data-args='["$event"]'>
+            <div class="form-group">
+                <label class="form-label" for="guestName">Your name</label>
+                <input class="form-input" id="guestName" required minlength="2" maxlength="50" autocomplete="name" placeholder="First name and last initial">
+                <div style="font-size:12px;color:var(--text-muted);margin-top:5px;">Staff use it to check you in when you arrive. After that, it's listed with the event's players.</div>
+            </div>
+            <div id="guestError" role="alert"></div>
+            <button type="submit" class="submit-btn" id="guestSubmit">RSVP</button>
+        </form>
+    </div>
+</div>
+{{ ev.rsvp_script() }}
+<script src="/static/pages/event_guest.js?version={{ asset_version('pages/event_guest.js') }}"></script>
+{% endif %}
 {% endblock %}

@@ -13,6 +13,8 @@ bcrypt==4.3.0
 python-jose==3.5.0
 cryptography==50.0.2
 slowapi==0.1.10
+# uvicorn has no WebSockets without it. Shared games use them (API/routers/shared_games.py).
+websockets==17.4
 requests==2.34.2
 mailtrap==3.0.0
 qrcode[pil]==8.2

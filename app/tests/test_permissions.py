@@ -51,6 +51,8 @@ PLAYER_WRITES = {
     "POST /api/games", "POST /api/games/import",
     "PATCH /api/games/{game_id}", "POST /api/games/{game_id}/players", "PATCH /api/games/details/{game_detail_id}",
     "POST /api/gameTurns/create", "DELETE /api/gameTurns/{turn_id}",
+    # Opens a room other phones can join, and changes nothing in the database.
+    "POST /api/shared-games",
 }
 # Admin API routes for anyone with an admin page, which pick what to send by role themselves.
 STAFF_ROUTES = {"GET /api/admin/summary", "GET /api/admin/config"}
@@ -133,6 +135,11 @@ class Guards(unittest.IsolatedAsyncioTestCase):
                     unguarded.add(f"{method} {route.path}")
         self.assertGreater(seen, 100)
         self.assertEqual(unguarded, PLAYER_WRITES | STAFF_ROUTES)
+
+    def test_deck_art_is_the_only_part_of_decks_open_to_anyone(self):
+        open_routes = {f"{method} {route.path}" for route in api_routes(app.routes) if route.path.startswith("/api/decks")
+                       and auth.get_current_user not in calls(route.dependant) for method in route.methods - {"HEAD"}}
+        self.assertEqual(open_routes, {"GET /api/decks/{deck_id}/commander-image"})
 
     def test_every_page_is_guarded_or_listed_as_open(self):
         open_pages = {r.path for router in (home.router, home.public_router, home.guest_router) for r in router.routes

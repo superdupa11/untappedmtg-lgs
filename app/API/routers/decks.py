@@ -43,6 +43,7 @@ class PatchDeck(BaseModel):
 
 logger = Logging()
 router = APIRouter(prefix="/api/decks", tags=['Decks'], dependencies=[Depends(get_current_active_user)])
+public_router = APIRouter(prefix="/api/decks", tags=['Decks'])
 
 # Scryfall image CDN URLs (https://cards.scryfall.io/{size}/front/{c1}/{c2}/{uuid}.{ext}) embed the
 # print's stable Scryfall ID in the path — that ID outlives URL/CDN format changes, unlike the raw URL.
@@ -327,12 +328,14 @@ async def get_most_played(deck_id:int, page:int=1, page_size:int=5):
 _DECK_ART_CACHE_CONTROL = "max-age=86400"
 
 
-@router.get("/{deck_id}/commander-image")
+@public_router.get("/{deck_id}/commander-image")
 async def get_commander_image(deck_id: int):
     """The deck's primary commander art at a fixed per-deck address. The Upkeep tablet app loads
     every deck's art from here; pages use commander_art_url() instead. Serves the same art_crop
     from the Scryfall image cache (get_cached_image()). This route used to serve the
-    deckid_N.png files, and removing it with them left new decks without art on the tablet."""
+    deckid_N.png files, and removing it with them left new decks without art on the tablet.
+
+    No sign-in: a phone that joined a shared game has no account (Tududi 515)."""
     rows = await sql.select(
         "SELECT d.CommanderImageScryfallID, d.CommanderImageURL FROM Decks d WHERE d.DeckID = ?",
         headers=['scryfallId', 'imageUrl'], params=(deck_id,))

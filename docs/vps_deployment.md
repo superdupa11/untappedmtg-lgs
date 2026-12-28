@@ -257,7 +257,8 @@ short-lived, exposure window for anyone else who can reach the tunnel.
 
 Then:
 1. Add a Proxy Host: domain = your domain, forward to `app` (the internal Docker service name,
-   not an IP) on port `80`.
+   not an IP) on port `80`. Turn on **Websockets Support**: games shared across several phones
+   connect through it.
 2. Request a Let's Encrypt certificate for the domain.
 3. Force SSL + HTTP/2.
 4. Enable HSTS in the SSL tab.

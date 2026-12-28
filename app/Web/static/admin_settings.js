@@ -98,9 +98,14 @@ function saveSecretKey() {
 }
 
 /* ── Email (API/handlers/mail.py) ── */
+let workingMailMethod = "";  // the one emails go out with now, if any
+
 function showMailMethod() {
     const method = document.getElementById("mail-method").value;
     document.querySelectorAll("[data-mail]").forEach(el => { el.hidden = !el.dataset.mail.split(" ").includes(method); });
+    document.getElementById("mail-from").placeholder = method === "mailtrap" ? "hello@mystore.com" : "mystore@gmail.com";
+    // The steps are open until that way of sending works.
+    document.querySelectorAll(".admin-steps[data-mail]").forEach(el => { el.open = method !== workingMailMethod; });
 }
 
 async function loadMail() {
@@ -123,6 +128,7 @@ async function loadMail() {
         const env = document.getElementById("mail-env");
         env.hidden = !saved.set_in_env.length;
         env.textContent = `The server's .env file sets ${saved.set_in_env.map(f => `SERVER_INFO_${f.toUpperCase()}`).join(", ")}, which wins over what you save here.`;
+        workingMailMethod = saved.set_up ? saved.method : "";
         showMailMethod();
     } catch (err) {
         toast(err.message, "error");

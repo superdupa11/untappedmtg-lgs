@@ -56,7 +56,8 @@ Needs Python 3.11 or later and PostgreSQL 18 (on a Mac, `brew install postgresql
 
 Unit tests (no database needed): `cd app && ../.venv/bin/python -m unittest discover -s tests`.
 
-See `docs/vps_deployment.md` for deployment.
+See `docs/vps_deployment.md` for deployment, and `docs/email_setup.md` to set up email with Gmail or
+Mailtrap.
 
 ## License
 

@@ -154,6 +154,31 @@
                         <option value="mailtrap">Mailtrap</option>
                     </select>
                 </div>
+                {# The same steps as docs/email_setup.md. #}
+                <details class="admin-steps full" data-mail="smtp" hidden>
+                    <summary>How to set up Gmail or another mailbox</summary>
+                    <ol>
+                        <li>Sign in to the Google account your emails should come from. One made for the store is better than a personal one.</li>
+                        <li>Turn on <a href="https://myaccount.google.com/signinoptions/two-step-verification" target="_blank" rel="noopener noreferrer">2-Step Verification</a>.</li>
+                        <li>Make an <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">app password</a>. Google shows it only once, so copy it now.</li>
+                        <li>Below, enter <strong>smtp.gmail.com</strong> as the mail server, <strong>587</strong> as the port, the whole Gmail address as the username, and the app password.</li>
+                        <li>Save, then send yourself a test.</li>
+                    </ol>
+                    <p>For another provider, look up its SMTP or outgoing server in its help pages. Outlook.com and Hotmail don't work: Microsoft no longer lets other apps sign in with a password.</p>
+                    <p><a href="https://github.com/superdupa11/untappedmtg-lgs/blob/main/docs/email_setup.md#gmail" target="_blank" rel="noopener noreferrer">Full guide</a></p>
+                </details>
+                <details class="admin-steps full" data-mail="mailtrap" hidden>
+                    <summary>How to set up Mailtrap</summary>
+                    <ol>
+                        <li>You need a web domain you own, such as mystore.com. Without one, use Gmail instead.</li>
+                        <li>Make an account at <a href="https://mailtrap.io" target="_blank" rel="noopener noreferrer">mailtrap.io</a>, open <strong>Domains</strong> and add your domain.</li>
+                        <li>Copy the DNS records it lists into your domain's DNS settings, usually where you bought the domain. Then press <strong>Verify DNS Records</strong> in Mailtrap. This can take minutes, or a day or two.</li>
+                        <li>Mailtrap reviews the domain and may ask you to fill in a form. Wait until it says <strong>Verified</strong>.</li>
+                        <li>Open the domain's <strong>Integration</strong> tab, choose <strong>Transactional Stream</strong>, and copy the API token into the key field below.</li>
+                        <li>Enter a From Address at your domain, save, then send yourself a test.</li>
+                    </ol>
+                    <p><a href="https://github.com/superdupa11/untappedmtg-lgs/blob/main/docs/email_setup.md#mailtrap" target="_blank" rel="noopener noreferrer">Full guide</a></p>
+                </details>
                 <div class="form-group" data-mail="smtp" hidden>
                     {{ adm.label("smtp-host", "Mail Server") }}
                     <input class="form-input" type="text" id="smtp-host" placeholder="smtp.gmail.com" autocomplete="off">

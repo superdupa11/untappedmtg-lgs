@@ -1,5 +1,7 @@
 import asyncio
+import errno
 import os
+import re
 import smtplib
 import socket
 import ssl
@@ -35,6 +37,10 @@ TIMEOUT_SECONDS = 20
 FIELDS = ("mail_method", "mail_from", "mail_from_name", "smtp_host", "smtp_port", "smtp_username",
           "smtp_password", "mailtrap_key")
 
+# Google shows an app password in four groups of four. It works without the spaces, and copying it
+# can bring non-breaking ones, which smtplib can't send.
+_GOOGLE_APP_PASSWORD = re.compile(r"[a-z]{4}(?:\s[a-z]{4}){3}")
+
 
 class MailError(Exception):
     """Why an email couldn't be sent, in words for whoever is setting it up."""
@@ -49,6 +55,9 @@ def settings() -> dict:
     if method not in METHODS:
         method = MAILTRAP if saved.get("mailtrap_key") else OFF
     username = str(saved.get("smtp_username", ""))
+    password = str(saved.get("smtp_password", ""))
+    if _GOOGLE_APP_PASSWORD.fullmatch(password.strip()):
+        password = "".join(password.split())
     default_from = username if method == SMTP else saved.get("mailtrap_sender", "noreply@mtgstats.local")
     return {
         "method": method,
@@ -57,7 +66,7 @@ def settings() -> dict:
         "smtp_host": saved.get("smtp_host", ""),
         "smtp_port": int(saved.get("smtp_port", 587)),
         "smtp_username": username,
-        "smtp_password": str(saved.get("smtp_password", "")),
+        "smtp_password": password,
         "mailtrap_key": saved.get("mailtrap_key", ""),
     }
 
@@ -115,7 +124,15 @@ def _send_smtp(s: dict, to_email: str, subject: str, body: str, headers: dict | 
             elif s["smtp_username"]:
                 raise MailError("The mail server doesn't offer an encrypted connection, so the password wasn't sent to it")
         if s["smtp_username"]:
-            server.login(s["smtp_username"], s["smtp_password"])
+            try:
+                server.login(s["smtp_username"], s["smtp_password"])
+            except smtplib.SMTPServerDisconnected as exc:
+                # Gmail refuses a wrong password and hangs up, while smtplib is already trying the
+                # next way to log in. What reaches us is the hang-up, not the refusal.
+                raise smtplib.SMTPAuthenticationError(535, "The mail server hung up during login") from exc
+            except UnicodeEncodeError:  # it holds the password, so it must not reach a log
+                raise MailError("The username or password has a character that can't be sent to a mail server. "
+                                "Use only unaccented letters, numbers and symbols.") from None
         server.send_message(message)
 
 
@@ -123,12 +140,19 @@ def explain(exc: Exception) -> str:
     """A failed send, for the admin who's setting email up."""
     if isinstance(exc, MailError):
         return str(exc)
-    if isinstance(exc, (smtplib.SMTPAuthenticationError, mt.exceptions.AuthorizationError)):
+    if isinstance(exc, mt.exceptions.AuthorizationError):
+        return ("Mailtrap refused the API key. Check that it can send from your domain, that the domain says "
+                "Verified in Mailtrap, and that the From Address is on it.")
+    if isinstance(exc, smtplib.SMTPAuthenticationError):
         return "The mail service refused the username or password. Gmail and some others need an app password, not your usual one."
     if isinstance(exc, ssl.SSLError):
         return f"Couldn't make a secure connection to the mail server. Check the server name and port. ({exc})"
-    if isinstance(exc, (socket.gaierror, TimeoutError, ConnectionError, smtplib.SMTPServerDisconnected)):
-        return "Couldn't reach the mail server. Check the server name and port."
+    if isinstance(exc, socket.gaierror):
+        return "There's no mail server with that name. Check the server name."
+    if (isinstance(exc, (TimeoutError, ConnectionError, smtplib.SMTPServerDisconnected))
+            or getattr(exc, "errno", None) in (errno.ENETUNREACH, errno.EHOSTUNREACH)):
+        return ("Couldn't reach the mail server. Check the server name and port. If they're right, your network "
+                "or hosting company may block outgoing email.")
     return f"The email couldn't be sent: {str(exc)[:300]}"
 
 

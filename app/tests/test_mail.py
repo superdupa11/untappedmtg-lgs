@@ -2,8 +2,10 @@
 
 Run from app/: ../.venv/bin/python -m unittest discover -s tests
 """
+import errno
 import os
 import smtplib
+import socket
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -40,6 +42,12 @@ class Settings(unittest.TestCase):
                                ({"mailtrap_key": "k", "mailtrap_sender": "hi@shop.com"}, "hi@shop.com")):
             with self.subTest(fields=fields), saved(**fields):
                 self.assertEqual(mail.settings()["from_address"], sender)
+
+    def test_a_google_app_password_as_google_shows_it(self):
+        for typed, used in (("abcd efgh ijkl mnop", "abcdefghijklmnop"), (" abcd\xa0efgh\xa0ijkl\xa0mnop ", "abcdefghijklmnop"),
+                            ("abcdefghijklmnop", "abcdefghijklmnop"), ("correct horse battery staple", "correct horse battery staple")):
+            with self.subTest(typed=typed), saved(**GMAIL | {"smtp_password": typed}):
+                self.assertEqual(mail.settings()["smtp_password"], used)
 
     def test_env_values_are_reported(self):
         with patch.dict(os.environ, {"SERVER_INFO_MAILTRAP_KEY": "k", "SERVER_INFO_PORT": "80"}):
@@ -84,9 +92,31 @@ class Mailbox(unittest.TestCase):
         server.login.assert_not_called()
         server.send_message.assert_called_once()
 
+    def test_a_server_that_hangs_up_on_a_wrong_password(self):  # as Gmail does
+        server = MagicMock()
+        server.__enter__.return_value, server.__exit__.return_value = server, False
+        server.login.side_effect = smtplib.SMTPServerDisconnected("Connection unexpectedly closed")
+        with saved(**GMAIL), patch.object(smtplib, "SMTP", return_value=server), self.assertRaises(smtplib.SMTPException) as caught:
+            mail._send("sam@example.com", "Hello", "Body")
+        self.assertIn("app password", mail.explain(caught.exception))
+        server.send_message.assert_not_called()
+
+    def test_a_password_that_cant_be_sent_stays_out_of_the_error(self):
+        server = MagicMock()
+        server.__enter__.return_value, server.__exit__.return_value = server, False
+        server.login.side_effect = lambda user, password: password.encode("ascii")
+        with saved(**GMAIL | {"smtp_password": "pässword"}), patch.object(smtplib, "SMTP", return_value=server), \
+                self.assertRaises(mail.MailError) as caught:
+            mail._send("sam@example.com", "Hello", "Body")
+        self.assertNotIn("ä", repr(caught.exception))
+        self.assertTrue(caught.exception.__suppress_context__)
+
     def test_failures_in_plain_words(self):
         for exc, says in ((smtplib.SMTPAuthenticationError(535, b"no"), "app password"), (TimeoutError(), "Couldn't reach"),
-                          (ConnectionRefusedError(), "Couldn't reach"), (mail.MailError("Because"), "Because")):
+                          (ConnectionRefusedError(), "Couldn't reach"),
+                          (mail.mt.exceptions.AuthorizationError(["Unauthorized"]), "Mailtrap refused"),
+                          (OSError(errno.ENETUNREACH, "Network is unreachable"), "Couldn't reach"),
+                          (smtplib.SMTPServerDisconnected("closed"), "Couldn't reach"), (socket.gaierror(8, "no"), "no mail server"), (mail.MailError("Because"), "Because")):
             self.assertIn(says, mail.explain(exc))
 
 

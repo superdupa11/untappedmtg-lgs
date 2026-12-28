@@ -279,10 +279,12 @@ A new site has no accounts, and `GameFormats`/`GameLayouts` start empty: they co
    Scryfall's format legality data. This needs the background Scryfall bulk-data download (kicked off
    automatically at app boot) to have finished first — if Sync Now comes back empty, wait a few
    minutes and retry.
-4. Optional: set up email in Admin → Server Settings → **Email**, from an ordinary mailbox or a
-   Mailtrap account, and press **Send Test**. People who register then type in a code sent to their
-   address. Without email, they wait in Admin → Users until someone approves them. Each of them can
-   confirm their address later, on Edit Player, once the site can send email.
+4. Optional: set up email in Admin → Server Settings → **Email**, with Gmail, another mailbox or
+   Mailtrap. `docs/email_setup.md` has the steps for each. People who register then type in a code
+   sent to their address. If the test email can't reach the mail server, ask your hosting company:
+   Linode, DigitalOcean and some others block outgoing email ports on new accounts.
+   Without email, people who register wait in Admin → Users until someone approves them. Each of
+   them can confirm their address later, on Edit Player, once the site can send email.
 
 If you lose the only Admin account, make another account an Admin in the database (it should print
 `UPDATE 1`; usernames match regardless of case):

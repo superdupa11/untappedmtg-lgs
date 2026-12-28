@@ -306,6 +306,13 @@
 .admin-view-only { margin-bottom: 16px; padding: 9px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-3); color: var(--text-2); font-size: 13px; }
 .admin-page .form-group .admin-note { margin-top: 6px; }
 .admin-warn { font-size: 12px; line-height: 1.5; color: var(--warning); margin-top: 6px; }
+/* Numbered steps that fold away, for setting something up outside the site. */
+.admin-steps { margin-bottom: 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-3); font-size: 13px; line-height: 1.55; color: var(--text-2); }
+.admin-steps summary { cursor: pointer; padding: 10px 14px; font-weight: 600; color: var(--gold); }
+.admin-steps ol { margin: 0; padding: 0 14px 0 34px; display: grid; gap: 6px; }
+.admin-steps p { margin: 10px 14px; }
+.admin-steps strong { color: var(--text); }
+.admin-steps a { color: var(--gold); text-decoration: underline; }
 .admin-stack { display: grid; gap: 16px; }
 .card.admin-danger { border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
 .card.admin-danger .card-title { color: var(--danger); }

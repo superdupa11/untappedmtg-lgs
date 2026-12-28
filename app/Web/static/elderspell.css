@@ -3520,13 +3520,14 @@ body.shell-locked { overflow: hidden; }
   .rowcard .pip { width: 17px; height: 17px; display: block; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.6)); }
   .rowcard .wr { font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--success); flex: none; }
 
-  /* ── Games list card: the winner on top, then a row per seat (macros/game_row.html) ── */
+  /* ── Games list row: the winner, opening to a row per seat (macros/game_row.html) ── */
   .gamerow {
-    display: block; background: var(--surface-lit); border: 1px solid var(--border); border-radius: var(--radius-lg);
-    box-shadow: var(--elev); margin-bottom: 12px; overflow: hidden; color: inherit;
+    background: var(--surface-lit); border: 1px solid var(--border); border-radius: var(--radius-lg);
+    box-shadow: var(--elev); margin-bottom: 10px; overflow: hidden; color: var(--text);
   }
-  .gamerow, .gamerow:hover { color: var(--text); text-decoration: none; }
-  .gr-top { display: flex; align-items: center; gap: 11px; padding: 11px 12px 9px; }
+  .gr-top { display: flex; align-items: center; gap: 11px; padding: 10px 12px; list-style: none; cursor: pointer; }
+  .gr-top::-webkit-details-marker { display: none; }
+  .gr-top:focus-visible, .gr-open:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
   .gr-art { width: 52px; height: 52px; flex: none; --ring-w: 2.5px; border-radius: 10px; box-shadow: none; }
   .gr-art .id-ring__inner { border-radius: 7.5px; background-size: cover; background-position: center; }
   .gr-body, .gr-who { flex: 1; min-width: 0; }
@@ -3534,20 +3535,25 @@ body.shell-locked { overflow: hidden; }
   .gr-winner, .gr-deck, .gr-meta, .gr-name, .gr-with, .gr-end { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .gr-winner { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; }
   .gr-star { color: var(--gold); }
+  .gr-deck, .gr-name, .gr-with { display: block; }
   .gr-deck { font-size: 13px; color: var(--text-2); }
   .gr-meta { flex: 1; min-width: 0; font-size: 12px; color: var(--text-muted); }
   .gr-date { flex: none; font-size: 12px; color: var(--text-muted); }
+  .gr-arrow { width: 18px; height: 18px; flex: none; color: var(--text-muted); transition: transform 0.15s; }
+  .gamerow[open] .gr-arrow { transform: rotate(180deg); color: var(--gold); }
+  .gr-art-credit { padding: 5px 12px; }
   .gr-seat { display: flex; align-items: center; gap: 9px; padding: 7px 12px; border-top: 1px solid var(--hairline); }
   .gr-seat--won { background: var(--gold-band); }
   .gr-num { width: 20px; height: 20px; flex: none; padding: 2px; border-radius: 50%; background: var(--ring, var(--border)); }
   .gr-num span { display: grid; place-items: center; height: 100%; border-radius: 50%; background: #0a0a09; color: #fff; font-size: 10px; font-weight: 700; line-height: 1; }
-  .gr-name, .gr-with { display: block; }
   .gr-name { font-size: 13px; font-weight: 600; }
   .gr-seat--won .gr-name { color: var(--gold); }
   .gr-with { font-size: 11.5px; color: var(--text-muted); }
   .gr-end { flex: none; max-width: 38%; font-size: 12px; color: var(--text-muted); }
   .gr-end strong { font-size: 14px; font-variant-numeric: tabular-nums; }
   .gr-seat--won .gr-end strong { color: var(--success); }
+  .gr-foot { display: flex; align-items: center; gap: 8px; padding-left: 12px; border-top: 1px solid var(--border); }
+  .gr-open { flex: none; padding: 13px 12px; font-size: 13px; font-weight: 700; color: var(--gold); }
 
   /* ── Leaderboard mobile rows — rank | avatar | name + secondary stats + last-5 form | sort stat ── */
   .lbrow { gap: 10px; padding: 10px 12px; }

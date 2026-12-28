@@ -51,7 +51,8 @@ Needs Python 3.11 or later and PostgreSQL 18 (on a Mac, `brew install postgresql
    ```
 4. Apply any schema changes newer than the schema file:
    `.venv/bin/python app/Dev_Tools/migrate.py up --target test`
-5. `.venv/bin/python app/main.py`
+5. `.venv/bin/python app/main.py`. The first run prints a setup code: open the site and enter it to
+   make the first account, which is an Admin
 
 Unit tests (no database needed): `cd app && ../.venv/bin/python -m unittest discover -s tests`.
 

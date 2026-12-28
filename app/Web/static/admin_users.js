@@ -1,6 +1,48 @@
 /* Admin → Users (admin_users.html): everyone who can sign in here, their players and their roles.
    Only an Admin changes a role, or anything about an Admin's account. */
 
+/* ── People waiting for an account (API/handlers/accounts.py) ── */
+let waiting = [];
+
+async function loadWaiting() {
+    const card = document.getElementById("waitingCard");
+    try {
+        const res = await fetch("/api/admin/account-requests", { headers: authHeaders() });
+        if (!res.ok) throw new Error(await apiError(res, "Failed to load who's waiting"));
+        waiting = await res.json();
+        card.hidden = !waiting.length;
+        document.getElementById("waitingMeta").textContent = `${waiting.length} ${waiting.length === 1 ? "person" : "people"}`;
+        document.getElementById("waitingBody").innerHTML = waiting.map(w => `
+            <tr>
+                <td class="col-strong cell-title">${escHtml(w.username)}</td>
+                <td class="text-muted">${escHtml(w.email)}</td>
+                <td class="text-muted" data-label="Player:">${w.playerName ? `Says they're ${escHtml(w.playerName)}` : `New: ${escHtml(w.friendlyName)}`}</td>
+                <td class="text-muted" data-label="Asked:">${shortDateTime(w.createDate)}</td>
+                ${can("users", "edit") ? `<td class="cell-actions" style="white-space:nowrap;">
+                    <button class="btn btn-primary btn-sm" data-on-click="answerRequest" data-args='["$el", ${w.requestId}, true]'>Approve</button>
+                    <button class="btn btn-secondary btn-sm" style="margin-left:6px;" data-on-click="answerRequest" data-args='["$el", ${w.requestId}, false]'>Decline</button></td>` : ""}
+            </tr>`).join("");
+    } catch (err) {
+        toast(err.message, "error");
+    }
+}
+
+async function answerRequest(btn, requestId, approve) {
+    const { username } = waiting.find(w => w.requestId === requestId);
+    if (!approve && !confirm(`Decline ${username}? Their request is deleted. They can register again.`)) return;
+    btn.disabled = true;
+    try {
+        const res = await fetch(`/api/admin/account-requests/${requestId}${approve ? "/approve" : ""}`,
+            { method: approve ? "POST" : "DELETE", headers: authHeaders() });
+        if (!res.ok) throw new Error(await apiError(res, "That didn't work"));
+        toast(approve ? `${username} can sign in now` : `${username} was declined`, "success");
+    } catch (err) {
+        toast(err.message, "error");
+    }
+    loadWaiting();
+    if (approve) loadUsers();
+}
+
 let users = [];
 let editingUser = null;
 
@@ -33,7 +75,7 @@ async function loadUsers() {
             return `
             <tr>
                 <td class="col-strong cell-title">${escHtml(u.username)}</td>
-                <td class="text-muted">${escHtml(u.email || "")}</td>
+                <td class="text-muted">${escHtml(u.email || "")}${u.email && !u.emailVerified ? ' <span class="badge badge-muted" title="No code has proved this address, so it isn\'t sent to Central">Not confirmed</span>' : ""}</td>
                 <td class="text-muted"${player ? ' data-label="Player:"' : ""}>${player}</td>
                 <td class="cell-badge">${u.active ? '<span class="badge badge-success">Active</span>' : '<span class="badge badge-muted">Inactive</span>'}</td>
                 <td class="user-role" data-label="Role">${role}</td>
@@ -112,4 +154,5 @@ async function saveUser() {
 
 document.addEventListener("keydown", e => { if (e.key === "Escape" && editingUser) closeUser(); });
 
+onAdminReady(loadWaiting);
 onAdminReady(loadUsers);

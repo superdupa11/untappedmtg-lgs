@@ -22,14 +22,15 @@
 
 {% block admin_content %}
 <div class="admin-home">
-    {# Everything waiting so far is about Central, on Server Settings. #}
-    <section class="card" aria-labelledby="needsYouTitle"{% if "settings" not in opens %} hidden{% endif %}>
+    {# What waits is new accounts, on Users, and Central, on Server Settings. #}
+    <section class="card" aria-labelledby="needsYouTitle"{% if "settings" not in opens and not can("users", "edit") %} hidden{% endif %}>
         <div class="card-header">
             <h2 class="card-title" id="needsYouTitle">Needs you</h2>
             <span class="card-meta" id="needsYouMeta"></span>
         </div>
         <div id="needsYouList">
             <div class="admin-link" id="needsLoading"><span class="admin-link-sub">Loading…</span></div>
+            {{ need("needsAccounts", "/admin/users", "users", sub="They can't sign in until you approve them") }}
             {{ need("needsCentral", "/admin/settings#connections", "central", "warn") }}
             <div class="admin-link" id="needsClear" hidden>
                 <span class="admin-link-ico needs ok">{{ adm.icon("check", 19) }}</span>

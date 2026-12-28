@@ -11,7 +11,7 @@ PLACEHOLDER_PREFIX = "CHANGE_ME"
 GENERATE_HINT = "Generate one with: python3 app/Dev_Tools/generate_secrets.py --env"
 
 
-def _is_placeholder(value) -> bool:
+def is_placeholder(value) -> bool:
     return isinstance(value, str) and value.strip().upper().startswith(PLACEHOLDER_PREFIX)
 
 
@@ -21,7 +21,7 @@ def secret_key_problem(key) -> str | None:
         return "secret_key is not set."
     if not isinstance(key, str):
         return "secret_key must be text."
-    if _is_placeholder(key):
+    if is_placeholder(key):
         return "secret_key is still the CHANGE_ME placeholder from .env.example."
     if len(key) < MIN_SECRET_KEY_LENGTH:
         return f"secret_key is {len(key)} characters long; it needs at least {MIN_SECRET_KEY_LENGTH}."
@@ -34,7 +34,7 @@ def startup_problems(server_info: dict, sql_info: dict) -> list[str]:
     key_problem = secret_key_problem(server_info.get("secret_key"))
     if key_problem:
         problems.append(f"[Server-Info] {key_problem} {GENERATE_HINT}")
-    if _is_placeholder(sql_info.get("password")):
+    if is_placeholder(sql_info.get("password")):
         problems.append("[SQL-Info] password is still the CHANGE_ME placeholder from .env.example. "
                         "Set SQL_INFO_PASSWORD to a long random password.")
     return problems

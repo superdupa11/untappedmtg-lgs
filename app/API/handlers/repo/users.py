@@ -1,15 +1,24 @@
 """Sign-in accounts (APIUsers), device sign-in sessions, and revoked player tokens."""
 import API.handlers.db as db
 import API.handlers.sql_handler as sql
+from API.handlers.permissions import ROLE_PLAYER
 from API.handlers.repo.common import STATS_CREATOR, as_bool, clip
 
 
-async def insert_api_user(username: str, email: str, password_hash: str, active: bool = False) -> bool:
-    """MTG_Stats_Insert_APIUser."""
+async def insert_api_user(username: str, email: str, password_hash: str, active: bool = False, *,
+                          email_verified: bool, role_id: int = ROLE_PLAYER) -> bool:
+    """email_verified: whether a code sent to the address was typed back in (accounts.py)."""
     return await sql.execute_ok(
-        "INSERT INTO APIUsers (Username, Email, Password, Active, CreateDate, CreatorID, UpdateDate, UpdatorID) "
-        "VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, ?)",
-        (clip(50)(username), clip(255)(email), password_hash, as_bool(active), STATS_CREATOR, STATS_CREATOR))
+        "INSERT INTO APIUsers (Username, Email, Password, Active, EmailVerified, RoleID, CreateDate, CreatorID, UpdateDate, UpdatorID) "
+        "VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, ?)",
+        (clip(50)(username), clip(255)(email), password_hash, as_bool(active), email_verified, role_id, STATS_CREATOR, STATS_CREATOR))
+
+
+async def save_verified_email(user_id: int, email: str) -> bool:
+    """UpdateDate moves too, so the next sync sends the address to Central."""
+    return await sql.execute_ok(
+        "UPDATE APIUsers SET Email = ?, EmailVerified = ?, UpdateDate = CURRENT_TIMESTAMP WHERE UserID = ?",
+        (clip(255)(email), True, user_id))
 
 
 async def rename_api_user(user_id: int, username: str) -> bool:

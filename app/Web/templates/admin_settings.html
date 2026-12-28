@@ -4,7 +4,7 @@
 
 {#- Admin → Server Settings (Tududi 492): one page with a section per chip, named in the address
     (/admin/settings#database). /admin/central, once its own page, redirects to #connections. -#}
-{% set PANELS = [("server", "Server"), ("database", "Database"), ("logging", "Logging"), ("connections", "Connections")] %}
+{% set PANELS = [("server", "Server"), ("database", "Database"), ("logging", "Logging"), ("email", "Email"), ("connections", "Connections")] %}
 
 {% macro admin_only() %}{% if can("settings", "edit") and not access.admin %}<div class="admin-view-only">Only an Admin can change these.</div>{% endif %}{% endmacro %}
 
@@ -133,6 +133,71 @@
             <div class="admin-actions">
                 <button class="btn btn-primary btn-sm" data-can="settings:edit" data-on-click="saveLoggingConfig">Save Logging Settings</button>
                 <span id="log-status" class="admin-status"></span>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="admin-stack" id="panel-email" data-panel="email" data-fields="admin" aria-label="Email" hidden>
+    {{ admin_only() }}
+    <div class="card">
+        <div class="card-header"><h2 class="card-title">Email</h2><span class="card-meta" id="mail-meta"></span></div>
+        <div class="admin-card-body">
+            <div class="admin-note admin-intro">With email on, new players get a code that proves their address. With it off, you approve each new account in <a href="/admin/users">Users</a>.</div>
+            <div class="admin-warn" id="mail-env" hidden></div>
+            <div class="form-grid">
+                <div class="form-group full">
+                    {{ adm.label("mail-method", "Send Email With") }}
+                    <select class="form-select" id="mail-method" data-on-change="showMailMethod">
+                        <option value="off">Nothing (approve accounts yourself)</option>
+                        <option value="smtp">A mailbox, such as Gmail</option>
+                        <option value="mailtrap">Mailtrap</option>
+                    </select>
+                </div>
+                <div class="form-group" data-mail="smtp" hidden>
+                    {{ adm.label("smtp-host", "Mail Server") }}
+                    <input class="form-input" type="text" id="smtp-host" placeholder="smtp.gmail.com" autocomplete="off">
+                </div>
+                <div class="form-group" data-mail="smtp" hidden>
+                    {{ adm.label("smtp-port", "Port") }}
+                    <input class="form-input" type="number" id="smtp-port" value="587" min="1" max="65535">
+                </div>
+                <div class="form-group" data-mail="smtp" hidden>
+                    {{ adm.label("smtp-username", "Username") }}
+                    <input class="form-input" type="text" id="smtp-username" placeholder="mystore@gmail.com" autocomplete="off">
+                </div>
+                <div class="form-group" data-mail="smtp" hidden>
+                    {{ adm.label("smtp-password", "Password") }}
+                    {{ adm.secret("smtp-password") }}
+                </div>
+                <div class="form-group full" data-mail="mailtrap" hidden>
+                    {{ adm.label("mailtrap-key", "Mailtrap API Key") }}
+                    {{ adm.secret("mailtrap-key") }}
+                </div>
+                <div class="form-group" data-mail="smtp mailtrap" hidden>
+                    {{ adm.label("mail-from", "From Address") }}
+                    <input class="form-input" type="email" id="mail-from" placeholder="mystore@gmail.com">
+                </div>
+                <div class="form-group" data-mail="smtp mailtrap" hidden>
+                    {{ adm.label("mail-from-name", "From Name") }}
+                    <input class="form-input" type="text" id="mail-from-name" placeholder="My Local Game Store">
+                </div>
+            </div>
+            <div class="admin-actions">
+                <button class="btn btn-primary btn-sm" data-can="admin" data-on-click="saveMailConfig">Save Email Settings</button>
+                <span id="mail-status" class="admin-status"></span>
+            </div>
+            <div id="mail-test-row" hidden>
+                <div class="form-grid" style="margin-top:20px;">
+                    <div class="form-group full">
+                        {{ adm.label("mail-test-to", "Send a Test To") }}
+                        <input class="form-input" type="email" id="mail-test-to" placeholder="you@example.com">
+                    </div>
+                </div>
+                <div class="admin-actions">
+                    <button class="btn btn-secondary btn-sm" id="mail-test-btn" data-can="admin" data-on-click="sendTestEmail">Send Test</button>
+                    <span id="mail-test-status" class="admin-meta" role="status"></span>
+                </div>
             </div>
         </div>
     </div>

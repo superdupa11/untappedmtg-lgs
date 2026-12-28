@@ -81,7 +81,7 @@ STATIC_PATHS = [
 # Pages a guest can open; fetched again without a token, since they render differently.
 GUEST_PATHS = [
     "/games", "/players", "/decks", "/decks-classic", "/leaderboard", "/deck-leaderboard", "/events",
-    "/api/search?q=a", "/join", "/central-link", "/home",
+    "/api/search?q=a", "/join", "/register", "/central-link", "/home",
 ]
 
 # (list endpoint, JSON key holding the ID, detail paths to fetch per sampled ID)

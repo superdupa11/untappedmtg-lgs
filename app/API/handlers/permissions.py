@@ -37,7 +37,7 @@ AREAS = [
         EDIT: "Add, change and delete formats and layouts"}),
     Area("users", "Users", ADMIN_PAGES, {
         HIDDEN: "Can't open the Users page", VIEW: "See accounts, emails and roles",
-        EDIT: "Turn accounts on or off and link them to players. Only an Admin changes roles"}),
+        EDIT: "Approve new accounts, turn accounts on or off, and link them to players. Only an Admin changes roles"}),
     Area("analytics", "Analytics", ADMIN_PAGES, {
         HIDDEN: "Can't open the Analytics page", VIEW: "See new, returning and missing players"}),
     Area("settings", "Server Settings", ADMIN_PAGES, {

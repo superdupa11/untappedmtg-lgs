@@ -325,7 +325,10 @@ _PLAYER_HEADERS = ["playerUuid", "realName", "active", "elo", "createDate", "upd
 _PLAYER_FROM = """FROM Players p
             LEFT JOIN APIUsers u ON u.PlayerID = p.PlayerID
             LEFT JOIN ColorIdentities ci ON ci.IdentityID = p.FavoriteColorIdentityID"""
-_PLAYER_COLUMNS = """p.PlayerUUID, p.RealName, p.Active, p.ELO, p.CreateDate, p.UpdateDate, u.Username, u.Email, u.UpdateDate AS UserUpdateDate,
+# Only an address its owner has proved (accounts.py). Central combines players with the same email into
+# one public profile, so a typo or a made-up address could attach someone's games to a stranger.
+_PLAYER_COLUMNS = """p.PlayerUUID, p.RealName, p.Active, p.ELO, p.CreateDate, p.UpdateDate, u.Username,
+                   CASE WHEN u.EmailVerified THEN u.Email END AS Email, u.UpdateDate AS UserUpdateDate,
                    p.FavoriteCardName, p.FavoriteCardScryfallID, p.FavoriteCardArtFocusX, p.FavoriteCardArtFocusY,
                    p.FavoriteCardFace, ci.IdentityCode AS FavoriteColorIdentity, p.OptionalEmails"""
 

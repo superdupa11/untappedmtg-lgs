@@ -1,5 +1,5 @@
 /* Admin → Server Settings (admin_settings.html): its sections, and config.ini's server, SQL, logging,
-   notification and secret key settings. Central's part of Connections is admin_central.js. */
+   email, notification and secret key settings. Central's part of Connections is admin_central.js. */
 
 /* ── Sections: the chip in the address (#database), or the first one ── */
 function showSettingsPanel() {
@@ -97,4 +97,74 @@ function saveSecretKey() {
         "Saved. Everyone is signed out when the server restarts.", "Secret key updated");
 }
 
+/* ── Email (API/handlers/mail.py) ── */
+function showMailMethod() {
+    const method = document.getElementById("mail-method").value;
+    document.querySelectorAll("[data-mail]").forEach(el => { el.hidden = !el.dataset.mail.split(" ").includes(method); });
+}
+
+async function loadMail() {
+    try {
+        const res = await fetch("/api/admin/config/mail", { headers: authHeaders() });
+        if (!res.ok) throw new Error(await apiError(res, "Couldn't load the email settings"));
+        const saved = await res.json();
+        document.getElementById("mail-method").value = saved.method;
+        document.getElementById("smtp-host").value = saved.smtp_host;
+        document.getElementById("smtp-port").value = saved.smtp_port;
+        document.getElementById("smtp-username").value = saved.smtp_username;
+        document.getElementById("mail-from").value = saved.method === "off" ? "" : saved.from_address;
+        document.getElementById("mail-from-name").value = saved.method === "off" ? "" : saved.from_name;
+        document.getElementById("smtp-password").value = "";
+        document.getElementById("mailtrap-key").value = "";
+        savedSecret("smtp-password", saved.smtp_password_set);
+        savedSecret("mailtrap-key", saved.mailtrap_key_set);
+        showMailState(saved.set_up);
+        // A value in .env wins over what's saved here, so saving would seem to do nothing.
+        const env = document.getElementById("mail-env");
+        env.hidden = !saved.set_in_env.length;
+        env.textContent = `The server's .env file sets ${saved.set_in_env.map(f => `SERVER_INFO_${f.toUpperCase()}`).join(", ")}, which wins over what you save here.`;
+        showMailMethod();
+    } catch (err) {
+        toast(err.message, "error");
+    }
+}
+
+function showMailState(setUp) {
+    document.getElementById("mail-meta").textContent = setUp ? "On" : "Off";
+    document.getElementById("mail-test-row").hidden = !(setUp && canSpec("admin"));
+}
+
+async function saveMailConfig() {
+    const value = id => document.getElementById(id).value.trim();
+    const saved = await saveSettings("/api/admin/config/mail", {
+        mail_method: value("mail-method"),
+        smtp_host: value("smtp-host"),
+        smtp_port: parseInt(value("smtp-port"), 10) || 587,
+        smtp_username: value("smtp-username"),
+        smtp_password: document.getElementById("smtp-password").value || undefined,  // empty keeps the saved one
+        mailtrap_key: value("mailtrap-key") || undefined,
+        mail_from: value("mail-from"),
+        mail_from_name: value("mail-from-name"),
+    }, "mail-status", "Saved", "Email settings saved");
+    if (saved) loadMail();
+}
+
+async function sendTestEmail() {
+    const btn = document.getElementById("mail-test-btn");
+    btn.disabled = true;
+    setNote("mail-test-status", "Sending…");
+    try {
+        const res = await fetch("/api/admin/mail/test", {
+            method: "POST", headers: authHeaders(), body: JSON.stringify({ to: document.getElementById("mail-test-to").value.trim() }),
+        });
+        if (!res.ok) throw new Error(await apiError(res, "Couldn't send the test"));
+        setNote("mail-test-status", "Sent. Check that inbox, and its spam folder.", "var(--success)");
+    } catch (err) {
+        setNote("mail-test-status", err.message, "var(--danger)");
+    } finally {
+        btn.disabled = false;
+    }
+}
+
 onAdminReady(loadSettings);
+onAdminReady(loadMail);

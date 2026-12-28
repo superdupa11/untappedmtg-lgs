@@ -39,7 +39,7 @@ const DraftOffers = (() => {
     const EMPTY = {
         disabled: "Importing decks from UntappedMTG Central is turned off at this store.",
         no_player: "Your login isn't linked to a player here yet.",
-        no_email: "Add an email to your account here to receive decks from UntappedMTG Central.",
+        no_email: "Confirm your email on your Edit Player page to receive decks from UntappedMTG Central.",
         not_synced: "This store hasn't shared your profile with UntappedMTG Central yet. Try again in about 15 minutes.",
         not_confirmed: "Confirm your email to see your decks from UntappedMTG Central here.",
         unreachable: "Couldn't reach UntappedMTG Central right now. Try again in a bit.",

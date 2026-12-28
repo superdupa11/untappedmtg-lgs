@@ -1,0 +1,125 @@
+/* The Register pages (register.html, Tududi 487): Central's explains where an account comes from,
+   the LGS's has the form. Both show Upkeep and how to host a site (macros/register.html).
+   Byte-identical in UntappedMTG Central and the LGS. */
+
+.page-container.reg-page { max-width: 1120px; }
+.reg-page [hidden] { display: none; }
+
+.reg-h1, .reg-h2 {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-weight: 800;
+  letter-spacing: var(--track-head);
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.reg-h1 { font-size: 34px; line-height: 1.15; }
+.reg-h2 { font-size: 26px; line-height: 1.2; }
+.reg-lead { margin: 6px 0 0; font-size: 18px; line-height: 1.45; color: var(--text); }
+
+.reg-checks { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.reg-checks li { display: flex; gap: 10px; font-size: 15px; line-height: 1.5; color: var(--text-2); }
+.reg-checks svg {
+  flex: none;
+  width: 16px;
+  height: 1.5em;
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.reg-btns { display: flex; flex-wrap: wrap; gap: 12px; }
+.reg-btns .btn { min-height: 44px; padding: 0 20px; font-size: 13px; gap: 8px; }
+
+/* App Store and Google Play. Closed ones carry a hazard stripe along the top. */
+.reg-stores { display: flex; flex-wrap: wrap; gap: 10px; }
+.reg-store {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 168px;
+  padding: 15px 16px 12px;
+  background: var(--surface-3);
+  border: 1px solid var(--outline);
+  border-radius: 10px;
+  overflow: hidden;
+  color: var(--text);
+  text-decoration: none;
+}
+.reg-store--closed { padding-top: 0; }
+.reg-store--closed::before {
+  content: "";
+  height: 5px;
+  margin: 0 -16px 8px;
+  background: repeating-linear-gradient(135deg, #ffd700 0 7px, #000 7px 14px);
+}
+.reg-store strong { font-size: 15px; font-weight: 700; }
+.reg-store span { font-size: 12px; color: var(--text-2); }
+a.reg-store:hover { border-color: var(--gold-edge); text-decoration: none; }
+
+/* Screenshots are dark in both themes, so their frames are too */
+.reg-pic img { display: block; width: 100%; height: auto; }
+.reg-device { padding: 8px; background: #000; border: 1px solid var(--outline); border-radius: 22px; box-shadow: var(--elev); }
+.reg-device img { border-radius: 14px; }
+.reg-frame { background: #000; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--elev); }
+
+/* ── Central: a panel, then a row for each ── */
+.reg-rows { display: flex; flex-direction: column; gap: 72px; padding-bottom: 32px; }
+.reg-hero { display: flex; flex-direction: column; align-items: flex-start; gap: 20px; padding: 36px 40px; }
+.reg-hero .reg-lead { max-width: 58ch; margin-top: 10px; line-height: 1.5; }
+.reg-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); align-items: center; gap: 56px; }
+.reg-row--pic-first { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+.reg-row--pic-first .reg-pic { order: -1; }
+.reg-text { display: flex; flex-direction: column; gap: 20px; }
+
+/* ── LGS: the form, with a panel for each beside it ── */
+.reg-split { display: grid; grid-template-columns: 440px minmax(0, 1fr); gap: 28px; padding-bottom: 24px; }
+.reg-split--alone { grid-template-columns: minmax(0, 480px); justify-content: center; }
+.reg-form { align-self: start; padding: 28px; }
+.reg-form .reg-h1 { font-size: 22px; }
+.reg-form .modal-subtitle { margin: 6px 0 20px; }
+.reg-form-note { margin: 16px 0 0; font-size: 13px; text-align: center; color: var(--text-muted); }
+.reg-form-note a { color: var(--gold); }
+.reg-hint { font-size: 12px; line-height: 1.5; color: var(--text-muted); }
+.reg-hint code { font-family: var(--font-mono); color: var(--text); white-space: nowrap; }
+.reg-error { margin-bottom: 12px; font-size: 13px; color: var(--danger); }
+.reg-code { font-family: var(--font-mono); font-size: 22px; letter-spacing: 0.3em; text-align: center; }
+.reg-side { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
+.reg-panel { flex: 1 0 auto; display: flex; }
+.reg-panel .reg-pic { position: relative; flex: 0 0 236px; background: #000; border-right: 1px solid var(--border); }
+.reg-panel .reg-pic img { position: absolute; inset: 0; height: 100%; object-fit: cover; object-position: 0 50%; }
+.reg-panel .reg-pic--top img { object-position: 0 0; }
+.reg-panel .reg-text { flex: 1; min-width: 0; justify-content: center; gap: 14px; padding: 22px 24px; }
+.reg-panel .reg-h2 { font-size: 19px; line-height: 1.25; }
+.reg-panel .reg-lead { margin-top: 4px; font-size: 15px; }
+.reg-panel .reg-checks li { font-size: 14px; }
+.reg-panel .reg-store { min-width: 146px; }
+
+@media (max-width: 1000px) {
+  .reg-split:not(.reg-split--alone) { grid-template-columns: minmax(0, 1fr); }
+  .reg-form { align-self: stretch; }
+  .reg-row, .reg-row--pic-first { gap: 32px; }
+}
+
+@media (max-width: 768px) {
+  .reg-h1 { font-size: 26px; }
+  .reg-lead { font-size: 16px; }
+  .reg-rows { gap: 48px; }
+  .reg-hero { padding: 24px 20px; }
+  .reg-row { grid-template-columns: minmax(0, 1fr); }
+  .reg-row .reg-pic { order: 0; }
+  .reg-row .reg-lead { font-size: 18px; }
+  .reg-device { border-radius: 18px; padding: 6px; }
+  .reg-device img { border-radius: 12px; }
+  .reg-split, .reg-side { gap: 24px; }
+  .reg-form { padding: 24px 20px; }
+  .reg-panel { flex-direction: column; }
+  .reg-panel .reg-pic { flex-basis: 178px; border-right: 0; border-bottom: 1px solid var(--border); }
+  .reg-panel .reg-pic img { object-position: 50% 50%; }
+  .reg-panel .reg-pic--top img { object-position: 0 0; }
+  .reg-panel .reg-text { padding: 20px; }
+  .reg-store { flex: 1 1 0; }
+  .reg-panel .reg-store { min-width: 0; }
+}

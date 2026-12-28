@@ -1,7 +1,8 @@
-from fastapi import Depends, HTTPException, APIRouter, Form, Response, Request
+from fastapi import BackgroundTasks, Depends, HTTPException, APIRouter, Form, Response, Request
 from fastapi.security import OAuth2PasswordRequestForm
 from typing import Annotated, Optional
 import API.classes.c_auth as c
+import API.handlers.accounts as accounts
 import API.handlers.config as cf
 import API.handlers.sql_handler as sql
 import API.handlers.repo.users as users_repo
@@ -11,7 +12,6 @@ from API.handlers.rate_limit import limiter
 from datetime import timedelta, datetime, timezone
 from API.handlers.logs import Logging
 from pydantic import BaseModel
-import secrets
 
 
 ACCESS_TOKEN_EXPIRE_MINUTES = 60
@@ -37,6 +37,7 @@ class RegisterRequest(BaseModel):
     email: str
     password: str
     existing_player_id: Optional[int] = None
+    setup_code: Optional[str] = None  # the first account only
 
 
 class ClaimPlayerRequest(BaseModel):
@@ -45,6 +46,14 @@ class ClaimPlayerRequest(BaseModel):
 
 class VerifyRequest(BaseModel):
     email: str
+    code: str
+
+
+class EmailCodeRequest(BaseModel):
+    email: Optional[str] = None
+
+
+class ConfirmEmailRequest(BaseModel):
     code: str
 
 
@@ -187,98 +196,82 @@ async def patch_user(user_id: int, patch: PatchUser, current_user: c.UserDB = De
 
 @router.post("/auth/register", status_code=200)
 @limiter.limit("10/minute")
-async def register(request: Request, req: RegisterRequest):
-    # Check username not taken
-    try:
-        await c.UserDB(username=req.username).get_user()
-        raise HTTPException(status_code=400, detail="Username already taken")
-    except HTTPException as exc:
-        if exc.status_code != 404:
-            raise
+async def register(request: Request, req: RegisterRequest, background_tasks: BackgroundTasks):
+    """`next` says what happens now: a code to type in (/auth/register/verify), waiting for staff to
+    approve the account, or signing in. Which one is accounts.register_mode()'s to say."""
+    username, friendly_name, email = await accounts.check_new(req.username, req.friendly_name, req.email, req.password)
+    hashed = c.UserDB(username=username, password=req.password).get_password_hash()
+    mode = await accounts.register_mode()
 
-    # Check email not already registered
-    email_check = await sql.select(
-        "SELECT u.UserID FROM APIUsers u WHERE u.Email = ?", params=(req.email,),
-        headers=["userId"])
-    if email_check:
-        raise HTTPException(status_code=400, detail="Email already registered")
+    if mode == accounts.SETUP:
+        await accounts.create_first(req.setup_code, username, email, req.password, hashed, friendly_name, req.existing_player_id)
+        logger.info(f"Site set up: Username={username} is its first Admin")
+        return {"message": "Account created successfully", "next": "signin"}
 
-    hashed = c.UserDB(username=req.username, password=req.password).get_password_hash()
-    code = str(secrets.randbelow(1_000_000)).zfill(6)
-    _PENDING[req.email] = {
-        "username": req.username,
-        "friendly_name": req.friendly_name,
+    if mode == accounts.APPROVAL:
+        await accounts.ask_to_join(username, email, hashed, friendly_name, req.existing_player_id)
+        from API.handlers.background_tasks import send_ntfy_notification
+        background_tasks.add_task(send_ntfy_notification, f"{username} is waiting for you to approve their account")
+        return {"message": "Waiting for an admin to approve the account", "next": "approval"}
+
+    code = accounts.new_code()
+    _PENDING[email] = {
+        "username": username,
+        "friendly_name": friendly_name,
         "existing_player_id": req.existing_player_id,
         "hashed_password": hashed,
         "code": code,
-        "expires_at": datetime.now(timezone.utc) + timedelta(minutes=15),
+        "expires_at": datetime.now(timezone.utc) + timedelta(minutes=accounts.CODE_EXPIRE_MINUTES),
     }
 
     try:
-        await mail.send_verification_email(req.email, req.friendly_name, code)
+        await mail.send_verification_email(email, friendly_name, code)
     except Exception as exc:
-        del _PENDING[req.email]
-        logger.error(f"Failed to send verification email to {req.email}: {exc}")
+        del _PENDING[email]
+        logger.error(f"Failed to send verification email to {email}: {exc}")
         raise HTTPException(status_code=500, detail="Failed to send verification email")
 
-    return {"message": "Verification code sent"}
+    return {"message": "Verification code sent", "next": "code"}
 
 
 @router.post("/auth/register/verify", status_code=201)
 @limiter.limit("10/minute")
 async def verify_registration(request: Request, req: VerifyRequest):
-    pending = _PENDING.get(req.email)
+    email = req.email.strip()
+    pending = _PENDING.get(email)
     if not pending:
         raise HTTPException(status_code=400, detail="No pending registration for this email")
 
     if datetime.now(timezone.utc) > pending["expires_at"]:
-        del _PENDING[req.email]
+        del _PENDING[email]
         raise HTTPException(status_code=400, detail="Verification code expired. Please register again.")
 
     if pending["code"] != req.code.strip():
         raise HTTPException(status_code=400, detail="Invalid verification code")
 
-    username = pending["username"]
-    friendly_name = pending["friendly_name"]
-    existing_player_id = pending.get("existing_player_id")
-
-    user = c.UserDB(
-        username=username,
-        hashed_password=pending["hashed_password"],
-        email=req.email,
-        active=True,
-    )
-    if not await user.create_user():
-        raise HTTPException(status_code=500, detail="Failed to create account")
-
-    del _PENDING[req.email]
-
-    user_rows = await sql.select(
-        "SELECT u.UserID FROM APIUsers u WHERE u.Username = ?",
-        headers=["userId"], params=(username,))
-    user_id = user_rows[0]["userId"] if user_rows else None
-
-    if existing_player_id:
-        # Verify the player is still unlinked, then claim it
-        unlinked = await sql.select(
-            """SELECT p.PlayerID FROM Players p
-                WHERE p.PlayerID = ?
-                  AND NOT EXISTS (SELECT 1 FROM APIUsers u WHERE u.PlayerID = p.PlayerID)""",
-            headers=["playerId"], params=(existing_player_id,))
-        if unlinked and user_id:
-            await sql.execute_ok("UPDATE APIUsers SET PlayerID = ? WHERE UserID = ?", (existing_player_id, user_id))
-    else:
-        # Create a new player and link it
-        from API.classes.c_player import Player
-        new_player = Player(friendly_name)
-        await new_player.create_player()
-        player_rows = await sql.select(
-            "SELECT p.PlayerID FROM Players p WHERE p.PlayerUUID = ?",
-            headers=["playerId"], params=(new_player.player_uuid,))
-        if player_rows and user_id:
-            await sql.execute_ok("UPDATE APIUsers SET PlayerID = ? WHERE UserID = ?", (player_rows[0]['playerId'], user_id))
-
+    await accounts.create(pending["username"], email, pending["hashed_password"], pending["friendly_name"],
+                          pending["existing_player_id"], email_verified=True)
+    _PENDING.pop(email, None)
     return {"message": "Account created successfully"}
+
+
+@router.post("/auth/email/send-code")
+@limiter.limit("5/minute")
+async def send_email_code(request: Request, req: EmailCodeRequest, current_user: c.UserDB = Depends(c.get_current_active_user)):
+    """For an account made without a code: sends one to its address, or to `email` instead of it."""
+    try:
+        return {"email": await accounts.send_email_code(current_user.id, current_user.username, req.email)}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error(f"Failed to send an email code to UserID={current_user.id}: {exc}")
+        raise HTTPException(status_code=502, detail="Couldn't send the code. Try again in a bit.")
+
+
+@router.post("/auth/email/confirm")
+@limiter.limit("10/minute")
+async def confirm_email(request: Request, req: ConfirmEmailRequest, current_user: c.UserDB = Depends(c.get_current_active_user)):
+    return {"email": await accounts.confirm_email(current_user.id, req.code)}
 
 
 @router.get("/auth/unlinked-players")

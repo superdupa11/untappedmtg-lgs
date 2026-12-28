@@ -31,7 +31,7 @@ WEB = Path(home.__file__).resolve().parent.parent
 # or be Admin only.
 PLAYER_WRITES = {
     "POST /api/token", "POST /api/logout", "PATCH /api/users/me", "POST /api/auth/register",
-    "POST /api/auth/register/verify", "POST /api/auth/claim-player", "POST /api/auth/unlink-player",
+    "POST /api/auth/register/verify", "POST /api/auth/email/send-code", "POST /api/auth/email/confirm", "POST /api/auth/claim-player", "POST /api/auth/unlink-player",
     "POST /api/device/session", "POST /api/device/token", "POST /api/device/central-token",
     "DELETE /api/device/central-token", "DELETE /api/device/session/{session_id}",
     "POST /api/device/claim/{player_id}", "POST /api/device/session/{session_id}/confirm",
@@ -64,7 +64,7 @@ OPEN_PAGES = {
     "/decks/create", "/decks/{deck_id}", "/decks/{deck_id}/edit", "/events", "/events/{tournament_id}", "/events/{tournament_id}/calendar.ics",
     "/events/{tournament_id}/pairings",
     "/games", "/games/create", "/games/{game_id}", "/home", "/join", "/leaderboard", "/players", "/players/{player_id}",
-    "/players/{player_id}/edit", "/tools",
+    "/players/{player_id}/edit", "/register", "/tools",
 }
 
 
@@ -227,6 +227,7 @@ class NoWayToAdmin(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(admin_only, {
             "GET /api/admin/roles/details", "POST /api/admin/roles", "PUT /api/admin/roles/{role_id}",
             "DELETE /api/admin/roles/{role_id}", "PATCH /api/admin/users/{user_id}/role", "PUT /api/admin/config/sql",
+            "PUT /api/admin/config/mail", "POST /api/admin/mail/test",
             "POST /api/users", "DELETE /api/users/{user_id}"})
 
     async def test_server_settings(self):

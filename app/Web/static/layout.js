@@ -1,81 +1,16 @@
 /* Moved from templates/layout.html, where it ran inline (Tududi 434). */
 /* ---- Auth ---- */
 function openLogin() {
-    showLogin();
+    document.getElementById("loginError").style.display = "none";
+    // Where to come back to once the account is made. A page's #fragment stays out of it: on
+    // /central-link that's a sign-in token.
+    document.getElementById("registerLink").href = "/register?redirect=" + encodeURIComponent(location.pathname + location.search);
     document.getElementById("loginModal").classList.add("open");
     setTimeout(() => document.getElementById("loginUsername").focus(), 100);
 }
 
 function closeLogin() {
     document.getElementById("loginModal").classList.remove("open");
-    document.getElementById("loginView").style.display = "";
-    document.getElementById("registerView").style.display = "none";
-    document.getElementById("verifyView").style.display = "none";
-    document.getElementById("loginError").style.display = "none";
-    document.getElementById("registerError").style.display = "none";
-    document.getElementById("verifyError").style.display = "none";
-}
-
-function showLogin() {
-    document.getElementById("registerView").style.display = "none";
-    document.getElementById("loginView").style.display = "";
-    document.getElementById("loginError").style.display = "none";
-    setTimeout(() => document.getElementById("loginUsername").focus(), 50);
-}
-
-let _pendingEmail = "";
-
-function showRegister() {
-    document.getElementById("loginView").style.display = "none";
-    document.getElementById("verifyView").style.display = "none";
-    document.getElementById("registerView").style.display = "";
-    document.getElementById("registerError").style.display = "none";
-    document.getElementById("registerForm").reset();
-    const fn = document.getElementById("regFriendlyName");
-    fn.readOnly = false;
-    fn.style.opacity = "";
-    loadUnlinkedPlayersForRegister();
-    setTimeout(() => document.getElementById("regUsername").focus(), 50);
-}
-
-async function loadUnlinkedPlayersForRegister() {
-    const select = document.getElementById("regExistingPlayer");
-    select.innerHTML = '<option value="">— Create new player —</option>';
-    try {
-        const res = await fetch("/api/auth/unlinked-players");
-        const players = await res.json();
-        players.forEach(p => {
-            const opt = document.createElement("option");
-            opt.value = p.playerId;
-            opt.textContent = p.playerName;
-            select.appendChild(opt);
-        });
-    } catch { /* silent — "Create new" remains the only option */ }
-}
-
-function handleExistingPlayerChange() {
-    const select = document.getElementById("regExistingPlayer");
-    const fn = document.getElementById("regFriendlyName");
-    if (select.value) {
-        fn.value = select.options[select.selectedIndex].textContent;
-        fn.readOnly = true;
-        fn.style.opacity = "0.6";
-    } else {
-        fn.value = "";
-        fn.readOnly = false;
-        fn.style.opacity = "";
-    }
-}
-
-function showVerify(email) {
-    _pendingEmail = email;
-    document.getElementById("loginView").style.display = "none";
-    document.getElementById("registerView").style.display = "none";
-    document.getElementById("verifyView").style.display = "";
-    document.getElementById("verifyEmailDisplay").textContent = email;
-    document.getElementById("verifyError").style.display = "none";
-    document.getElementById("verifyCode").value = "";
-    setTimeout(() => document.getElementById("verifyCode").focus(), 50);
 }
 
 async function handleLogin(e) {
@@ -111,80 +46,6 @@ async function handleLogin(e) {
         errEl.style.display = "block";
     } finally {
         btn.textContent = "Sign In";
-        btn.disabled = false;
-    }
-}
-
-async function handleRegister(e) {
-    e.preventDefault();
-    const btn = document.getElementById("registerSubmit");
-    const errEl = document.getElementById("registerError");
-    const password = document.getElementById("regPassword").value;
-    const confirm = document.getElementById("regPasswordConfirm").value;
-
-    errEl.style.display = "none";
-    if (password !== confirm) {
-        errEl.textContent = "Passwords do not match";
-        errEl.style.display = "block";
-        return;
-    }
-
-    btn.textContent = "Sending code…";
-    btn.disabled = true;
-
-    const email = document.getElementById("regEmail").value.trim();
-    try {
-        const res = await fetch("/api/auth/register", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                username: document.getElementById("regUsername").value.trim(),
-                friendly_name: document.getElementById("regFriendlyName").value.trim(),
-                email,
-                password,
-                existing_player_id: document.getElementById("regExistingPlayer").value
-                    ? parseInt(document.getElementById("regExistingPlayer").value) : null,
-            }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "Registration failed");
-        showVerify(email);
-    } catch (err) {
-        errEl.textContent = err.message;
-        errEl.style.display = "block";
-    } finally {
-        btn.textContent = "Create Account";
-        btn.disabled = false;
-    }
-}
-
-async function handleVerify(e) {
-    e.preventDefault();
-    const btn = document.getElementById("verifySubmit");
-    const errEl = document.getElementById("verifyError");
-
-    btn.textContent = "Verifying…";
-    btn.disabled = true;
-    errEl.style.display = "none";
-
-    try {
-        const res = await fetch("/api/auth/register/verify", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                email: _pendingEmail,
-                code: document.getElementById("verifyCode").value.trim(),
-            }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "Verification failed");
-        closeLogin();
-        toast("Account created! You can now sign in.", "success");
-    } catch (err) {
-        errEl.textContent = err.message;
-        errEl.style.display = "block";
-    } finally {
-        btn.textContent = "Verify Email";
         btn.disabled = false;
     }
 }

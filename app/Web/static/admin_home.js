@@ -34,6 +34,10 @@ function loadNeedsYou(s) {
         return;
     }
     let waiting = 0;
+    if (s.accountRequests) {
+        showNeed("needsAccounts", s.accountRequests === 1 ? "1 person is waiting for an account" : `${s.accountRequests} people are waiting for an account`);
+        waiting++;
+    }
     const central = s.central && centralNeed(s.central);
     if (central) {
         showNeed("needsCentral", ...central);

@@ -7,6 +7,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import RedirectResponse, Response
+import API.handlers.accounts as accounts
+import API.handlers.mail as mail
 from API.handlers.logs import Logging
 from API.routers.games import games_list, games_count, game_by_id
 from API.routers.game_turns import game_turns_by_game
@@ -470,6 +472,21 @@ async def central_link_page(request: Request):
 async def credits_page(request: Request):
     # Upkeep links here, so its address can't change.
     return templates.TemplateResponse(request, "credits.html", {})
+
+
+# A page here, as a browser writes its address: percent-encoded, and not // or /\, which browsers
+# read as another site's.
+_SITE_PATH = re.compile(r"/(?![/\\])[\x21-\x7e]*")
+
+
+@public_router.get("/register")
+async def register_page(request: Request, redirect: str = "", viewer: UserDB | None = Depends(optional_web_user)):
+    """`redirect` is the page a visitor opened Register from. Signing in reloads this page, which
+    then sends them back there."""
+    if viewer:
+        back = _SITE_PATH.fullmatch(redirect) and not redirect.startswith("/register")
+        return RedirectResponse(redirect if back else "/home")
+    return templates.TemplateResponse(request, "register.html", {"mode": await accounts.register_mode()})
 
 
 @router.get("/home")
@@ -1340,10 +1357,13 @@ async def players(request: Request, all: bool = False, page: int = 1,
 async def player_edit(request: Request, player_id: int, user=Depends(require_web_login)):
     player = await get_players_by_id(player_id)
     color_identities = await get_color_identities()
+    own_profile = user.player_id == int(player_id)
     return templates.TemplateResponse(request, "player_edit.html", {
         # Saving a display name renames the signed-in account (PATCH /api/users/me), so staff editing
         # someone else's profile only see theirs.
-        "own_profile": user.player_id == int(player_id),
+        "own_profile": own_profile,
+        "email_status": await accounts.email_status(user.id) if own_profile else None,
+        "email_works": mail.is_set_up(),
         "player": player,
         "color_identities": color_identities,
     })

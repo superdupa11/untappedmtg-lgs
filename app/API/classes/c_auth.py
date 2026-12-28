@@ -3,6 +3,7 @@ from pydantic import BaseModel
 from jose import JWTError, jwt
 from datetime import timedelta, datetime
 import API.handlers.sql_handler as sql
+import API.handlers.repo.account_requests as requests_repo
 import API.handlers.repo.users as users_repo
 import API.handlers.repo.roles as roles_repo
 import API.handlers.permissions as permissions
@@ -13,7 +14,9 @@ from passlib.context import CryptContext
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from datetime import timedelta, timezone
 import API.handlers.config as cf
+from API.handlers.logs import Logging
 
+logger = Logging()
 
 TIMEZONE = timezone(offset=timedelta(hours=7))
 SECRET_KEY = cf.load_config('Server-Info').get('secret_key')
@@ -71,11 +74,13 @@ class UserDB(User):
         return PWD_CONTEXT.verify(self.password, self.hashed_password)
 
     async def create_user(self):
-        return await users_repo.insert_api_user(self.username, self.email, self.hashed_password, bool(self.active))
+        """An account an Admin makes through the API. Nobody has proved its address."""
+        return await users_repo.insert_api_user(self.username, self.email, self.hashed_password, bool(self.active), email_verified=False)
 
     async def authenticate_user(self):
         # An unknown username and a wrong password answer alike, so sign-in doesn't reveal which
-        # usernames exist (Tududi 480). "Inactive" is only said once the password is right.
+        # usernames exist (Tududi 480). "Inactive", or that the account is still waiting for staff to
+        # approve it (accounts.py), is only said once the password is right.
         invalid = HTTPException(401, "Invalid username/password", {"WWW-Authenticate": "Bearer"})
         user = UserDB(username=self.username, password=self.password)
         try:
@@ -83,8 +88,14 @@ class UserDB(User):
         except HTTPException as exc:
             if exc.status_code != 404:
                 raise
-            user.hashed_password = DUMMY_PASSWORD_HASH
-            user.verify_password()
+            try:
+                waiting = await requests_repo.password_of(self.username)
+            except Exception as error:  # an updated app whose database isn't yet: sign-in still answers
+                logger.error(f"Couldn't check for an account waiting for approval: {error}")
+                waiting = None
+            user.hashed_password = waiting or DUMMY_PASSWORD_HASH
+            if user.verify_password() and waiting:
+                raise HTTPException(401, "Your account is waiting for an admin to approve it")
             raise invalid
         if not user.verify_password():
             raise invalid

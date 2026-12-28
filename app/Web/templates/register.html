@@ -1,0 +1,132 @@
+{% extends "layout.html" %}
+{% from "macros/register.html" import checks, app_stores, github_button %}
+
+{# mode, from API/handlers/accounts.py: "setup" (nobody has an account yet, so this makes the first
+   Admin), "code" (a code emailed to them proves their address), or "approval" (staff let them in). #}
+{% set setup = mode == "setup" %}
+
+{% block title %}{{ "Set Up Your Site" if setup else "Create Account" }} · {{ store_brand() }}{% endblock %}
+
+{% block styles %}<link rel="stylesheet" href="/static/register.css?version={{ asset_version('register.css') }}">{% endblock %}
+
+{% block content %}
+<div class="page-container reg-page">
+<div class="reg-split{{ ' reg-split--alone' if setup }}">
+    <section class="card reg-form">
+        <div id="registerView">
+            {% if setup %}
+            <h1 class="reg-h1">Set up your site</h1>
+            <div class="modal-subtitle">Nobody has an account here yet. The first one is the admin's, and it runs the site.</div>
+            {% else %}
+            <h1 class="reg-h1">Create Account</h1>
+            <div class="modal-subtitle">Join the MTG stats tracker</div>
+            {% endif %}
+            <form id="registerForm" data-on-submit="handleRegister" data-args='["$event"]'>
+                {% if setup %}
+                <div class="form-group">
+                    <label class="form-label" for="regSetupCode">Setup Code</label>
+                    <input class="form-input reg-code" type="text" id="regSetupCode" placeholder="XXXX-XXXX" maxlength="12" required autocomplete="off" autocapitalize="characters" spellcheck="false">
+                    <div class="reg-hint">It's in the server's log. With Docker Compose, run <code>docker compose logs app</code> on the server.</div>
+                </div>
+                {% endif %}
+                <div class="form-group">
+                    <label class="form-label" for="regUsername">Username</label>
+                    <input class="form-input" type="text" id="regUsername" placeholder="choose a username" required autocomplete="username">
+                </div>
+                <div class="form-group"{% if setup %} id="regExistingGroup" hidden{% endif %}>
+                    <label class="form-label" for="regExistingPlayer">Existing Player (optional)</label>
+                    <select class="form-select" id="regExistingPlayer" data-on-change="handleExistingPlayerChange">
+                        <option value="">Create new player</option>
+                    </select>
+                    <div class="reg-hint">Already in the system? Select your player to link your account instead of creating a new one.</div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="regFriendlyName">Friendly Name</label>
+                    <input class="form-input" type="text" id="regFriendlyName" placeholder="how others will see you" required autocomplete="nickname">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="regEmail">Email</label>
+                    <input class="form-input" type="email" id="regEmail" placeholder="your@email.com" required autocomplete="email">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="regPassword">Password</label>
+                    <input class="form-input" type="password" id="regPassword" placeholder="••••••••" required autocomplete="new-password">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="regPasswordConfirm">Confirm Password</label>
+                    <input class="form-input" type="password" id="regPasswordConfirm" placeholder="••••••••" required autocomplete="new-password">
+                </div>
+                {% if mode == "approval" %}<div class="reg-hint" style="margin-bottom:12px;">An admin approves new accounts here before you can sign in.</div>{% endif %}
+                <div class="reg-error" id="registerError" role="alert" hidden></div>
+                <button type="submit" class="submit-btn" id="registerSubmit">{{ "Create Admin Account" if setup else "Create Account" }}</button>
+            </form>
+            {% if not setup %}<p class="reg-form-note">Already have an account? <a href="#" data-on-click="openLogin" data-prevent>Sign In</a></p>{% endif %}
+        </div>
+
+        <div id="verifyView" hidden>
+            <h1 class="reg-h1">Check your email</h1>
+            <div class="modal-subtitle">We sent a 6-digit code to <strong id="verifyEmailDisplay"></strong></div>
+            <form id="verifyForm" data-on-submit="handleVerify" data-args='["$event"]'>
+                <div class="form-group">
+                    <label class="form-label" for="verifyCode">Verification Code</label>
+                    <input class="form-input reg-code" type="text" inputmode="numeric" id="verifyCode" placeholder="000000" maxlength="6" required autocomplete="one-time-code">
+                </div>
+                <div class="reg-error" id="verifyError" role="alert" hidden></div>
+                <button type="submit" class="submit-btn" id="verifySubmit">Verify Email</button>
+            </form>
+            <p class="reg-form-note">Wrong email? <a href="#" data-on-click="showRegisterStep" data-args='["registerView", "regEmail"]' data-prevent>Go back</a></p>
+        </div>
+
+        <div id="waitView" hidden>
+            <h1 class="reg-h1">Waiting for approval</h1>
+            <div class="modal-subtitle">An admin needs to approve your account. Tell them you've registered. Once they do, sign in with your username, <strong id="waitUsername"></strong>, and your password.</div>
+            <button type="button" class="submit-btn" data-on-click="openLogin">Sign In</button>
+        </div>
+
+        <div id="doneView" hidden>
+            <h1 class="reg-h1">Account created</h1>
+            <div class="modal-subtitle">Sign in with your new username and password.</div>
+            <button type="button" class="submit-btn" data-on-click="openLogin">Sign In</button>
+        </div>
+    </section>
+
+    {% if not setup %}
+    <div class="reg-side">
+        <section class="card reg-panel">
+            <picture class="reg-pic">
+                <source media="(max-width: 768px)" srcset="/static/promo/upkeep-phone.webp?version={{ asset_version('promo/upkeep-phone.webp') }}">
+                <img src="/static/promo/upkeep-tablet.webp?version={{ asset_version('promo/upkeep-tablet.webp') }}" loading="lazy" alt="Upkeep, the app: players' life totals, each facing its own seat">
+            </picture>
+            <div class="reg-text">
+                <div>
+                    <h2 class="reg-h2">Play with Upkeep</h2>
+                    <p class="reg-lead">The app that keeps score at the table.</p>
+                </div>
+                {{ checks(["Life, poison and commander damage for every seat, turned to face each player",
+                           "A damage log, a turn timer and a D20",
+                           "Sign in to save your games to this site"]) }}
+                {{ app_stores() }}
+            </div>
+        </section>
+        <section class="card reg-panel">
+            <div class="reg-pic reg-pic--top">
+                <img src="/static/promo/site-event.webp?version={{ asset_version('promo/site-event.webp') }}" loading="lazy" alt="An event's page on a site like this one: the champion, the top four and the group standings">
+            </div>
+            <div class="reg-text">
+                <div>
+                    <h2 class="reg-h2">Host your own site</h2>
+                    <p class="reg-lead">Get a site like this one for your store or pod, free and open source.</p>
+                </div>
+                {{ checks(["Every player, deck and game, with leaderboards and ratings",
+                           "Events with round robin or Swiss rounds, then a playoff bracket",
+                           "Runs on a server with Docker. The setup guide is on GitHub"]) }}
+                {{ github_button() }}
+            </div>
+        </section>
+    </div>
+    {% endif %}
+</div>
+</div>
+
+<script src="/static/pages/register.js?version={{ asset_version('pages/register.js') }}"></script>
+{% endblock content %}

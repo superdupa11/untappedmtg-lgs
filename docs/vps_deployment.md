@@ -199,7 +199,7 @@ Edit `.env` and fill in:
   the schema, log in.
 - `BACKUP_DIR`, `BACKUP_TIME`, `BACKUP_RETENTION_DAYS`, if the defaults don't suit (dumps in
   `./backups`, nightly at 03:30 store time, kept 14 days). See "DB backups" below.
-- `SERVER_INFO_MAILTRAP_KEY` / sender fields, if you want registration/notification email to work.
+- Leave the email lines commented out. Email is optional, and simplest to set up in Admin (step 11).
 - Leave `SERVER_INFO_SECURE_COOKIES=false` for now — flip it after step 10 confirms TLS works.
 - Leave the `CENTRAL_SYNC_*` lines commented out. To link this LGS to an UntappedMTG Central hub
   (https://untappedmtg.app), use Admin, which saves to `config.ini` in the `app_config` volume.
@@ -267,21 +267,30 @@ Confirm `https://yourdomain.com` loads.
 
 ## 11. First-run setup
 
-Nothing seeds a first user or an admin role assignment, and `GameFormats`/`GameLayouts` aren't
-seeded at all: they come from Scryfall.
+A new site has no accounts, and `GameFormats`/`GameLayouts` start empty: they come from Scryfall.
 
-1. Register a normal account through the app's own UI (`/register`).
-2. Promote it to admin manually via SQL — this is an already-accepted manual step in this
-   project, not something automated:
+1. Find the setup code in the app's log. It changes each time the app restarts, so take the last one:
    ```bash
-   docker compose exec db psql -U postgres -d mtgapi \
-     -c "UPDATE APIUsers SET RoleID = 1 WHERE Username = '<your-username>';"
+   docker compose logs app | grep -A 8 "no accounts yet"
    ```
-   It should print `UPDATE 1`. Usernames match regardless of case.
-3. Log in as that admin and use the admin UI's **Sync Now** action to populate
-   `GameFormats`/`GameLayouts` from Scryfall's format legality data. This needs the background
-   Scryfall bulk-data download (kicked off automatically at app boot) to have finished first —
-   if Sync Now comes back empty, wait a few minutes and retry.
+2. Open the site. Until it has an account, it goes to **Set up your site**: enter the setup code and
+   pick a username and password. That first account is an Admin.
+3. Sign in, open Admin, and use the **Sync Now** action to populate `GameFormats`/`GameLayouts` from
+   Scryfall's format legality data. This needs the background Scryfall bulk-data download (kicked off
+   automatically at app boot) to have finished first — if Sync Now comes back empty, wait a few
+   minutes and retry.
+4. Optional: set up email in Admin → Server Settings → **Email**, from an ordinary mailbox or a
+   Mailtrap account, and press **Send Test**. People who register then type in a code sent to their
+   address. Without email, they wait in Admin → Users until someone approves them. Each of them can
+   confirm their address later, on Edit Player, once the site can send email.
+
+If you lose the only Admin account, make another account an Admin in the database (it should print
+`UPDATE 1`; usernames match regardless of case):
+
+```bash
+docker compose exec db psql -U postgres -d mtgapi \
+  -c "UPDATE APIUsers SET RoleID = 1 WHERE Username = '<your-username>';"
+```
 
 ## 12. Turn on secure cookies
 

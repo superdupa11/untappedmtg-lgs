@@ -2,16 +2,20 @@ import os
 import json
 import configparser
 from datetime import date, datetime, timedelta
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from typing import Optional
 from API.classes.c_auth import UserDB, get_current_admin_user, get_current_staff_user, require_access
 from API.classes.c_player import compose_display_name
 from API.handlers.config import CONFIG_PATH, save_config
+import API.handlers.accounts as accounts
 import API.handlers.config as cf
 import API.handlers.event_qr as event_qr
+import API.handlers.mail as mail
 import API.handlers.secret_check as secret_check
 from API.handlers.logs import LOG_DIR, Logging
+from API.handlers.rate_limit import limiter
+import API.handlers.repo.account_requests as requests_repo
 import API.handlers.sql_handler as sql
 import API.handlers.scryfall_bulk as scryfall_bulk
 import API.handlers.scryfall_images as scryfall_images
@@ -56,6 +60,22 @@ CONFIG_SENT = {
     "Archidekt-Settings": ("maintenance", ["enabled", "refresh_frequency_hours", "refresh_time", "active_decks_only"], []),
     "Index-Maintenance": ("maintenance", ["enabled", "rebuild_frequency_hours", "rebuild_time"], []),
 }
+
+
+class MailUpdate(BaseModel):
+    """Email settings, saved in [Server-Info]. A secret left out keeps the saved one."""
+    mail_method: str
+    mail_from: str = ""
+    mail_from_name: str = ""
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: Optional[str] = None
+    mailtrap_key: Optional[str] = None
+
+
+class MailTest(BaseModel):
+    to: str
 
 
 class SqlInfoUpdate(BaseModel):
@@ -194,6 +214,59 @@ async def update_server_config(body: ServerInfoUpdate, user: UserDB = Depends(re
     except Exception as e:
         logger.error(f"Error updating server config: {e}")
         raise HTTPException(500, detail=str(e))
+
+
+@router.get("/config/mail", dependencies=[Depends(require_access("settings", "view"))])
+async def get_mail_config():
+    """What email uses now, .env included, without the password or key."""
+    in_force = mail.settings()
+    sent = {k: v for k, v in in_force.items() if k not in ("smtp_password", "mailtrap_key")}
+    return sent | {"smtp_password_set": bool(in_force["smtp_password"]), "mailtrap_key_set": bool(in_force["mailtrap_key"]),
+                   "set_up": mail.is_set_up(), "set_in_env": mail.set_in_env()}
+
+
+# Admin only: whoever runs the mail server reads the codes that prove an address.
+@router.put("/config/mail", dependencies=[Depends(get_current_admin_user)])
+async def update_mail_config(body: MailUpdate):
+    logger.info(f"PUT /api/admin/config/mail -> {body.mail_method}")
+    if body.mail_method not in mail.METHODS:
+        raise HTTPException(400, detail="Pick how to send email")
+    updates = {k: v.strip() if isinstance(v, str) else v for k, v in body.model_dump(exclude_none=True).items()}
+    # A new password or key replaces the saved one; an empty field keeps it.
+    updates = {k: v for k, v in updates.items() if v != "" or k not in ("smtp_password", "mailtrap_key")}
+    if body.mail_method == mail.SMTP:
+        if not updates["smtp_host"]:
+            raise HTTPException(400, detail="Type your mail server's name")
+        if not 1 <= body.smtp_port <= 65535:
+            raise HTTPException(400, detail="A port is a number from 1 to 65535. Most mail servers use 587 or 465")
+    if body.mail_method == mail.MAILTRAP and not (updates.get("mailtrap_key") or mail.settings()["mailtrap_key"]):
+        raise HTTPException(400, detail="Type your Mailtrap API key")
+    if body.mail_method != mail.OFF:
+        sender = updates["mail_from"] or (updates["smtp_username"] if body.mail_method == mail.SMTP else mail.settings()["from_address"])
+        try:
+            accounts.check_email(sender)
+        except HTTPException:
+            raise HTTPException(400, detail="Type the address the emails come from")
+    try:
+        _write_section("Server-Info", updates)
+    except Exception as e:
+        logger.error(f"Error updating email config: {e}")
+        raise HTTPException(500, detail=str(e))
+    return {"status": "ok", "set_up": mail.is_set_up()}
+
+
+@router.post("/mail/test", dependencies=[Depends(get_current_admin_user)])
+@limiter.limit("5/minute")
+async def send_test_email(request: Request, body: MailTest):
+    if not mail.is_set_up():
+        raise HTTPException(400, detail="Save your email settings first")
+    to = accounts.check_email(body.to)
+    try:
+        await mail.send_test_email(to)
+    except Exception as exc:
+        logger.error(f"Test email failed: {exc!r}")
+        raise HTTPException(502, detail=mail.explain(exc))
+    return {"status": "ok"}
 
 
 @router.put("/config/sql", dependencies=[Depends(get_current_admin_user)])
@@ -344,8 +417,9 @@ async def get_admin_summary(user: UserDB = Depends(get_current_staff_user)):
     """What's waiting on staff, for the admin home's "Needs you": each part only for a role that
     sees its page. admin.js also uses it as the sign-in check."""
     logger.info("GET /api/admin/summary")
+    waiting = await requests_repo.count() if user.can("users", "edit") else 0
     if not user.can("settings", "view"):
-        return {"central": None}
+        return {"accountRequests": waiting, "central": None}
     status = central_sync.get_sync_status()
     enabled = bool(cf.load_config("Central-Sync").get("enabled"))
     quiet = False
@@ -353,7 +427,7 @@ async def get_admin_summary(user: UserDB = Depends(get_current_staff_user)):
         last_run = status["lastRunAt"]
         # _last_run is the container's local time (datetime.now()), so compare it here, not in the browser.
         quiet = not last_run or datetime.now() - datetime.fromisoformat(last_run) > timedelta(hours=CENTRAL_QUIET_AFTER_HOURS)
-    return {"central": {
+    return {"accountRequests": waiting, "central": {
         "enabled": enabled,
         "registered": status["registered"],
         "pendingApproval": bool(status["pendingApproval"]),
@@ -485,7 +559,7 @@ async def get_roles():
 async def get_admin_users():
     logger.info("GET /api/admin/users")
     users = await sql.select("""
-        SELECT u.UserID, u.Username, u.Email, u.Active,
+        SELECT u.UserID, u.Username, u.Email, u.EmailVerified, u.Active,
                COALESCE(u.RoleID, 2) AS RoleID,
                COALESCE(r.RoleName, 'Player') AS RoleName,
                u.PlayerID, p.PlayerName, p.RealName
@@ -493,11 +567,32 @@ async def get_admin_users():
         LEFT JOIN Roles r ON r.RoleID = u.RoleID
         LEFT JOIN Players p ON p.PlayerID = u.PlayerID
         ORDER BY u.Username, u.UserID
-    """, headers=['userId', 'username', 'email', 'active', 'roleId', 'roleName', 'playerId', 'playerName', 'playerRealName'])
+    """, headers=['userId', 'username', 'email', 'emailVerified', 'active', 'roleId', 'roleName', 'playerId', 'playerName', 'playerRealName'])
     for user in users:
         if user.get('playerName'):
             user['displayName'] = compose_display_name(user['playerRealName'], user['username'], user['playerName'])
     return users
+
+
+# ── People waiting for an account, on a site without email (API/handlers/accounts.py) ──
+
+@router.get("/account-requests", dependencies=[Depends(require_access("users", "view"))])
+async def get_account_requests():
+    return await requests_repo.list_waiting()
+
+
+@router.post("/account-requests/{request_id}/approve")
+async def approve_account_request(request_id: int, user: UserDB = Depends(require_access("users", "edit"))):
+    username = await accounts.approve(request_id)
+    logger.info(f"Account approved: Username={username} by {user.username}")
+    return {"username": username}
+
+
+@router.delete("/account-requests/{request_id}")
+async def decline_account_request(request_id: int, user: UserDB = Depends(require_access("users", "edit"))):
+    await accounts.decline(request_id)
+    logger.info(f"Account declined: AccountRequestID={request_id} by {user.username}")
+    return {"status": "ok"}
 
 
 @router.patch("/users/{user_id}/role")

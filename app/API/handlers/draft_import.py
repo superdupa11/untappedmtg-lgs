@@ -22,6 +22,7 @@ from typing import Optional
 from fastapi import BackgroundTasks, HTTPException
 from pydantic import BaseModel, ValidationError
 
+import API.handlers.accounts as accounts
 import API.handlers.central_sync as central_sync
 import API.handlers.sql_handler as sql
 from API.classes.c_auth import UserDB
@@ -192,7 +193,7 @@ async def get_offers(user: UserDB, background: BackgroundTasks, game_format_code
     player_uuid = await _player_uuid(user)
     if not player_uuid:
         return _not_available("no_player", settings)
-    if not (user.email or "").strip():
+    if not await accounts.verified_email(user.id):
         return _not_available("no_email", settings)
 
     data = await central_sync.fetch_draft_offers(player_uuid, game_format_code=game_format_code)
@@ -294,8 +295,8 @@ async def _code_player_uuid(user: UserDB) -> str:
     player_uuid = await _player_uuid(user)
     if not player_uuid:
         raise HTTPException(422, "Your login isn't linked to a player here yet")
-    if not (user.email or "").strip():
-        raise HTTPException(422, "Add an email to your account here to receive decks from UntappedMTG Central")
+    if not await accounts.verified_email(user.id):
+        raise HTTPException(422, "Confirm your email on your Edit Player page to receive decks from UntappedMTG Central")
     return player_uuid
 
 

@@ -6,6 +6,27 @@
 {% block admin_subtitle %}Loading…{% endblock %}
 
 {% block admin_content %}
+<section class="card admin-cards-wrap" id="waitingCard" style="margin-bottom:24px;" aria-labelledby="waitingTitle" hidden>
+    <div class="card-header"><h2 class="card-title" id="waitingTitle">Waiting for approval</h2><span class="card-meta" id="waitingMeta"></span></div>
+    <div class="admin-card-body" style="padding-bottom:0;">
+        <div class="admin-note admin-intro">These people registered while this site couldn't send email, so nobody has checked their address. Approve the ones you know, and tell them they can sign in.</div>
+    </div>
+    <div class="table-wrapper">
+        <table class="data-table admin-cards">
+            <thead>
+                <tr>
+                    <th>Username</th>
+                    <th>Email</th>
+                    <th>Player</th>
+                    <th>Asked</th>
+                    {% if can("users", "edit") %}<th style="width:200px;"></th>{% endif %}
+                </tr>
+            </thead>
+            <tbody id="waitingBody"></tbody>
+        </table>
+    </div>
+</section>
+
 <div class="label-row info-lead"><span class="admin-meta">What the roles can do</span>{{ adm.info_btn("user-role", "roles") }}</div>
 {{ adm.info_text("user-role") }}
 <div class="card admin-cards-wrap">

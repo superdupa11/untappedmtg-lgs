@@ -12,6 +12,7 @@ import traceback
 from API.routers import auth, games, game_turns, players, decks, death_messages, archidekt, game_formats, game_layouts, scryfall, device_auth, elimination_methods, damage_types, admin, central_drafts, tournaments, roles, shared_games
 from API.handlers.logs import Logging
 from API.handlers.rate_limit import limiter
+import API.handlers.accounts as accounts
 import API.handlers.config as cf
 import API.handlers.secret_check as secret_check
 import API.handlers.sql_handler as sql
@@ -41,6 +42,10 @@ async def lifespan(app: FastAPI):
             logger.error(f"Refusing to start: {problem}")
         raise RuntimeError("Refusing to start: " + " ".join(problems))
     await sql.init_pool()
+    try:
+        await accounts.register_mode()  # prints the setup code if nobody has an account yet
+    except Exception as exc:
+        logger.error(f"Couldn't check for accounts: {exc}")
     if not scryfall_bulk.bulk_data_file_exists():
         logger.info("Scryfall bulk data file missing — starting background download")
         asyncio.create_task(scryfall_bulk.refresh_bulk_data())
@@ -110,7 +115,10 @@ async def security_headers(request: Request, call_next):
 async def web_auth_required(request: Request, exc: WebAuthRequired):
     """Every Web page embeds real data server-side, so there's no auth-free page to redirect
     an unauthenticated visitor to — render sign-in-required.html in place instead (still status
-    401 so it isn't mistaken for a normal 200 response by anything scraping/monitoring the site)."""
+    401 so it isn't mistaken for a normal 200 response by anything scraping/monitoring the site).
+    On a site nobody has an account on yet, there's nothing to sign in to, so it's off to set it up."""
+    if await accounts.setup_needed():
+        return RedirectResponse("/register")
     return home.templates.TemplateResponse(
         request, "sign_in_required.html", {"admin_required": exc.admin_required}, status_code=401)
 

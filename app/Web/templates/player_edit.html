@@ -43,6 +43,27 @@
             </div>
             {% endif %}
 
+            {% if email_status and not email_status.verified %}
+            {# An account made without a code (API/handlers/accounts.py) #}
+            <div class="form-group" id="emailGroup">
+                <label class="form-label" for="emailField">Email (not confirmed)</label>
+                <div style="font-size:12px;color:var(--text-muted);margin-bottom:6px;">
+                    {% if email_works %}Confirm it to log in to UntappedMTG Central with this address.{% else %}This site can't send email yet. Once an admin sets that up, you can confirm your address here.{% endif %}
+                </div>
+                <div style="display:flex;gap:8px;">
+                    <input class="form-input" type="email" id="emailField" value="{{ email_status.email }}" autocomplete="email" data-on-enter="sendEmailCode"{% if not email_works %} disabled{% endif %}>
+                    {% if email_works %}<button type="button" class="btn btn-secondary" id="emailSendBtn" data-on-click="sendEmailCode">Send Code</button>{% endif %}
+                </div>
+                <div id="emailCodeRow" hidden>
+                    <div style="display:flex;gap:8px;margin-top:8px;">
+                        <input class="form-input" type="text" inputmode="numeric" id="emailCode" placeholder="000000" maxlength="6" aria-label="Verification code" autocomplete="one-time-code" data-on-enter="confirmEmail">
+                        <button type="button" class="btn btn-primary" id="emailConfirmBtn" data-on-click="confirmEmail">Confirm</button>
+                    </div>
+                </div>
+                <div id="emailNote" role="status" style="font-size:13px;margin-top:6px;" hidden></div>
+            </div>
+            {% endif %}
+
             <div class="form-group">
                 <label class="form-label">Status</label>
                 <div style="display:flex; gap:12px; margin-top:4px;">

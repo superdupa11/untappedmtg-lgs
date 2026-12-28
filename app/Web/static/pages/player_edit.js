@@ -348,4 +348,43 @@ async function loadExistingFavCardArt() {
     } catch { /* preview image is cosmetic only */ }
 }
 
+/* ── Confirming an email the account was made without a code for (API/handlers/accounts.py) ── */
+function emailNote(message, color) {
+    const note = document.getElementById("emailNote");
+    note.textContent = message;
+    note.style.color = `var(--${color})`;
+    note.hidden = false;
+}
+
+async function postEmailStep(path, body, btnId) {
+    const btn = document.getElementById(btnId);
+    btn.disabled = true;
+    try {
+        const res = await fetch(`/api/auth/email/${path}`, { method: "POST", headers: authHeaders(), body: JSON.stringify(body) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || data.error || "That didn't work. Try again in a bit.");
+        return data;
+    } catch (err) {
+        emailNote(err.message, "danger");
+        return null;
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+async function sendEmailCode() {
+    const sent = await postEmailStep("send-code", { email: document.getElementById("emailField").value.trim() }, "emailSendBtn");
+    if (!sent) return;
+    emailNote(`We sent a 6-digit code to ${sent.email}. It expires in 15 minutes.`, "text-muted");
+    document.getElementById("emailCodeRow").hidden = false;
+    document.getElementById("emailCode").focus();
+}
+
+async function confirmEmail() {
+    const done = await postEmailStep("confirm", { code: document.getElementById("emailCode").value.trim() }, "emailConfirmBtn");
+    if (!done) return;
+    document.getElementById("emailGroup").remove();
+    toast("Email confirmed", "success");
+}
+
 document.addEventListener("DOMContentLoaded", () => { checkEditAccess(); loadClaimCard(); loadExistingFavCardArt(); });

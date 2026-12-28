@@ -295,6 +295,9 @@ docker compose up -d app
 Log in again and confirm the session cookie is marked `Secure` in your browser's devtools
 (Application → Cookies).
 
+Then save `https://yourdomain.com` as the **Site Address** in Admin → Server Settings. The QR codes
+you print for events point there.
+
 ## 13. Install fail2ban
 
 ```bash

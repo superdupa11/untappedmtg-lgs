@@ -1702,6 +1702,30 @@ async def event_calendar(tournament_id: int):
         "Content-Disposition": f'attachment; filename="{calendar_file.filename(t["name"])}"'})
 
 
+@router.get("/events/{tournament_id}/qr", dependencies=[Depends(require_web_access("events", "view"))])
+async def event_qr_page(request: Request, tournament_id: int, every: bool = False):
+    """A page to print with a QR code that players scan to RSVP. ?every=1 is one page for each upcoming
+    date of a weekly event."""
+    from API.handlers import event_qr
+    from API.handlers.event_view import rsvps_open
+    from API.handlers.tournaments import list_tournaments
+    events = await list_tournaments()
+    event = next((e for e in events if e['tournamentId'] == tournament_id), None)
+    if not event:
+        return templates.TemplateResponse(request, "event_qr.html", {"event": None}, status_code=404)
+    dates = [e for e in events if e is event or (event['seriesId'] and e['seriesId'] == event['seriesId'])]
+    dates = sorted((e for e in dates if rsvps_open(e['rsvpMode'], e['status'], e['startDate'], date.today())),
+                   key=lambda e: (e['startDate'] or date.max, e['tournamentId']))
+    # Behind a proxy the app itself is reached over http, whatever the browser used.
+    secure = request.headers.get("x-forwarded-proto") == "https"
+    site = event_qr.site(cf.load_config("Server-Info"), str(request.base_url.replace(scheme="https") if secure else request.base_url))
+    printed = dates if every else [e for e in dates if e is event]
+    return templates.TemplateResponse(request, "event_qr.html", {
+        "event": event, "tournament_id": tournament_id, "every": every, "date_count": len(dates), "site": site,
+        "sheets": [event_qr.sheet(e, site['url']) for e in printed],
+    })
+
+
 @guest_router.get("/events/{tournament_id}/pairings")
 async def event_pairings_page(request: Request, tournament_id: int, round: str = None, fragment: bool = False, tv: bool = False):
     """Who plays whom, one round at a time in large type, for a store screen or a player's phone. It
@@ -1825,9 +1849,10 @@ async def event_match_menu(request: Request, tournament_id: int, match_id: int):
 
 
 @router.get("/events/{tournament_id}/manage", dependencies=[Depends(require_web_access("events", "view"))])
-async def event_manage_page(request: Request, tournament_id: int):
+async def event_manage_page(request: Request, tournament_id: int, created: bool = False):
     """Staff run an event here: entrants and settings before it starts, then ties, games to
-    attach, time calls and every match. Its buttons call /api/events (API/routers/tournaments.py)."""
+    attach, time calls and every match. Its buttons call /api/events (API/routers/tournaments.py).
+    ?created=1, from the New Event page, offers the event's QR code first."""
     from API.handlers import event_pages, event_series, tournaments as tm
     from API.handlers.central_sync import central_sync_on, pull_rsvps_now
     from API.handlers.event_view import clock, match_label, date_label, entrant_count
@@ -1914,5 +1939,5 @@ async def event_manage_page(request: Request, tournament_id: int):
         "max_capacity": tm.MAX_CAPACITY, "series": series, "weeks_ahead": event_series.WEEKS_AHEAD,
         "full": t['capacity'] is not None and len(data['entrants']) >= t['capacity'],
         "rsvps": rsvps, "rsvp_ids": {r['player'] for r in rsvps}, "rsvp_summary": data['rsvps']['summary'], "on_central": central_sync_on(),
-        "ended_early": ended_early,
+        "ended_early": ended_early, "created": created,
     })

@@ -9,6 +9,7 @@ from API.classes.c_auth import UserDB, get_current_admin_user, get_current_staff
 from API.classes.c_player import compose_display_name
 from API.handlers.config import CONFIG_PATH, save_config
 import API.handlers.config as cf
+import API.handlers.event_qr as event_qr
 import API.handlers.secret_check as secret_check
 from API.handlers.logs import LOG_DIR, Logging
 import API.handlers.sql_handler as sql
@@ -36,6 +37,10 @@ class ServerInfoUpdate(BaseModel):
     secret_key: Optional[str] = None
     ntfy_url: Optional[str] = None
     program_directory: Optional[str] = None
+    # For printed event codes (API/handlers/event_qr.py): the address players open, and the store's
+    # Wi-Fi name if the site only opens there. '' clears either.
+    site_url: Optional[str] = None
+    site_wifi: Optional[str] = None
 
 
 # The rest of ServerInfoUpdate is Admin only: the sign-in key and the server's address and folder.
@@ -44,7 +49,7 @@ SERVER_FIELDS_FOR_EDITORS = {"log_level", "ntfy_url"}
 # What GET /config sends, by section: the area that sees it, its plain fields, and its secrets,
 # which are only ever reported as set or not. A section or field not listed is never sent.
 CONFIG_SENT = {
-    "Server-Info": ("settings", ["host", "port", "uvicorn_reload", "log_level"], ["secret_key", "ntfy_url"]),
+    "Server-Info": ("settings", ["host", "port", "uvicorn_reload", "log_level", "site_url", "site_wifi"], ["secret_key", "ntfy_url"]),
     "SQL-Info": ("settings", ["server", "database", "username"], ["password"]),
     "Central-Sync": ("settings", ["enabled", "central_url", "sync_frequency_minutes"], []),
     "Scryfall-Settings": ("maintenance", ["bulk_refresh_frequency_hours", "bulk_refresh_time"], []),
@@ -174,6 +179,13 @@ async def update_server_config(body: ServerInfoUpdate, user: UserDB = Depends(re
         problem = secret_check.secret_key_problem(body.secret_key)
         if problem:
             raise HTTPException(400, detail=f"{problem} {secret_check.GENERATE_HINT}")
+    if body.site_url is not None:
+        try:
+            body.site_url = event_qr.check_site_url(body.site_url)
+        except ValueError as exc:
+            raise HTTPException(400, detail=str(exc))
+    if body.site_wifi is not None:
+        body.site_wifi = body.site_wifi.strip()
     try:
         updates = {k: v for k, v in body.model_dump().items() if v is not None}
         if updates:

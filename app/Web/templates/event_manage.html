@@ -66,11 +66,23 @@
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <span class="ev-pill ev-pill--{{ event.pill.kind }}">{{ event.pill.text }}</span>
+            {% if rsvp_summary %}<a class="btn btn-secondary btn-sm" href="/events/{{ tournament_id }}/qr">QR code</a>{% endif %}
             <a class="btn btn-secondary btn-sm" href="/events/{{ tournament_id }}">Live page</a>
             <a class="btn btn-secondary btn-sm" href="/events/{{ tournament_id }}/pairings?tv=1">Pairings screen</a>
             <a class="btn btn-secondary btn-sm" href="/events/{{ tournament_id }}?tv=1">TV view</a>
         </div>
     </div>
+
+    {% if created and rsvp_summary %}
+    <div class="rm-card" style="margin-bottom:22px;">
+        <h2>Event created</h2>
+        <p class="rm-note">Print its QR code for the counter or a flyer. Players scan it to RSVP from their phones.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a class="btn btn-primary" href="/events/{{ tournament_id }}/qr">Print QR code</a>
+            {% if series and series.later %}<a class="btn btn-secondary" href="/events/{{ tournament_id }}/qr?every=1">Print one for every date</a>{% endif %}
+        </div>
+    </div>
+    {% endif %}
 
     {% if not can("events", "edit") %}<p class="rm-view-only">View only: your role can't change events.</p>{% endif %}
     {# A disabled fieldset turns off every button and field in it, for a role that only views events. #}

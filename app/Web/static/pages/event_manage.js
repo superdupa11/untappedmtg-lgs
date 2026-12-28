@@ -2,6 +2,9 @@
    event_match.js, which the live page uses too. */
 const TOURNAMENT_ID = pageData("event-manage-data").tournamentId;
 
+// The New Event page adds ?created=1. It goes, so the reload after the first change doesn't say it again.
+if (location.search) history.replaceState(null, "", location.pathname + location.hash);
+
 function addEntrant(e) {
     e.preventDefault();
     const players = [...document.querySelectorAll("[data-entrant-player]")].map(s => ({ playerId: Number(s.value) }));

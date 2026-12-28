@@ -34,7 +34,7 @@ async function createEvent(e) {
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Couldn't create the event");
-        location.href = `/events/${data.tournamentId}/manage`;
+        location.href = `/events/${data.tournamentId}/manage?created=1`;
     } catch (err) {
         toast(err.message, "error");
         btn.disabled = false;

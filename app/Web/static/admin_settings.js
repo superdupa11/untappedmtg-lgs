@@ -34,6 +34,8 @@ async function loadSettings() {
 
         document.getElementById("srv-host").value = srv.host || "";
         document.getElementById("srv-port").value = srv.port || "";
+        document.getElementById("srv-site-url").value = srv.site_url || "";
+        document.getElementById("srv-site-wifi").value = srv.site_wifi || "";
         document.getElementById("srv-ntfy").value = srv.ntfy_url || "";
         if (!can("settings", "edit") && srv.ntfy_url_set) document.getElementById("srv-ntfy").placeholder = "Set";
         document.getElementById("srv-secret").value = "";
@@ -66,6 +68,13 @@ function saveServerConfig() {
     if (!payload.port) delete payload.port;
     saveSettings("/api/admin/config/server", payload, "srv-status",
         "Saved. The port and auto reload change when the server restarts.", "Server settings saved");
+}
+
+function saveSiteConfig() {
+    saveSettings("/api/admin/config/server", {
+        site_url: document.getElementById("srv-site-url").value.trim(),
+        site_wifi: document.getElementById("srv-site-wifi").value.trim(),
+    }, "site-status", "Saved", "QR code settings saved");
 }
 
 function saveNotificationConfig() {

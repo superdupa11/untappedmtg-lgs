@@ -46,6 +46,29 @@
         </div>
     </div>
 
+    <div class="card">
+        <div class="card-header"><h2 class="card-title">Printed QR Codes</h2></div>
+        <div class="admin-card-body">
+            <div class="admin-note admin-intro">An event's QR code opens its page on this site, where players RSVP.</div>
+            <div class="form-grid">
+                <div class="form-group">
+                    {{ adm.label("srv-site-url", "Site Address") }}
+                    <input class="form-input" type="url" id="srv-site-url" placeholder="https://stats.mystore.example.com">
+                    <div class="admin-note">The address players' phones open. Try it on a phone before you print.</div>
+                </div>
+                <div class="form-group">
+                    {{ adm.label("srv-site-wifi", "Store Wi-Fi Name (optional)") }}
+                    <input class="form-input" type="text" id="srv-site-wifi" maxlength="32" placeholder="MyStore Guest">
+                    <div class="admin-note">Only if this site doesn't open outside your store's network.</div>
+                </div>
+            </div>
+            <div class="admin-actions">
+                <button class="btn btn-primary btn-sm" data-can="admin" data-on-click="saveSiteConfig">Save QR Code Settings</button>
+                <span id="site-status" class="admin-status"></span>
+            </div>
+        </div>
+    </div>
+
     <div class="card admin-danger">
         <div class="card-header"><h2 class="card-title">Sign-in Key</h2></div>
         <div class="admin-card-body">

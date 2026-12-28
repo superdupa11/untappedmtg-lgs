@@ -10,6 +10,8 @@
     "srv-host": ("The network address the server listens on. 0.0.0.0 accepts connections from other devices; 127.0.0.1 only from the server itself, so tablets and phones couldn't reach it." ~ RESTART, "0.0.0.0"),
     "srv-port": ("The port the server listens on inside its container. If you change it, change anything that points at it too, such as a reverse proxy." ~ RESTART, "80"),
     "srv-reload": ("Restarts the server whenever a code file changes. It's for developing the app, so leave it off for a store." ~ RESTART, "Off"),
+    "srv-site-url": ("Where the QR codes you print for events point. Leave it empty and a code uses whatever address you're on when you print it. If the site moves later, codes already printed stop working.", "Empty"),
+    "srv-site-wifi": ("If this site only opens on your store's own network, a flyer taken home won't work. Printed codes then tell players to join this Wi-Fi network first.", "Empty"),
     "srv-secret": ("Signs every sign-in, so anyone who has it could sign in as anyone. Use at least 32 random characters and never share it. This page never shows the saved one. Once the server restarts, everyone has to sign in again.", "None: each store needs its own"),
 
     "sql-server": ("Where the Postgres database runs: a host name or an IP address. With the standard Docker setup it's the database container's name." ~ ENV ~ RESTART, "db"),

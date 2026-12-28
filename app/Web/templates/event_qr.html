@@ -1,0 +1,91 @@
+{% extends "layout.html" %}
+
+{% block title %}QR code · {{ event.name if event else 'Event' }} · {{ store_brand() }}{% endblock %}
+{% block page_title %}QR Code{% endblock %}
+
+{% block styles %}
+<style>
+    .qr-warn, .qr-tip { margin: 0 0 16px; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); font-size: 13px; color: var(--text-muted); }
+    .qr-warn { border-color: var(--warning); background: var(--warning-bg); color: var(--text); }
+    /* A sheet is paper: black on white in either theme. */
+    .qr-sheet { margin: 0 0 22px; padding: 36px 24px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: #fff; color: #000; text-align: center; overflow-wrap: anywhere; }
+    .qr-store { font-size: 14px; font-weight: 700; letter-spacing: var(--track-head); text-transform: uppercase; }
+    .qr-name { margin: 10px 0 8px; font-size: 32px; line-height: 1.15; font-weight: 800; color: #000; }
+    .qr-when { font-size: 20px; font-weight: 700; }
+    .qr-details { margin-top: 2px; font-size: 16px; }
+    .qr-code { display: block; width: min(320px, 100%); aspect-ratio: 1; margin: 14px auto; }
+    .qr-wifi { font-size: 17px; font-weight: 700; }
+    .qr-scan { font-size: 26px; line-height: 1.2; font-weight: 800; }
+    .qr-typed { margin-top: 8px; font-size: 15px; }
+    .qr-typed strong { display: block; font-size: 18px; }
+    @page { margin: 14mm; }
+    @media print {
+        html, body { background: #fff !important; min-height: 0; }
+        body > :not(.page-container), .qr-screen { display: none !important; }
+        .page-container { max-width: none; margin: 0; padding: 0; }
+        .qr-sheet { margin: 0; padding: 8mm 0 0; border: 0; border-radius: 0; break-inside: avoid; break-after: page; }
+        .qr-sheet:last-child { break-after: auto; }
+        .qr-store { font-size: 14pt; }
+        .qr-name { font-size: 34pt; }
+        .qr-name--long { font-size: 23pt; }  /* so the longest name still fits one page */
+        .qr-when { font-size: 22pt; }
+        .qr-details { font-size: 17pt; }
+        .qr-code { width: 110mm; margin: 4mm auto; }
+        .qr-wifi { font-size: 18pt; }
+        .qr-scan { font-size: 30pt; }
+        .qr-typed { font-size: 14pt; }
+        .qr-typed strong { font-size: 17pt; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-container narrow">
+{% if not event %}
+    <div class="ev-empty">That event doesn't exist or was deleted. <a href="/events">All events</a></div>
+{% else %}
+    <div class="page-header qr-screen">
+        <div>
+            <div class="ev-eyebrow"><a href="/events">Events</a> · <a href="/events/{{ tournament_id }}/manage">Run event</a></div>
+            <h1 class="page-title">QR code for RSVPs</h1>
+            <p class="page-subtitle">Players scan it to open the event's page and RSVP.</p>
+        </div>
+        {% if sheets %}<button type="button" class="btn btn-primary" data-on-click="printCodes">Print{% if sheets | length > 1 %} {{ sheets | length }} pages{% endif %}</button>{% endif %}
+    </div>
+
+    {% if event.seriesId and (date_count > 1 or (date_count and not sheets)) %}
+    <p class="qr-screen" style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px;">
+        <a class="btn btn-sm {{ 'btn-secondary' if every else 'btn-primary' }}" href="/events/{{ tournament_id }}/qr"{% if not every %} aria-current="page"{% endif %}>This date</a>
+        <a class="btn btn-sm {{ 'btn-primary' if every else 'btn-secondary' }}" href="/events/{{ tournament_id }}/qr?every=1"{% if every %} aria-current="page"{% endif %}>{{ 'Every upcoming date (' ~ date_count ~ ')' }}</a>
+    </p>
+    {% endif %}
+
+    {% if not sheets %}
+    <div class="ev-empty">{% if not event.rsvpMode %}This event doesn't take RSVPs. To print a code for it, turn on RSVPs in <a href="/events/{{ tournament_id }}/manage">its settings</a>.{% elif event.status == 'Draft' %}This event's day has gone by, so it no longer takes RSVPs.{% else %}This event has started, so it no longer takes RSVPs.{% endif %}</div>
+    {% else %}
+    {% set where %}{% if access and access.admin %}<a href="/admin/settings#server">Server Settings</a>{% else %}Server Settings (an Admin can){% endif %}{% endset %}
+    {% if site.dead %}
+    <div class="qr-warn qr-screen" role="alert"><strong>Don't print this yet.</strong> The code points to {{ site.url }}, which only works on this computer. Save the site's address in {{ where }}, or open this page at the address players use.</div>
+    {% elif not site.saved %}
+    <div class="qr-warn qr-screen">The code points to {{ site.url }}, the address you're using now. Check that players' phones can open it. To use the same address every time, save it in {{ where }}.</div>
+    {% endif %}
+    <div class="qr-tip qr-screen">A printed code keeps working if you change the event. Print it again if the name, date or time changes.{% if not site.wifi %} If this site only opens on your store's Wi-Fi, add the network's name in {{ where }} and it's printed here too.{% endif %}</div>
+
+    {% for s in sheets %}
+    <section class="qr-sheet" aria-label="{{ s.name }}, {{ s.when }}">
+        <div class="qr-store">{{ store_brand() }}</div>
+        <h2 class="qr-name{% if s.name | length > 40 %} qr-name--long{% endif %}">{{ s.name }}</h2>
+        {% if s.when %}<div class="qr-when">{{ s.when }}</div>{% endif %}
+        {% if s.details %}<div class="qr-details">{{ s.details }}</div>{% endif %}
+        <img class="qr-code" src="{{ s.qr }}" alt="QR code for {{ s.url }}">
+        {% if site.wifi %}<div class="qr-wifi">{{ site.wifi }}</div>{% endif %}
+        <div class="qr-scan">Scan to RSVP</div>
+        <div class="qr-typed">or go to <strong>{{ s.typed }}</strong></div>
+    </section>
+    {% endfor %}
+    {% endif %}
+{% endif %}
+</div>
+
+<script src="/static/pages/event_qr.js?version={{ asset_version('pages/event_qr.js') }}"></script>
+{% endblock %}

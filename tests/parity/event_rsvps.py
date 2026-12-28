@@ -209,7 +209,17 @@ async def run() -> None:
             [listed] = [t for t in await tm.list_tournaments() if t["tournamentId"] == event]
             sent = await payload(event)
             assert listed["rsvpCount"] == 3 and len(sent["rsvps"]) == 1 and " Q'" not in repr(sent), "guests' names stay here"
-            print("ok  guests RSVP with a name, share the line, cancel with their own key, and aren't sent to Central")
+            assert sent["guestRsvps"] == [cs._utc_iso(g["at"]) for g in await er.guests(event)] and len(sent["guestRsvps"]) == 2
+
+            async def touched(coro) -> bool:
+                """Whether a change marks the event as one to send to Central."""
+                await sql.execute_ok("UPDATE Tournaments SET UpdateDate = '2026-01-01' WHERE TournamentID = ?", (event,))
+                await coro
+                return (await tm.load_tournament(event))["tournament"]["updateDate"] != datetime(2026, 1, 1)
+            assert await touched(er.set_guest_rsvp(event, None, True, "Uma Q")) and len((await payload(event))["guestRsvps"]) == 3
+            assert await touched(er.remove_guest(event, await guest_id(event, "Uma Q"), "t")) and len((await payload(event))["guestRsvps"]) == 2
+            assert not await touched(er.set_guest_rsvp(event, keys["Zed Q"], True)), "nothing new to send"
+            print("ok  guests RSVP with a name, share the line and cancel with their own key. Central gets their times, not their names")
 
             before = await player_count()
             zed, wes = await guest_id(event, "Zed Q"), await guest_id(event, "Wes Q")

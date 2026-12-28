@@ -79,6 +79,12 @@ class RouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(args, (7, 'secret', False, None))
         self.assertIn('Max-Age=0', cookie)
 
+    async def test_staff_taking_a_guest_off_tells_central(self):
+        tasks, staff = BackgroundTasks(), UserDB(username="staff", id=7, role_id=CUSTOM, levels={'events': 'edit'})
+        with patch.object(er, 'remove_guest', AsyncMock()) as removed:
+            await routes.remove_guest(7, 1, tasks, staff)
+        self.assertEqual((removed.await_args.args[:2], [t.func.__name__ for t in tasks.tasks]), ((7, 1), ['push_events_to_central']))
+
     async def test_only_a_role_that_edits_players_can_make_one(self):
         events_only = UserDB(username="staff", id=7, role_id=CUSTOM, levels={'events': 'edit'})
         with patch.object(er, 'match_guest', AsyncMock()) as match, self.assertRaises(HTTPException) as caught:

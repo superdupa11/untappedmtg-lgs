@@ -859,6 +859,7 @@ async def _tournament_payload(row: dict) -> dict | None:
         "rsvpMode": t["rsvpMode"], "teamSize": (loaded["format"]["playerCount"] or 2) // 2 if has_teams else 1,
         "rsvps": [{"playerUuid": r["playerUuid"], "going": r["going"], "rsvpAt": _utc_iso(r["at"]), "changedAt": _utc_iso(r["changedAt"])}
                   for r in await event_rsvps.rows(row["tournamentId"]) if r["playerUuid"]],
+        "guestRsvps": [_utc_iso(g["at"]) for g in await event_rsvps.guests(row["tournamentId"])],  # never their names
         "startDate": _date_iso(t["startDate"]), "startTime": _date_iso(t["startTime"]), "endDate": _date_iso(t["endDate"]),
         "entrants": entrants, "matches": matches,
     }

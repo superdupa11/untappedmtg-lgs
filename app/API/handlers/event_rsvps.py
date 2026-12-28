@@ -12,7 +12,8 @@ entrants aren't in line, whether or not they RSVP'd.
 Someone without an account can RSVP as a guest, with only a name (TournamentGuestRSVPs, Tududi 504).
 They're in the same line. When they turn up, staff say which player they are, or make them one, and
 match_guest() moves the RSVP to that player. So a public form never adds to the player list. Guests'
-names are for staff only: they aren't on the event's page and don't go to Central.
+names are for staff only: they aren't on the event's page and don't go to Central, which gets only when
+each guest joined the line, to count them and work out the same waitlist.
 """
 import hashlib
 import secrets
@@ -194,8 +195,10 @@ async def set_guest_rsvp(tournament_id: int, token: str | None, going: bool, nam
         if sum('guest' in r for r in line['going'] + line['waiting']) >= MAX_GUESTS:
             raise ValueError("This event can't take more guests. Sign in to RSVP, or ask the store.")
         token = secrets.token_urlsafe(24)
-        if not await sql.execute_ok("INSERT INTO TournamentGuestRSVPs (TournamentID, GuestName, TokenHash, RsvpAt, UpdatorID) "
-                                    "VALUES (?, ?, ?, CURRENT_TIMESTAMP, ?)", (tournament_id, name, _hash(token), GUEST_ACTOR)):
+        if not await sql.exec_transaction([
+                ("INSERT INTO TournamentGuestRSVPs (TournamentID, GuestName, TokenHash, RsvpAt, UpdatorID) "
+                 "VALUES (?, ?, ?, CURRENT_TIMESTAMP, ?)", (tournament_id, name, _hash(token), GUEST_ACTOR)),
+                tm._touch(tournament_id, GUEST_ACTOR)]):
             raise SystemError(f"Couldn't save a guest's RSVP to TournamentID={tournament_id}")
     logger.info(f"Event RSVPs | TournamentID={tournament_id} | A guest is going")
     return token
@@ -203,8 +206,9 @@ async def set_guest_rsvp(tournament_id: int, token: str | None, going: bool, nam
 
 async def remove_guest(tournament_id: int, guest_id: int, actor: str) -> None:
     """A guest cancels, or staff take one off the list. Nothing of them is kept."""
-    if not await sql.execute_ok("DELETE FROM TournamentGuestRSVPs WHERE TournamentID = ? AND GuestRsvpID = ? AND PlayerID IS NULL",
-                                (tournament_id, guest_id)):
+    if not await sql.exec_transaction([
+            ("DELETE FROM TournamentGuestRSVPs WHERE TournamentID = ? AND GuestRsvpID = ? AND PlayerID IS NULL", (tournament_id, guest_id)),
+            tm._touch(tournament_id, actor)]):
         raise SystemError(f"Couldn't remove a guest from TournamentID={tournament_id}")
     logger.info(f"Event RSVPs | TournamentID={tournament_id} | GuestRsvpID={guest_id} removed by {actor}")
 

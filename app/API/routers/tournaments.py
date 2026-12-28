@@ -386,12 +386,14 @@ async def check_in_guest(tournament_id: int, guest_id: int, body: GuestMatch, ba
 
 
 @router.delete("/{tournament_id}/guests/{guest_id}")
-async def remove_guest(tournament_id: int, guest_id: int, user: UserDB = Depends(require_access("events", "edit"))):
+async def remove_guest(tournament_id: int, guest_id: int, background_tasks: BackgroundTasks,
+                       user: UserDB = Depends(require_access("events", "edit"))):
     """Staff take a guest's RSVP off the list. They can RSVP again."""
     try:
         await event_rsvps.remove_guest(tournament_id, guest_id, _actor(user))
     except (ValueError, SystemError) as exc:
         _fail(exc)
+    _pushed(background_tasks)
     return {"ok": True}
 
 

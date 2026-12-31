@@ -10,11 +10,12 @@
 </ul>
 {% endmacro %}
 
-{# ── app_stores ── Upkeep isn't in either store yet, so these are signs, not links. When one opens,
-   give it its address here: the sign becomes a link with no stripe. #}
+{# ── app_stores ── A store Upkeep isn't in yet (None) is a sign, not a link. When it opens, give
+   it its address here: the sign becomes a link with no stripe. The App Store's has no country in it,
+   so Apple sends people to their own. #}
 {% macro app_stores() %}
 <div class="reg-stores">
-    {% for name, url in [("App Store", None), ("Google Play", None)] %}
+    {% for name, url in [("App Store", "https://apps.apple.com/app/id6853391453"), ("Google Play", None)] %}
     {% if url %}
     <a class="reg-store" href="{{ url }}" target="_blank" rel="noopener noreferrer"><strong>{{ name }}</strong><span>Get Upkeep</span></a>
     {% else %}

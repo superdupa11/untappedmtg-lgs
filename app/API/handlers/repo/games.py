@@ -1,7 +1,7 @@
 """Games: the game row, its seats (GameDetails), turns, damage, and leaderboard snapshots."""
 import API.handlers.db as db
 import API.handlers.sql_handler as sql
-from API.handlers.repo.common import PATCH_UPDATOR, STATS_CREATOR, as_int, as_time, clip, patch
+from API.handlers.repo.common import PATCH_UPDATOR, STATS_CREATOR, as_int, as_time, clip, patch, patch_statement
 
 
 async def insert_game(game_format_id: int, game_uuid: str, winning_deck_id: int = None, game_time=None,
@@ -94,22 +94,72 @@ DETAIL_COLUMNS = {
 }
 
 
-async def patch_game_details(game_detail_id: int, changes: dict) -> bool:
-    """MTG_Stats_Patch_GameDetails."""
-    return await patch('GameDetails', 'ID', game_detail_id, changes, DETAIL_COLUMNS,
-                       stamp={'UpdateDate': None, 'UpdatorID': PATCH_UPDATOR})
+async def patch_game_details(game_detail_id: int, changes: dict, clear=()) -> bool:
+    """MTG_Stats_Patch_GameDetails. `clear` names the fields to empty. A new deck takes the seat's
+    turns along (_move_deck)."""
+    stamp = {'UpdateDate': None, 'UpdatorID': PATCH_UPDATOR}
+    new_deck = next((v for k, v in changes.items() if k.lower() == 'deckid'), None)
+    if new_deck is None:
+        return await patch('GameDetails', 'ID', game_detail_id, changes, DETAIL_COLUMNS, stamp=stamp, clear=clear)
+    try:
+        statement = patch_statement('GameDetails', 'ID', game_detail_id, changes, DETAIL_COLUMNS, stamp, clear)
+        if statement is None:
+            return False
+        async with db.transaction() as crsr:
+            await crsr.execute("SELECT GameID, DeckID FROM GameDetails WHERE ID = ? FOR UPDATE", (game_detail_id,))
+            seat = await crsr.fetchone()
+            await crsr.execute(*statement)
+            if seat is not None:
+                await _move_deck(crsr, seat[0], game_detail_id, seat[1], as_int(new_deck))
+        return True
+    except Exception as exc:
+        sql.logger.error(f"Patch GameDetails | ID={game_detail_id} | Message: {exc}")
+        return False
+
+
+async def _move_deck(crsr, game_id: int, game_detail_id: int, old_deck: int, new_deck: int) -> None:
+    """Once a seat's deck was corrected, puts the new one on everything else recorded for it in the
+    game. Turns, damage and the winner only name a deck, so they would stay with the old one. Does
+    nothing when another seat has either deck (two players who swapped, say), and leaves a turn that
+    has the new deck already: two players' rows on one deck could never be told apart again."""
+    if old_deck == new_deck:
+        return
+    await crsr.execute("SELECT 1 FROM GameDetails WHERE GameID = ? AND ID <> ? AND DeckID IN (?, ?)",
+                       (game_id, game_detail_id, old_deck, new_deck))
+    if await crsr.fetchone() is not None:
+        return
+    await crsr.execute(
+        "SELECT gt.GamePlayerTurnID FROM GameTurns gt WHERE gt.GameID = ? AND gt.DeckID <> ? AND NOT EXISTS ("
+        "SELECT 1 FROM GameTurnPlayerStates ps WHERE ps.GamePlayerTurnID = gt.GamePlayerTurnID AND ps.DeckID = ?)",
+        (game_id, new_deck, new_deck))
+    turns = tuple(row[0] for row in await crsr.fetchall())
+    if turns:
+        among = f"GamePlayerTurnID IN ({', '.join('?' for _ in turns)})"
+        for table, column in (('GameTurns', 'DeckID'), ('GameTurnPlayerStates', 'DeckID'),
+                              ('GameTurnDamage', 'SourceDeckID'), ('GameTurnDamage', 'TargetDeckID')):
+            await crsr.execute(f"UPDATE {table} SET {column} = ? WHERE {column} = ? AND {among}",
+                               (new_deck, old_deck, *turns))
+    await crsr.execute(
+        "UPDATE GameDamageStats SET DealingDeckID = CASE WHEN DealingDeckID = ? THEN ? ELSE DealingDeckID END, "
+        "DamagedDeckID = CASE WHEN DamagedDeckID = ? THEN ? ELSE DamagedDeckID END "
+        "WHERE GameID = ? AND ? IN (DealingDeckID, DamagedDeckID) AND NOT EXISTS ("
+        "SELECT 1 FROM GameDamageStats s WHERE s.GameID = ? AND ? IN (s.DealingDeckID, s.DamagedDeckID))",
+        (old_deck, new_deck, old_deck, new_deck, game_id, old_deck, game_id, new_deck))
+    await crsr.execute("UPDATE Games SET WinningDeckID = ? WHERE GameID = ? AND WinningDeckID = ?",
+                       (new_deck, game_id, old_deck))
 
 
 async def claim_game_seat(game_id: int, position_id: int, player_id: int, deck_id: int,
                           turn_order: int = None, team: str = None) -> int | None:
     """MTG_Stats_Claim_GameSeat: the seat's row is updated if it has one and added if not, under a
-    lock on that seat, so a request sent twice still leaves one row. Returns the row's ID."""
+    lock on that seat, so a request sent twice still leaves one row. A new deck takes the seat's
+    turns along (_move_deck). Returns the row's ID."""
     team = clip(1)(team)
     try:
         async with db.transaction() as crsr:
             await crsr.execute(db.lock_sql(), (f"game-seat:{game_id}:{position_id}",))
             await crsr.execute(
-                "SELECT ID FROM GameDetails WHERE GameID = ? AND PositionID = ? ORDER BY ID "
+                "SELECT ID, DeckID FROM GameDetails WHERE GameID = ? AND PositionID = ? ORDER BY ID "
                 "OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY", (game_id, position_id))
             row = await crsr.fetchone()
             if row is None:
@@ -124,6 +174,7 @@ async def claim_game_seat(game_id: int, position_id: int, player_id: int, deck_i
                     "UPDATE GameDetails SET DeckID = ?, PlayerID = ?, TurnOrder = COALESCE(?, TurnOrder), "
                     "Team = COALESCE(?, Team), UpdateDate = CURRENT_TIMESTAMP, UpdatorID = ? WHERE ID = ?",
                     (deck_id, player_id, turn_order, team, PATCH_UPDATOR, row[0]))
+                await _move_deck(crsr, game_id, row[0], row[1], deck_id)
         return int(row[0])
     except Exception as exc:
         sql.logger.error(f"Claim GameSeat | GameID={game_id} PositionID={position_id} | Message: {exc}")
@@ -139,23 +190,48 @@ async def insert_game_turn(game_id: int, deck_id: int, turn_number: int, game_tu
                       'GameTurnTime': as_time(game_turn_time)}, 'GamePlayerTurnID')
 
 
-async def insert_turn_player_state(turn_id: int, deck_id: int, life_total: int, poison_counters: int = 0,
-                                   is_eliminated: bool = None) -> bool:
-    """MTG_Stats_Insert_GameTurnPlayerState."""
-    return await sql.execute_ok(
+def _player_state_insert(turn_id: int, deck_id: int, life_total: int, poison_counters: int = 0,
+                         is_eliminated: bool = None) -> tuple[str, tuple]:
+    return (
         "INSERT INTO GameTurnPlayerStates (GamePlayerTurnID, DeckID, LifeTotal, PoisonCounters, IsEliminated, "
         "CreateDate, CreatorID, UpdateDate, UpdatorID) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, ?)",
         (turn_id, deck_id, life_total, poison_counters, None if is_eliminated is None else bool(is_eliminated),
          STATS_CREATOR, STATS_CREATOR))
 
 
-async def insert_turn_damage(turn_id: int, source_deck_id: int, target_deck_id: int, cumulative_damage: int,
-                             damage_type_id: int) -> bool:
-    """MTG_Stats_Insert_GameTurnDamage."""
-    return await sql.execute_ok(
+async def insert_turn_player_state(turn_id: int, deck_id: int, life_total: int, poison_counters: int = 0,
+                                   is_eliminated: bool = None) -> bool:
+    """MTG_Stats_Insert_GameTurnPlayerState."""
+    return await sql.execute_ok(*_player_state_insert(turn_id, deck_id, life_total, poison_counters, is_eliminated))
+
+
+def _turn_damage_insert(turn_id: int, source_deck_id: int, target_deck_id: int, cumulative_damage: int,
+                        damage_type_id: int) -> tuple[str, tuple]:
+    return (
         "INSERT INTO GameTurnDamage (GamePlayerTurnID, SourceDeckID, TargetDeckID, CumulativeDamage, CreateDate, "
         "CreatorID, UpdateDate, UpdatorID, DamageTypeID) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, ?, ?)",
         (turn_id, source_deck_id, target_deck_id, cumulative_damage, STATS_CREATOR, STATS_CREATOR, damage_type_id))
+
+
+async def insert_turn_damage(turn_id: int, source_deck_id: int, target_deck_id: int, cumulative_damage: int,
+                             damage_type_id: int) -> bool:
+    """MTG_Stats_Insert_GameTurnDamage."""
+    return await sql.execute_ok(*_turn_damage_insert(turn_id, source_deck_id, target_deck_id, cumulative_damage,
+                                                     damage_type_id))
+
+
+async def replace_game_turn(turn_id: int, deck_id: int, player_states: list[tuple], damage_events: list[tuple]) -> bool:
+    """Puts a turn's deck, player states and damage in place of what it had, all or nothing. The
+    tuples are what insert_turn_player_state and insert_turn_damage take after the turn."""
+    t = (turn_id,)
+    return await sql.exec_transaction([
+        # First, so a request sent twice waits here on the turn's row instead of adding its rows too.
+        ("UPDATE GameTurns SET DeckID = ? WHERE GamePlayerTurnID = ?", (deck_id, turn_id)),
+        ("DELETE FROM GameTurnDamage WHERE GamePlayerTurnID = ?", t),
+        ("DELETE FROM GameTurnPlayerStates WHERE GamePlayerTurnID = ?", t),
+        *[_player_state_insert(turn_id, *state) for state in player_states],
+        *[_turn_damage_insert(turn_id, *damage) for damage in damage_events],
+    ])
 
 
 async def delete_game_turn(turn_id: int) -> bool:

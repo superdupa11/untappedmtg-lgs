@@ -1,7 +1,7 @@
 """Helpers the repo modules share. See repo/__init__.py."""
 from datetime import time
 from fractions import Fraction
-from typing import Any, Callable, Mapping, Optional
+from typing import Any, Callable, Iterable, Mapping, Optional
 
 import API.handlers.sql_handler as sql
 from API.handlers.logs import Logging
@@ -52,13 +52,15 @@ def as_time(value) -> Optional[time]:
 
 
 def patch_statement(table: str, key_column: str, key, changes: Mapping[str, Any],
-                    columns: Mapping[str, tuple[str, Callable]], stamp: Mapping[str, Any] = None) -> tuple[str, tuple] | None:
+                    columns: Mapping[str, tuple[str, Callable]], stamp: Mapping[str, Any] = None,
+                    clear: Iterable[str] = ()) -> tuple[str, tuple] | None:
     """The UPDATE a `MTG_Stats_Patch_*` procedure ran: only the columns given a non-None value
     change. `changes` is keyed by the API's names (matched case-insensitively, as procedure
     parameters were); `columns` maps each lowercase name to (column, converter). `stamp` sets
     extra columns unconditionally (UpdateDate, UpdatorID); a value of None there means the
-    database's current timestamp. Returns None when a name isn't one of `columns`: the procedure
-    would have refused an unknown parameter."""
+    database's current timestamp. `clear` names the fields to set to NULL, which a None in
+    `changes` doesn't do. Returns None when a name isn't one of `columns`: the procedure would have
+    refused an unknown parameter."""
     sets, params = [], []
     for name, value in changes.items():
         spec = columns.get(name.lower())
@@ -70,6 +72,12 @@ def patch_statement(table: str, key_column: str, key, changes: Mapping[str, Any]
         column, convert = spec
         sets.append(f"{column} = ?")
         params.append(convert(value))
+    for name in clear:
+        spec = columns.get(name.lower())
+        if spec is None:
+            logger.error(f"Patch {table} | unknown field '{name}'")
+            return None
+        sets.append(f"{spec[0]} = NULL")
     for column, value in (stamp or {}).items():
         if value is None:
             sets.append(f"{column} = CURRENT_TIMESTAMP")
@@ -82,9 +90,10 @@ def patch_statement(table: str, key_column: str, key, changes: Mapping[str, Any]
 
 
 async def patch(table: str, key_column: str, key, changes: Mapping[str, Any],
-                columns: Mapping[str, tuple[str, Callable]], stamp: Mapping[str, Any] = None) -> bool:
+                columns: Mapping[str, tuple[str, Callable]], stamp: Mapping[str, Any] = None,
+                clear: Iterable[str] = ()) -> bool:
     try:
-        statement = patch_statement(table, key_column, key, changes, columns, stamp)
+        statement = patch_statement(table, key_column, key, changes, columns, stamp, clear)
     except (TypeError, ValueError) as exc:
         # A value the procedure's typed parameter would have refused, e.g. a non-numeric ID.
         logger.error(f"Patch {table} | {key_column}={key} | Message: {exc}")

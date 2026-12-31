@@ -56,6 +56,18 @@ class PostGameTurn(BaseModel):
                                                 de.damage_type_id)
 
 
+class PatchGameTurn(BaseModel):
+    deck_id: int
+    player_states: list[PlayerStateSnapshot]
+    damage_events: list[DamageEventSnapshot] = []
+
+    async def replace_turn(self, turn_id: int) -> bool:
+        return await games_repo.replace_game_turn(
+            turn_id, self.deck_id,
+            [(s.deck_id, s.life_total, s.poison_counters, s.is_eliminated) for s in self.player_states],
+            [(d.source_deck_id, d.target_deck_id, d.cumulative_damage, d.damage_type_id) for d in self.damage_events])
+
+
 class GameTurn(BaseModel):
     game_player_turn_id: Optional[int] = None
     game_id: Optional[int] = None

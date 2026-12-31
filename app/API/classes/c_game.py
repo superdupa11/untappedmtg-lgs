@@ -136,5 +136,9 @@ class GameDetails(BaseModel):
     team:Optional[str] = None
 
     async def patch_game_details(self, game_detail_id: int):
+        """Fields that are left out or null keep their value, except how the seat was eliminated: a
+        null sent for that clears it, for a player who turns out not to have been."""
         fields = {k: v for k, v in self.__dict__.items() if v is not None}
-        return await games_repo.patch_game_details(game_detail_id, fields)
+        clear = [k for k in ('eliminationMethodId', 'eliminationMethodCardId')
+                 if k in self.model_fields_set and getattr(self, k) is None]
+        return await games_repo.patch_game_details(game_detail_id, fields, clear)

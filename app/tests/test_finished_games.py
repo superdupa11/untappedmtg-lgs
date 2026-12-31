@@ -13,6 +13,7 @@ import API.routers.device_auth as device_auth
 import API.routers.game_turns as game_turns
 import API.routers.games as games
 from API.classes.c_auth import UserDB
+from API.classes.c_game_turn import PatchGameTurn
 from API.models.game_model import GamePatch, GamePlayerAdd
 
 PLAYER = UserDB(username="p", id=2, role_id=2, player_id=5)
@@ -32,6 +33,7 @@ class FinishedGames(unittest.IsolatedAsyncioTestCase):
                 (games.sql, "select", AsyncMock(return_value=rows)), (repo, "is_finished", self.finished),
                 (repo, "patch_game", self.writes), (repo, "patch_game_details", self.writes),
                 (repo, "claim_game_seat", self.writes), (repo, "delete_game_turn", self.writes),
+                (repo, "replace_game_turn", self.writes),
                 (device_auth.users_repo, "confirm_device_session", AsyncMock(return_value=True))):
             patcher = patch.object(target, name, mock)
             patcher.start()
@@ -49,6 +51,7 @@ class FinishedGames(unittest.IsolatedAsyncioTestCase):
             "seat": lambda: games.patch_game_details_record(4, games.GameDetails(lifeTotal=3), BackgroundTasks(), user),
             "new seat": lambda: games.register_game_player(1, GamePlayerAdd(player_id=5, deck_id=11, position_id=1), user),
             "turn": lambda: game_turns.delete_game_turn(9, user),
+            "corrected turn": lambda: game_turns.patch_game_turn(9, PatchGameTurn(deck_id=11, player_states=[]), user),
             "join by QR code": lambda: device_auth.confirm_session("x", device_auth.ConfirmSession(deck_id=11), user),
         }
 

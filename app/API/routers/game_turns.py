@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends
 from fastapi.exceptions import HTTPException
 from API.handlers.logs import Logging
 import API.handlers.sql_handler as sql
-from API.classes.c_game_turn import GameTurn, PostGameTurn
+from API.classes.c_game_turn import GameTurn, PatchGameTurn, PostGameTurn
 from API.classes.c_auth import UserDB, get_current_active_user
 from API.classes.c_game import refuse_if_finished
 
@@ -130,6 +130,29 @@ async def game_turn_by_id(turn_id: int):
         params=(turn_id,))
 
     return turn
+
+
+@router.patch("/{turn_id}")
+async def patch_game_turn(turn_id: int, turn: PatchGameTurn, current_user: UserDB = Depends(get_current_active_user)):
+    """Replaces what a turn recorded: its deck, every player's state and the damage so far. Works on a
+    finished game too, which takes no new turns, so staff can correct the final one from the tablet.
+    The game's damage stats are made from its turns when the game itself is patched, so do that after
+    this."""
+    logger.info(f"PATCH /gameTurns/{turn_id} - DeckID={turn.deck_id}")
+    turn_check = await sql.select(
+        "SELECT gt.GamePlayerTurnID, gt.GameID FROM GameTurns gt WHERE gt.GamePlayerTurnID = ?",
+        headers=['turnId', 'gameId'], params=(turn_id,))
+    if len(turn_check) == 0:
+        raise HTTPException(status_code=404, detail=f"GameTurnID={turn_id} not found!")
+    await refuse_if_finished(turn_check[0]['gameId'], current_user)
+    deck_check = await sql.select(
+        "SELECT d.DeckID FROM Decks d WHERE d.DeckID = ?",
+        headers=['deckId'], params=(turn.deck_id,))
+    if len(deck_check) == 0:
+        raise HTTPException(status_code=404, detail=f"DeckID={turn.deck_id} not found!")
+    if not await turn.replace_turn(turn_id):
+        raise HTTPException(status_code=400, detail="Unable to update the turn")
+    return {"message": f"GameTurnID={turn_id} updated successfully!", "gameTurnId": turn_id}
 
 
 @router.delete("/{turn_id}", status_code=204)

@@ -17,11 +17,11 @@ compare directly. --cleanup removes leftovers from an interrupted run.
 
 Covered: players, decks (patch, commander art, merge), the tablet's game flow (seats, turns with
 player states and damage, details, notes, finishing and the background ELO / damage / leaderboard
-work), a one-shot game, an offline import and its retry, game and turn deletes, game formats and
-layouts, damage types, death messages, elimination methods and their cards, users (create, link,
-role, rename), device sign-in sessions, an event from draft to complete, and staff's
-corrections to one (drops and results set by hand). Not covered: Central
-sync, Archidekt and Scryfall, which need the network.
+work), a correction to a finished game, a one-shot game, an offline import and its retry, game and
+turn deletes, game formats and layouts, damage types, death messages, elimination methods and their
+cards, users (create, link, role, rename), device sign-in sessions, an event from draft to complete,
+and staff's corrections to one (drops and results set by hand). Not covered: Central sync, Archidekt
+and Scryfall, which need the network.
 """
 import argparse
 import datetime as dt
@@ -309,8 +309,70 @@ class Smoke:
         self.call("POST", "/api/gameTurns/create", json={"game_id": game_id, "deck_id": self.decks[0], "turn_number": 9,
                                                         "player_states": []}, expect=(409,))
         self.observe_game("tablet game", game_id)
+        self.correct_tablet_game(game_id, turn_ids[2], details)
         self.call("GET", f"/api/games/{game_id}")
         self.game_tablet = game_id
+
+    def correct_tablet_game(self, game_id: int, last_turn: int, details: dict):
+        """Submitting a finished game again: seat 4 won it after all, on 5 life."""
+        before = self.one("SELECT GameCompleted FROM Games WHERE GameID = ?", (game_id,))
+        body = {"deck_id": self.decks[3],
+                "player_states": [{"deck_id": self.decks[i], "life_total": 5 if i == 3 else 0, "is_eliminated": i != 3}
+                                  for i in range(4)],
+                "damage_events": [{"source_deck_id": self.decks[3], "target_deck_id": self.decks[0],
+                                   "damage_type_id": self.combat_damage, "cumulative_damage": 31}]}
+        for _ in range(2):  # sent twice
+            self.call("PATCH", f"/api/gameTurns/{last_turn}", json=body)
+        self.call("PATCH", "/api/gameTurns/999999999", json=body, expect=(404,))
+        self.call("PATCH", f"/api/gameTurns/{last_turn}", json={**body, "deck_id": 999999999}, expect=(404,))
+        self.call("PATCH", f"/api/games/details/{details[3]}",
+                  json={"lifeTotal": 5, "eliminationMethodId": None, "eliminationMethodCardId": None})
+        self.call("PATCH", f"/api/games/details/{details[0]}",
+                  json={"lifeTotal": 0, "eliminationMethodId": self.elimination, "eliminationMethodCardId": None})
+        self.call("PATCH", f"/api/games/{game_id}", json={"winningDeckId": self.decks[3]})
+        self.settle("SELECT DealingDeckID, CombatDamage FROM GameDamageStats WHERE GameID = ? ORDER BY 1, 2", (game_id,))
+        self.observe_game("corrected game", game_id)
+        self.check("a correction keeps when the game was completed",
+                   self.one("SELECT GameCompleted FROM Games WHERE GameID = ?", (game_id,)) == before)
+        won, lost = self.observed["corrected game: details"][3], self.observed["corrected game: details"][0]
+        self.check("the winner's elimination is cleared", won["eliminationmethodid"] is None and won["lifetotal"] == 5, won)
+        self.check("the loser's is set", lost["eliminationmethodid"] is not None, lost)
+        states = [r for r in self.observed["corrected game: turns"] if r["turnnumber"] == 3]
+        self.check("the last turn is replaced, once", len(states) == 4 and sum(not r["iseliminated"] for r in states) == 1, states)
+        dealt = {(r["dealingdeckid"], r["damageddeckid"]): r["combatdamage"] for r in self.observed["corrected game: damage stats"]}
+        self.check("the damage stats follow", dealt.get((self.labels[("deck", self.decks[3])], self.labels[("deck", self.decks[0])])) == 31,
+                   dealt)
+        self.correct_deck(game_id, details)
+
+    def rows_on(self, game_id: int, deck: int) -> tuple:
+        """How many rows name a deck in a game: turns, player states, damage, damage stats, wins."""
+        among = "GamePlayerTurnID IN (SELECT GamePlayerTurnID FROM GameTurns WHERE GameID = ?)"
+        return tuple(self.one(f"SELECT COUNT(*) AS n FROM {table} WHERE {where}", (game_id, deck)) for table, where in (
+            ("GameTurns", "GameID = ? AND DeckID = ?"),
+            ("GameTurnPlayerStates", f"{among} AND DeckID = ?"),
+            ("GameTurnDamage", f"{among} AND ? IN (SourceDeckID, TargetDeckID)"),
+            ("GameDamageStats", "GameID = ? AND ? IN (DealingDeckID, DamagedDeckID)"),
+            ("Games", "GameID = ? AND WinningDeckID = ?")))
+
+    def correct_deck(self, game_id: int, details: dict):
+        """Seat 4, the winner, was on deck 5 all along: everything recorded for it moves there."""
+        d1, _, _, d4, d5 = self.decks[:5]
+        was, none = self.rows_on(game_id, d4), (0, 0, 0, 0, 0)
+        self.check("the seat has something recorded everywhere", all(was) and self.rows_on(game_id, d5) == none, was)
+        self.call("PATCH", f"/api/games/details/{details[3]}", json={"deckId": d5})
+        self.check("a corrected deck takes the seat's rows along",
+                   (self.rows_on(game_id, d4), self.rows_on(game_id, d5)) == (none, was), self.rows_on(game_id, d5))
+        # The same through a seat claim, back again.
+        self.call("POST", f"/api/games/{game_id}/players", json={"player_id": self.players[3], "deck_id": d4, "position_id": 4})
+        self.check("so does a seat claimed again", (self.rows_on(game_id, d4), self.rows_on(game_id, d5)) == (was, none),
+                   self.rows_on(game_id, d4))
+        # Seats 1 and 4 swap decks: nobody's rows may end up mixed.
+        both = [self.rows_on(game_id, d1), self.rows_on(game_id, d4)]
+        for first, second in ((d4, d1), (d1, d4)):
+            self.call("PATCH", f"/api/games/details/{details[0]}", json={"deckId": first})
+            self.call("PATCH", f"/api/games/details/{details[3]}", json={"deckId": second})
+            self.check("a swap mixes nobody's rows", [self.rows_on(game_id, d1), self.rows_on(game_id, d4)] == both,
+                       [self.rows_on(game_id, d1), self.rows_on(game_id, d4)])
 
     def one_shot_game(self):
         """A game sent whole, with commander damage per seat (older tablets, and the web form)."""

@@ -4,7 +4,7 @@ from API.handlers.logs import Logging
 import API.handlers.sql_handler as sql
 from API.classes.c_game_turn import GameTurn, PatchGameTurn, PostGameTurn
 from API.classes.c_auth import UserDB, get_current_active_user
-from API.classes.c_game import refuse_if_finished
+from API.classes.c_game import CorrectionKey, refuse_if_finished
 
 
 logger = Logging()
@@ -133,18 +133,18 @@ async def game_turn_by_id(turn_id: int):
 
 
 @router.patch("/{turn_id}")
-async def patch_game_turn(turn_id: int, turn: PatchGameTurn, current_user: UserDB = Depends(get_current_active_user)):
+async def patch_game_turn(turn_id: int, turn: PatchGameTurn, current_user: UserDB = Depends(get_current_active_user),
+                          key: CorrectionKey = None):
     """Replaces what a turn recorded: its deck, every player's state and the damage so far. Works on a
-    finished game too, which takes no new turns, so staff can correct the final one from the tablet.
-    The game's damage stats are made from its turns when the game itself is patched, so do that after
-    this."""
+    finished game too, which takes no new turns, so the tablet can correct the final one. The game's
+    damage stats are made from its turns when the game itself is patched, so do that after this."""
     logger.info(f"PATCH /gameTurns/{turn_id} - DeckID={turn.deck_id}")
     turn_check = await sql.select(
         "SELECT gt.GamePlayerTurnID, gt.GameID FROM GameTurns gt WHERE gt.GamePlayerTurnID = ?",
         headers=['turnId', 'gameId'], params=(turn_id,))
     if len(turn_check) == 0:
         raise HTTPException(status_code=404, detail=f"GameTurnID={turn_id} not found!")
-    await refuse_if_finished(turn_check[0]['gameId'], current_user)
+    await refuse_if_finished(turn_check[0]['gameId'], current_user, key)
     deck_check = await sql.select(
         "SELECT d.DeckID FROM Decks d WHERE d.DeckID = ?",
         headers=['deckId'], params=(turn.deck_id,))

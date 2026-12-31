@@ -58,8 +58,8 @@ class Smoke:
     def token(username: str) -> str:
         return jwt.encode({"sub": username, "exp": int(time.time()) + 3600}, secret_key(), algorithm="HS256")
 
-    def call(self, method: str, path: str, expect=(200, 201, 204), token: str = None, **kwargs):
-        headers = {"Authorization": f"Bearer {token or self.admin_token}"}
+    def call(self, method: str, path: str, expect=(200, 201, 204), token: str = None, key: str = None, **kwargs):
+        headers = {"Authorization": f"Bearer {token or self.admin_token}", **({"X-Correction-Key": key} if key else {})}
         resp = requests.request(method, self.base_url + path, headers=headers, timeout=120, **kwargs)
         try:
             body = resp.json()
@@ -344,6 +344,35 @@ class Smoke:
                    dealt)
         self.correct_deck(game_id, details)
 
+    def correct_as_player(self, token: str, other_key: str):
+        """An ordinary player at the tablet corrects the game it just submitted. Nobody else can without
+        its key, and another game's key is no use."""
+        _, resp = self.call("POST", "/api/games", json={"players": [], "game_format_id": self.duel}, token=token)
+        game_id, key = self.remember("game", resp["gameId"], "G-key"), resp["correctionKey"]
+        d1, d2 = self.decks[:2]
+        details = [self.call("POST", f"/api/games/{game_id}/players", token=token,
+                             json={"player_id": self.players[i], "deck_id": self.decks[i], "position_id": i + 1})[1]["gameDetailId"]
+                   for i in range(2)]
+        states = [{"deck_id": d1, "life_total": 9}, {"deck_id": d2, "life_total": 0, "is_eliminated": True}]
+        turn = self.call("POST", "/api/gameTurns/create", token=token, json={
+            "game_id": game_id, "deck_id": d1, "turn_number": 1, "player_states": states})[1]["gameTurnId"]
+        self.call("PATCH", f"/api/games/{game_id}", json={"winningDeckId": d1, "gameCompleted": "true", "gameTime": "00:10:00"}, token=token)
+
+        def correct(expect, **sent):
+            self.call("PATCH", f"/api/gameTurns/{turn}", json={"deck_id": d2, "player_states": states}, token=token, expect=expect, **sent)
+            self.call("PATCH", f"/api/games/details/{details[1]}", json={"lifeTotal": 4}, token=token, expect=expect, **sent)
+            self.call("POST", f"/api/games/{game_id}/players", token=token, expect=expect, **sent,
+                      json={"player_id": self.players[1], "deck_id": d2, "position_id": 2})
+            self.call("PATCH", f"/api/games/{game_id}", json={"winningDeckId": d2}, token=token, expect=expect, **sent)
+
+        winner = lambda: self.one("SELECT WinningDeckID FROM Games WHERE GameID = ?", (game_id,))
+        correct((403,))
+        correct((403,), key=other_key)
+        self.check("nothing changed without the game's key", winner() == d1, winner())
+        correct((200,), key=key)
+        self.check("the tablet corrected its game", winner() == d2, winner())
+        self.call("DELETE", f"/api/gameTurns/{turn}", token=token, key=key, expect=(403,))
+
     def rows_on(self, game_id: int, deck: int) -> tuple:
         """How many rows name a deck in a game: turns, player states, damage, damage stats, wins."""
         among = "GamePlayerTurnID IN (SELECT GamePlayerTurnID FROM GameTurns WHERE GameID = ?)"
@@ -383,6 +412,7 @@ class Smoke:
         status, resp = self.call("POST", "/api/games", json={"players": seats, "game_format_id": self.cmdr,
                                                             "winning_deck_id": self.decks[1], "game_time": 95})
         game_id = self.remember("game", resp["gameId"], "G2")
+        self.check("a game sent whole has no correction key", "correctionKey" not in resp, resp)
         self.call("POST", "/api/games", json={"players": [self.seat(0, 1), self.seat(0, 2)], "game_format_id": self.cmdr},
                   expect=(400,))
         self.observe_game("one-shot game", game_id)
@@ -401,6 +431,7 @@ class Smoke:
         game_id = self.remember("game", resp["gameId"], "G3")
         status, again = self.call("POST", "/api/games/import", json=body)
         self.check("import retry returns the same game", again.get("duplicate") is True and again.get("gameId") == game_id, again)
+        self.check("only the first import has the correction key", "correctionKey" in resp and "correctionKey" not in again, again)
         self.settle("SELECT COUNT(*) AS n FROM PlayerLeaderboardSnapshots WHERE GameID = ?", (game_id,))
         self.observe_game("imported game", game_id)
         self.observe("imported game dates", """
@@ -530,6 +561,7 @@ class Smoke:
         self.call("POST", f"/api/device/session/{refused}/confirm", json={"deck_id": self.decks[0]}, token=user_token, expect=(403,))
         status, resp = self.call("POST", "/api/games", json={"players": [], "game_format_id": self.cmdr})
         game_id = self.remember("game", resp["gameId"], "G-join")
+        self.correct_as_player(user_token, resp["correctionKey"])
         status, resp = self.call("POST", "/api/device/session", json={"game_id": game_id, "position_id": 1})
         session = resp.get("sessionId") or resp.get("session_id") if isinstance(resp, dict) else None
         self.check("device session created", bool(session), resp)

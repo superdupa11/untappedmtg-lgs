@@ -1,5 +1,6 @@
-"""Unit tests: once a game has a result, only a role that edits games can change it, and the tablet's
-calls still work while it's being played (Tududi 493). No database.
+"""Unit tests: once a game has a result, only a role that edits games can change it, or the device that
+recorded it (Tududi 534), and the tablet's calls still work while it's being played (Tududi 493). No
+database.
 
 Run from app/: ../.venv/bin/python -m unittest discover -s tests
 """
@@ -33,9 +34,9 @@ class FinishedGames(unittest.IsolatedAsyncioTestCase):
                 (games.sql, "select", AsyncMock(return_value=rows)), (repo, "is_finished", self.finished),
                 (repo, "patch_game", self.writes), (repo, "patch_game_details", self.writes),
                 (repo, "claim_game_seat", self.writes), (repo, "delete_game_turn", self.writes),
-                (repo, "replace_game_turn", self.writes),
+                (repo, "replace_game_turn", self.writes), (c_game, "SECRET_KEY", "x" * 32),
                 (device_auth.users_repo, "confirm_device_session", AsyncMock(return_value=True))):
-            patcher = patch.object(target, name, mock)
+            patcher = patch.object(target, name, new=mock)
             patcher.start()
             self.addCleanup(patcher.stop)
 
@@ -72,6 +73,30 @@ class FinishedGames(unittest.IsolatedAsyncioTestCase):
                     self.writes.reset_mock()
                     await call()
                     self.writes.assert_awaited()
+
+    def corrections(self, key):
+        return {
+            "game": lambda: games.patch_game_record(1, GamePatch(winningDeckId=WINNER), BackgroundTasks(), PLAYER, key),
+            "seat": lambda: games.patch_game_details_record(4, games.GameDetails(lifeTotal=3), BackgroundTasks(), PLAYER, key),
+            "new seat": lambda: games.register_game_player(1, GamePlayerAdd(player_id=5, deck_id=11, position_id=1), PLAYER, key),
+            "turn": lambda: game_turns.patch_game_turn(9, PatchGameTurn(deck_id=11, player_states=[]), PLAYER, key),
+        }
+
+    async def test_the_device_that_recorded_it_can_correct_it(self):
+        for name, call in self.corrections(c_game.correction_key(1)).items():
+            with self.subTest(name):
+                self.writes.reset_mock()
+                await call()
+                self.writes.assert_awaited()
+
+    async def test_only_with_the_key_to_that_game(self):
+        self.writes.reset_mock()
+        for key in (c_game.correction_key(2), "", "é", "1"):
+            for name, call in self.corrections(key).items():
+                with self.subTest(name, key=key), self.assertRaises(HTTPException) as caught:
+                    await call()
+                self.assertEqual(caught.exception.status_code, 403, name)
+        self.writes.assert_not_awaited()
 
     async def test_a_resent_result_is_answered_and_changes_nothing(self):
         self.assertIn("already finished", (await self.finish(PLAYER, gameTime="02:00:00"))["results"])

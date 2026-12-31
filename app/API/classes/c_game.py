@@ -1,10 +1,13 @@
+import hashlib
+import hmac
 import uuid
 import API.handlers.sql_handler as sql
 import API.handlers.repo.games as games_repo
+from .c_auth import SECRET_KEY
 from .c_player import PlayerApi
-from fastapi import HTTPException
+from fastapi import Header, HTTPException
 from pydantic import BaseModel
-from typing import Optional
+from typing import Annotated, Optional
 
 
 def seat_position(position_id: Optional[int]) -> Optional[int]:
@@ -13,10 +16,22 @@ def seat_position(position_id: Optional[int]) -> Optional[int]:
     return position_id if position_id is not None and position_id > 0 else None
 
 
-async def refuse_if_finished(game_id: int, user):
-    """A 403 once the game has a result, unless the user's role edits games. While it's being played,
-    any signed-in account may change it: the tablet does, as whoever is signed in there. It sends
-    every seat and turn before the result, so it never needs to change a finished game."""
+# What correction_key gave the device, sent back with each correction.
+CorrectionKey = Annotated[Optional[str], Header(alias="X-Correction-Key")]
+
+
+def correction_key(game_id: int) -> str:
+    """Proves a request comes from the device that recorded this game. Only that device is told it, in
+    the reply that made the game, and it forgets it when its next game starts."""
+    return hmac.new(SECRET_KEY.encode(), f"correct-game:{game_id}".encode(), hashlib.sha256).hexdigest()
+
+
+async def refuse_if_finished(game_id: int, user, key: Optional[str] = None):
+    """A 403 once the game has a result, unless the user's role edits games or [key] is the game's
+    correction_key: the tablet can put a game right after submitting it, whoever is signed in there.
+    While it's being played, any signed-in account may change it."""
+    if key and hmac.compare_digest(key.encode(), correction_key(game_id).encode()):
+        return
     if not user.can("games", "edit") and await games_repo.is_finished(game_id):
         raise HTTPException(403, "This game is finished. Only staff can change it now.")
 

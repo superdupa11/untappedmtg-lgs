@@ -6,7 +6,7 @@ from API.handlers.logs import Logging
 import API.handlers.db as db
 import API.handlers.sql_handler as sql
 import API.handlers.repo.games as games_repo
-from API.classes.c_game import Game, GameDetails, claim_game_seat, refuse_if_finished, seat_position
+from API.classes.c_game import CorrectionKey, Game, GameDetails, claim_game_seat, correction_key, refuse_if_finished, seat_position
 from API.classes.c_auth import get_current_active_user, require_access, UserDB
 from API.classes.c_player import compose_display_name
 from API.routers.decks import commander_art_url
@@ -243,6 +243,8 @@ async def games_count(search: str = "", completed: bool = None,
 
 @router.post("")
 async def create_game(body: GameCreate, background_tasks: BackgroundTasks):
+    """Starts a game, or saves one that's finished already when it comes with a winner. Only one that's
+    still to be played comes with a correctionKey."""
     game_time_str = f"{body.game_time // 60:02d}:{body.game_time % 60:02d}" if body.game_time else None
     game = Game(players=body.players, game_format_id=body.game_format_id, winning_deck_id=body.winning_deck_id, game_time=game_time_str)
     try:
@@ -251,10 +253,12 @@ async def create_game(body: GameCreate, background_tasks: BackgroundTasks):
             if game.players:
                 await game.create_game_details()
                 await game.create_game_damage_stats()
-            if body.winning_deck_id is not None:
-                from API.handlers.background_tasks import tournament_game_changed
-                background_tasks.add_task(tournament_game_changed, game.game_id)
-            return {"gameId": game.game_id, "gameDetails": game.game_details, "message": f"GameID={game.game_id} successfully created!"}
+            created = {"gameId": game.game_id, "gameDetails": game.game_details, "message": f"GameID={game.game_id} successfully created!"}
+            if body.winning_deck_id is None:
+                return {**created, "correctionKey": correction_key(game.game_id)}
+            from API.handlers.background_tasks import tournament_game_changed
+            background_tasks.add_task(tournament_game_changed, game.game_id)
+            return created
     except Exception as exc:
         raise HTTPException(400, f"{exc}")
 
@@ -263,7 +267,8 @@ async def create_game(body: GameCreate, background_tasks: BackgroundTasks):
 async def import_game(body: GameImport, background_tasks: BackgroundTasks):
     """Uploads a complete game played offline on a device (details, turns, winner) in one call.
     game_uuid is generated on the device, so a retried upload returns the existing game
-    instead of creating a duplicate."""
+    instead of creating a duplicate. That answer has no correctionKey, since a game's UUID isn't
+    secret."""
     logger.info(f"POST /games/import - GameUUID={body.game_uuid} GameFormatID={body.game_format_id} Turns={len(body.turns)}")
     existing = await sql.select("SELECT GameID FROM Games WHERE GameUUID = ? ORDER BY GameID OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY",
                                 headers=['gameId'], params=(body.game_uuid,))
@@ -310,7 +315,8 @@ async def import_game(body: GameImport, background_tasks: BackgroundTasks):
     background_tasks.add_task(sync_damage_stats, game.game_id)
     background_tasks.add_task(record_leaderboard_snapshots, game.game_id)
     background_tasks.add_task(tournament_game_changed, game.game_id)
-    return {"gameId": game.game_id, "duplicate": False, "message": f"GameID={game.game_id} imported"}
+    return {"gameId": game.game_id, "duplicate": False, "message": f"GameID={game.game_id} imported",
+            "correctionKey": correction_key(game.game_id)}
 
 
 @router.delete("/unfinished", dependencies=[Depends(require_access("games", "edit"))])
@@ -501,9 +507,10 @@ async def delete_game(game_id: int, background_tasks: BackgroundTasks, admin: Us
 
 @router.patch("/{game_id}")
 async def patch_game_record(game_id: int, update_game: GamePatch, background_tasks: BackgroundTasks,
-                            current_user: UserDB = Depends(get_current_active_user)):
+                            current_user: UserDB = Depends(get_current_active_user), key: CorrectionKey = None):
     """Finishes a game (the tablet's last call), or changes one: any signed-in account while it's
-    being played, and only a role that edits games once it has a result."""
+    being played, and only a role that edits games or the device that recorded it once it has a
+    result."""
     update_dict = {k: v for k, v in update_game.model_dump().items() if v is not None}
     logger.info(f"PATCH /games/{game_id} - UpdateDict={update_dict}")
     # GameTime has a header now: without one, every later column was named after the one before
@@ -522,7 +529,7 @@ async def patch_game_record(game_id: int, update_game: GamePatch, background_tas
               and 'gameNotes' not in update_dict)
     if resent and not current_user.can("games", "edit") and await games_repo.is_finished(game_id):
         return {"results": f"GameID={game_id} was already finished with this result", "reference": games, "updates": {}}
-    await refuse_if_finished(game_id, current_user)
+    await refuse_if_finished(game_id, current_user, key)
     if 'gameFormatID' in update_dict:
         formats = await sql.select("""
             SELECT gf.GameFormatID
@@ -557,7 +564,8 @@ async def patch_game_record(game_id: int, update_game: GamePatch, background_tas
 
 
 @router.post("/{game_id}/players")
-async def register_game_player(game_id: int, body: GamePlayerAdd, current_user: UserDB = Depends(get_current_active_user)):
+async def register_game_player(game_id: int, body: GamePlayerAdd, current_user: UserDB = Depends(get_current_active_user),
+                               key: CorrectionKey = None):
     """Gives a seat on the tablet its GameDetails row, or hands back the row it already has.
     With position_id, only that seat's own row is reused (claim_game_seat). Without it (tablet
     builds from before seats were keyed), a row in the game with the requested deck is reused. That
@@ -571,7 +579,7 @@ async def register_game_player(game_id: int, body: GamePlayerAdd, current_user: 
     )
     if not game:
         raise HTTPException(404, f"GameID={game_id} Not Found")
-    await refuse_if_finished(game_id, current_user)
+    await refuse_if_finished(game_id, current_user, key)
     if position_id is not None:
         detail_id = await claim_game_seat(game_id, position_id, body.player_id, body.deck_id,
                                           turn_order=body.turn_order, team=body.team)
@@ -597,7 +605,7 @@ async def register_game_player(game_id: int, body: GamePlayerAdd, current_user: 
 
 @router.patch("/details/{game_detail_id}")
 async def patch_game_details_record(game_detail_id: int, game_details_update: GameDetails, background_tasks: BackgroundTasks,
-                                    current_user: UserDB = Depends(get_current_active_user)):
+                                    current_user: UserDB = Depends(get_current_active_user), key: CorrectionKey = None):
     logger.info(f"PATCH /games/details/{game_detail_id} - UpdateDict={game_details_update.__dict__}")
     game_details = await sql.select("""
         SELECT gd.ID, gd.PlayerID, gd.DeckID, gd.TurnOrder, gd.PoisonCounters, gd.LifeTotal, gd.Team, gd.GameID
@@ -607,7 +615,7 @@ async def patch_game_details_record(game_detail_id: int, game_details_update: Ga
         params=(game_detail_id,))
     if len(game_details) == 0:
         raise HTTPException(404, f"GameDetailID={game_detail_id} Not Found", headers=None)
-    await refuse_if_finished(game_details[0]['gameId'], current_user)
+    await refuse_if_finished(game_details[0]['gameId'], current_user, key)
     game_details_dict = {
         "GameDetailID": game_details[0]['gameDetailId'],
         "PlayerID": game_details[0]['playerId'],

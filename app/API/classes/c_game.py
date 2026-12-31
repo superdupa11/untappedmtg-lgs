@@ -26,11 +26,16 @@ def correction_key(game_id: int) -> str:
     return hmac.new(SECRET_KEY.encode(), f"correct-game:{game_id}".encode(), hashlib.sha256).hexdigest()
 
 
+def is_from_recorder(game_id: int, key: Optional[str]) -> bool:
+    """Whether [key] is the game's correction_key."""
+    return bool(key) and hmac.compare_digest(key.encode(), correction_key(game_id).encode())
+
+
 async def refuse_if_finished(game_id: int, user, key: Optional[str] = None):
     """A 403 once the game has a result, unless the user's role edits games or [key] is the game's
     correction_key: the tablet can put a game right after submitting it, whoever is signed in there.
     While it's being played, any signed-in account may change it."""
-    if key and hmac.compare_digest(key.encode(), correction_key(game_id).encode()):
+    if is_from_recorder(game_id, key):
         return
     if not user.can("games", "edit") and await games_repo.is_finished(game_id):
         raise HTTPException(403, "This game is finished. Only staff can change it now.")

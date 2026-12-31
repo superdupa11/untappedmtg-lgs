@@ -220,18 +220,31 @@ async def insert_turn_damage(turn_id: int, source_deck_id: int, target_deck_id: 
                                                      damage_type_id))
 
 
-async def replace_game_turn(turn_id: int, deck_id: int, player_states: list[tuple], damage_events: list[tuple]) -> bool:
-    """Puts a turn's deck, player states and damage in place of what it had, all or nothing. The
-    tuples are what insert_turn_player_state and insert_turn_damage take after the turn."""
-    t = (turn_id,)
-    return await sql.exec_transaction([
-        # First, so a request sent twice waits here on the turn's row instead of adding its rows too.
-        ("UPDATE GameTurns SET DeckID = ? WHERE GamePlayerTurnID = ?", (deck_id, turn_id)),
-        ("DELETE FROM GameTurnDamage WHERE GamePlayerTurnID = ?", t),
-        ("DELETE FROM GameTurnPlayerStates WHERE GamePlayerTurnID = ?", t),
-        *[_player_state_insert(turn_id, *state) for state in player_states],
-        *[_turn_damage_insert(turn_id, *damage) for damage in damage_events],
-    ])
+async def replace_game_turns(game_id: int, turns: list) -> bool:
+    """Puts these turns (RecordedTurn) in place of all the game had, all or nothing."""
+    g = (game_id,)
+    had = "SELECT GamePlayerTurnID FROM GameTurns WHERE GameID = ?"
+    try:
+        async with db.transaction() as crsr:
+            # First, so a request sent twice waits here instead of adding its turns too.
+            await crsr.execute("SELECT 1 FROM Games WHERE GameID = ? FOR UPDATE", g)
+            await crsr.execute(f"DELETE FROM GameTurnDamage WHERE GamePlayerTurnID IN ({had})", g)
+            await crsr.execute(f"DELETE FROM GameTurnPlayerStates WHERE GamePlayerTurnID IN ({had})", g)
+            await crsr.execute("DELETE FROM GameTurns WHERE GameID = ?", g)
+            for turn in turns:
+                row = {'GameID': game_id, 'DeckID': turn.deck_id, 'TurnNumber': turn.turn_number,
+                       'GameTurnTime': as_time(turn.game_turn_time)}
+                await crsr.execute(db.insert_returning_id_sql('GameTurns', list(row), 'GamePlayerTurnID', []), tuple(row.values()))
+                turn_id = int((await crsr.fetchone())[0])
+                for s in turn.player_states:
+                    await crsr.execute(*_player_state_insert(turn_id, s.deck_id, s.life_total, s.poison_counters, s.is_eliminated))
+                for d in turn.damage_events or []:
+                    await crsr.execute(*_turn_damage_insert(turn_id, d.source_deck_id, d.target_deck_id, d.cumulative_damage,
+                                                            d.damage_type_id))
+        return True
+    except Exception as exc:
+        sql.logger.error(f"Replace GameTurns | GameID={game_id} | Message: {exc}")
+        return False
 
 
 async def delete_game_turn(turn_id: int) -> bool:

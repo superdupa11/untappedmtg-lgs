@@ -1,5 +1,5 @@
 import API.handlers.repo.games as games_repo
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 from typing import Optional
 
 
@@ -17,8 +17,7 @@ class DamageEventSnapshot(BaseModel):
     cumulative_damage: int
 
 
-class PostGameTurn(BaseModel):
-    game_id: int
+class RecordedTurn(BaseModel):
     deck_id: int
     turn_number: int
     game_turn_time: Optional[str] = None
@@ -33,6 +32,10 @@ class PostGameTurn(BaseModel):
         if len(v.split(':')) == 2:
             return f"00:{v}"
         return v
+
+
+class PostGameTurn(RecordedTurn):
+    game_id: int
 
     async def create_turn(self):
         try:
@@ -56,16 +59,17 @@ class PostGameTurn(BaseModel):
                                                 de.damage_type_id)
 
 
-class PatchGameTurn(BaseModel):
-    deck_id: int
-    player_states: list[PlayerStateSnapshot]
-    damage_events: list[DamageEventSnapshot] = []
+class GameTurnLog(BaseModel):
+    """Every turn of a game."""
+    turns: list[RecordedTurn] = Field(min_length=1)
 
-    async def replace_turn(self, turn_id: int) -> bool:
-        return await games_repo.replace_game_turn(
-            turn_id, self.deck_id,
-            [(s.deck_id, s.life_total, s.poison_counters, s.is_eliminated) for s in self.player_states],
-            [(d.source_deck_id, d.target_deck_id, d.cumulative_damage, d.damage_type_id) for d in self.damage_events])
+    def deck_ids(self) -> set[int]:
+        return {deck for t in self.turns for deck in (
+            t.deck_id, *(s.deck_id for s in t.player_states),
+            *(d for e in t.damage_events or [] for d in (e.source_deck_id, e.target_deck_id)))}
+
+    async def replace(self, game_id: int) -> bool:
+        return await games_repo.replace_game_turns(game_id, self.turns)
 
 
 class GameTurn(BaseModel):

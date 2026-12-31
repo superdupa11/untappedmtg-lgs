@@ -309,22 +309,35 @@ class Smoke:
         self.call("POST", "/api/gameTurns/create", json={"game_id": game_id, "deck_id": self.decks[0], "turn_number": 9,
                                                         "player_states": []}, expect=(409,))
         self.observe_game("tablet game", game_id)
-        self.correct_tablet_game(game_id, turn_ids[2], details)
+        self.correct_tablet_game(game_id, details)
         self.call("GET", f"/api/games/{game_id}")
         self.game_tablet = game_id
 
-    def correct_tablet_game(self, game_id: int, last_turn: int, details: dict):
-        """Submitting a finished game again: seat 4 won it after all, on 5 life."""
+    def correct_tablet_game(self, game_id: int, details: dict):
+        """Submitting a finished game again, after another turn: seat 4 won it after all, on 5 life."""
         before = self.one("SELECT GameCompleted FROM Games WHERE GameID = ?", (game_id,))
-        body = {"deck_id": self.decks[3],
-                "player_states": [{"deck_id": self.decks[i], "life_total": 5 if i == 3 else 0, "is_eliminated": i != 3}
-                                  for i in range(4)],
-                "damage_events": [{"source_deck_id": self.decks[3], "target_deck_id": self.decks[0],
-                                   "damage_type_id": self.combat_damage, "cumulative_damage": 31}]}
+        log = [{"deck_id": t["deckId"], "turn_number": t["turnNumber"], "game_turn_time": t["gameTurnTime"],
+                "player_states": [{"deck_id": s["deckId"], "life_total": s["lifeTotal"], "poison_counters": s["poisonCounters"],
+                                   "is_eliminated": s["isEliminated"]} for s in t["playerStates"]],
+                "damage_events": [{"source_deck_id": d["sourceDeckId"], "target_deck_id": d["targetDeckId"],
+                                   "damage_type_id": d["damageTypeId"], "cumulative_damage": d["cumulativeDamage"]} for d in t["damageEvents"]]}
+               for t in self.call("GET", f"/api/gameTurns/game/{game_id}")[1]["turns"]]
+        turns = self.observed["tablet game: turns"]
+        self.call("PUT", f"/api/gameTurns/game/{game_id}", json={"turns": log})
+        self.observe_game("same turns again", game_id)
+        self.check("the same turns again change nothing", self.observed["same turns again: turns"] == turns, turns)
+        log.append({"deck_id": self.decks[3], "turn_number": 4, "game_turn_time": "03:20",
+                    "player_states": [{"deck_id": self.decks[i], "life_total": 5 if i == 3 else 0, "is_eliminated": i != 3}
+                                      for i in range(4)],
+                    "damage_events": [{"source_deck_id": self.decks[3], "target_deck_id": self.decks[0],
+                                       "damage_type_id": self.combat_damage, "cumulative_damage": 31}]})
         for _ in range(2):  # sent twice
-            self.call("PATCH", f"/api/gameTurns/{last_turn}", json=body)
-        self.call("PATCH", "/api/gameTurns/999999999", json=body, expect=(404,))
-        self.call("PATCH", f"/api/gameTurns/{last_turn}", json={**body, "deck_id": 999999999}, expect=(404,))
+            self.call("PUT", f"/api/gameTurns/game/{game_id}", json={"turns": log})
+        self.call("PUT", "/api/gameTurns/game/999999999", json={"turns": log}, expect=(404,))
+        self.call("PUT", f"/api/gameTurns/game/{game_id}", json={"turns": []}, expect=(422,))
+        self.call("PUT", f"/api/gameTurns/game/{game_id}", json={"turns": [log[0], {**log[1], "deck_id": 999999999}]}, expect=(404,))
+        # The database refuses this turn number, after the old turns were taken out.
+        self.call("PUT", f"/api/gameTurns/game/{game_id}", json={"turns": [log[0], {**log[1], "turn_number": 2 ** 40}]}, expect=(400,))
         self.call("PATCH", f"/api/games/details/{details[3]}",
                   json={"lifeTotal": 5, "eliminationMethodId": None, "eliminationMethodCardId": None})
         self.call("PATCH", f"/api/games/details/{details[0]}",
@@ -337,8 +350,9 @@ class Smoke:
         won, lost = self.observed["corrected game: details"][3], self.observed["corrected game: details"][0]
         self.check("the winner's elimination is cleared", won["eliminationmethodid"] is None and won["lifetotal"] == 5, won)
         self.check("the loser's is set", lost["eliminationmethodid"] is not None, lost)
-        states = [r for r in self.observed["corrected game: turns"] if r["turnnumber"] == 3]
-        self.check("the last turn is replaced, once", len(states) == 4 and sum(not r["iseliminated"] for r in states) == 1, states)
+        now = self.observed["corrected game: turns"]
+        self.check("the earlier turns are kept, even when a later one was refused", now[:len(turns)] == turns, now)
+        self.check("the extra turn is there once", len(now) == len(turns) + 4 and sum(not r["iseliminated"] for r in now[len(turns):]) == 1, now)
         dealt = {(r["dealingdeckid"], r["damageddeckid"]): r["combatdamage"] for r in self.observed["corrected game: damage stats"]}
         self.check("the damage stats follow", dealt.get((self.labels[("deck", self.decks[3])], self.labels[("deck", self.decks[0])])) == 31,
                    dealt)
@@ -354,12 +368,13 @@ class Smoke:
                              json={"player_id": self.players[i], "deck_id": self.decks[i], "position_id": i + 1})[1]["gameDetailId"]
                    for i in range(2)]
         states = [{"deck_id": d1, "life_total": 9}, {"deck_id": d2, "life_total": 0, "is_eliminated": True}]
-        turn = self.call("POST", "/api/gameTurns/create", token=token, json={
-            "game_id": game_id, "deck_id": d1, "turn_number": 1, "player_states": states})[1]["gameTurnId"]
+        self.call("POST", "/api/gameTurns/create", token=token, json={
+            "game_id": game_id, "deck_id": d1, "turn_number": 1, "player_states": states})
         self.call("PATCH", f"/api/games/{game_id}", json={"winningDeckId": d1, "gameCompleted": "true", "gameTime": "00:10:00"}, token=token)
 
         def correct(expect, **sent):
-            self.call("PATCH", f"/api/gameTurns/{turn}", json={"deck_id": d2, "player_states": states}, token=token, expect=expect, **sent)
+            self.call("PUT", f"/api/gameTurns/game/{game_id}", token=token, expect=expect, **sent, json={"turns": [
+                {"deck_id": d, "turn_number": n + 1, "player_states": states} for n, d in enumerate((d1, d2))]})
             self.call("PATCH", f"/api/games/details/{details[1]}", json={"lifeTotal": 4}, token=token, expect=expect, **sent)
             self.call("POST", f"/api/games/{game_id}/players", token=token, expect=expect, **sent,
                       json={"player_id": self.players[1], "deck_id": d2, "position_id": 2})
@@ -371,6 +386,12 @@ class Smoke:
         self.check("nothing changed without the game's key", winner() == d1, winner())
         correct((200,), key=key)
         self.check("the tablet corrected its game", winner() == d2, winner())
+        count = lambda: self.one("SELECT COUNT(*) AS n FROM GameTurns WHERE GameID = ?", (game_id,))
+        self.check("and played another turn", count() == 2, count())
+        self.call("PATCH", f"/api/games/{game_id}", token=token, key=key, json={"winningDeckId": d2, "gameCompleted": "true", "gameTime": "00:25:00"})
+        time = self.one("SELECT GameTime FROM Games WHERE GameID = ?", (game_id,))
+        self.check("the same winner, later on", str(time) == "00:25:00", time)
+        turn = self.one("SELECT GamePlayerTurnID FROM GameTurns WHERE GameID = ? AND TurnNumber = 2", (game_id,))
         self.call("DELETE", f"/api/gameTurns/{turn}", token=token, key=key, expect=(403,))
 
     def rows_on(self, game_id: int, deck: int) -> tuple:

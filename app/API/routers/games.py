@@ -6,7 +6,7 @@ from API.handlers.logs import Logging
 import API.handlers.db as db
 import API.handlers.sql_handler as sql
 import API.handlers.repo.games as games_repo
-from API.classes.c_game import CorrectionKey, Game, GameDetails, claim_game_seat, correction_key, refuse_if_finished, seat_position
+from API.classes.c_game import CorrectionKey, Game, GameDetails, claim_game_seat, correction_key, is_from_recorder, refuse_if_finished, seat_position
 from API.classes.c_auth import get_current_active_user, require_access, UserDB
 from API.classes.c_player import compose_display_name
 from API.routers.decks import commander_art_url
@@ -523,11 +523,12 @@ async def patch_game_record(game_id: int, update_game: GamePatch, background_tas
     if len(games) == 0:
         raise HTTPException(404, f"GameID={game_id} Not Found", headers=None)
     # A tablet that never heard back sends the same result again (with a longer game time). It gets
-    # its answer, and nothing changes.
+    # its answer, and nothing changes. With the game's key it's changed: it may have been played on.
     resent = (update_dict.get('gameCompleted') and update_dict.get('winningDeckId') == games[0]['WinningDeckId']
               and update_dict.get('gameFormatID', games[0]['GameFormatId']) == games[0]['GameFormatId']
               and 'gameNotes' not in update_dict)
-    if resent and not current_user.can("games", "edit") and await games_repo.is_finished(game_id):
+    if (resent and not current_user.can("games", "edit") and not is_from_recorder(game_id, key)
+            and await games_repo.is_finished(game_id)):
         return {"results": f"GameID={game_id} was already finished with this result", "reference": games, "updates": {}}
     await refuse_if_finished(game_id, current_user, key)
     if 'gameFormatID' in update_dict:

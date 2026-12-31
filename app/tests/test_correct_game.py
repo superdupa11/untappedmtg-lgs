@@ -3,13 +3,15 @@
 Run from app/: ../.venv/bin/python -m unittest discover -s tests
 """
 import contextlib
+import datetime as dt
 import unittest
 from unittest.mock import AsyncMock, patch
 
 import API.handlers.repo.common as common
 import API.handlers.repo.games as games_repo
 from API.classes.c_game import GameDetails
-from API.classes.c_game_turn import PatchGameTurn
+from API.classes.c_game_turn import GameTurnLog
+from API.handlers.db.postgres import PostgresBackend
 
 
 class ClearElimination(unittest.IsolatedAsyncioTestCase):
@@ -85,24 +87,41 @@ class CorrectDeck(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(cursor.writes(), ["UPDATE GameDetails SET DeckID"])
 
 
-class ReplaceTurn(unittest.IsolatedAsyncioTestCase):
-    async def test_replaces_the_turn_in_one_transaction(self):
-        turn = PatchGameTurn(deck_id=2, player_states=[{"deck_id": 1, "life_total": 0, "is_eliminated": True},
-                                                       {"deck_id": 2, "life_total": 9, "poison_counters": 1}],
-                             damage_events=[{"source_deck_id": 2, "target_deck_id": 1, "damage_type_id": 7,
-                                             "cumulative_damage": 40}])
-        with patch.object(games_repo.sql, "exec_transaction", AsyncMock(return_value=True)) as run:
-            self.assertTrue(await turn.replace_turn(50))
-        run.assert_awaited_once()
-        statements = run.await_args.args[0]
-        self.assertEqual([" ".join(q.split()[:3]) for q, _ in statements],
-                         ["UPDATE GameTurns SET", "DELETE FROM GameTurnDamage", "DELETE FROM GameTurnPlayerStates",
-                          "INSERT INTO GameTurnPlayerStates", "INSERT INTO GameTurnPlayerStates",
-                          "INSERT INTO GameTurnDamage"])
+class ReplaceTurns(unittest.IsolatedAsyncioTestCase):
+    async def test_replaces_every_turn_in_one_transaction(self):
+        log = GameTurnLog(turns=[
+            {"deck_id": 1, "turn_number": 1, "game_turn_time": "02:15", "player_states": [{"deck_id": 1, "life_total": 40}]},
+            {"deck_id": 2, "turn_number": 2, "player_states": [{"deck_id": 1, "life_total": 0, "is_eliminated": True}],
+             "damage_events": [{"source_deck_id": 2, "target_deck_id": 1, "damage_type_id": 7, "cumulative_damage": 40}]}])
+        cursor, began = FakeCursor((50,), (51,)), []
+
+        @contextlib.asynccontextmanager
+        async def transaction():
+            began.append(1)
+            yield cursor
+        with (patch.object(games_repo.db, "transaction", transaction, create=True),
+              patch.object(games_repo.db, "_backend", PostgresBackend(dict.fromkeys(("server", "database", "username"), "x")))):
+            self.assertTrue(await log.replace(9))
+        self.assertEqual(len(began), 1)
+        self.assertEqual([" ".join(q.replace("(", " ").split()[:3]) for q, _ in cursor.run],
+                         ["SELECT 1 FROM", "DELETE FROM GameTurnDamage", "DELETE FROM GameTurnPlayerStates", "DELETE FROM GameTurns",
+                          "INSERT INTO GameTurns", "INSERT INTO GameTurnPlayerStates",
+                          "INSERT INTO GameTurns", "INSERT INTO GameTurnPlayerStates", "INSERT INTO GameTurnDamage"])
         who = (games_repo.STATS_CREATOR,) * 2
-        self.assertEqual([p for _, p in statements],
-                         [(2, 50), (50,), (50,), (50, 1, 0, 0, True, *who), (50, 2, 9, 1, None, *who),
-                          (50, 2, 1, 40, *who, 7)])
+        self.assertEqual([p for _, p in cursor.run[4:]],
+                         [(9, 1, 1, dt.time(0, 2, 15)), (50, 1, 40, 0, None, *who),
+                          (9, 2, 2, None), (51, 1, 0, 0, True, *who), (51, 2, 1, 40, *who, 7)])
+
+    def test_every_deck_in_it_is_checked(self):
+        log = GameTurnLog(turns=[
+            {"deck_id": 1, "turn_number": 1, "player_states": [{"deck_id": 2, "life_total": 40}],
+             "damage_events": [{"source_deck_id": 3, "target_deck_id": 4, "damage_type_id": 7, "cumulative_damage": 40}]},
+            {"deck_id": 2, "turn_number": 2, "player_states": []}])
+        self.assertEqual(log.deck_ids(), {1, 2, 3, 4})
+
+    def test_never_with_nothing(self):
+        with self.assertRaises(ValueError):
+            GameTurnLog(turns=[])
 
 
 if __name__ == "__main__":

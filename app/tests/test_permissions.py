@@ -52,7 +52,7 @@ PLAYER_WRITES = {
     "POST /api/events/{tournament_id}/guest-rsvp",
     "POST /api/games", "POST /api/games/import",
     "PATCH /api/games/{game_id}", "POST /api/games/{game_id}/players", "PATCH /api/games/details/{game_detail_id}",
-    "POST /api/gameTurns/create", "PATCH /api/gameTurns/{turn_id}", "DELETE /api/gameTurns/{turn_id}",
+    "POST /api/gameTurns/create", "PUT /api/gameTurns/game/{game_id}", "DELETE /api/gameTurns/{turn_id}",
     # Opens a room other phones can join, and changes nothing in the database.
     "POST /api/shared-games",
 }

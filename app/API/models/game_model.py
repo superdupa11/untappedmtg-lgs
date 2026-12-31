@@ -18,6 +18,8 @@ class GamePatch(BaseModel):
     gameFormatID: Optional[int] = None
     winningDeckId: Optional[int] = None
     gameCompleted: Optional[bool] = None
+    # When the game ended, with gameCompleted: a tablet that lost the server sends the result later.
+    completedAt: Optional[datetime] = None
 
 
 class GamePlayerAdd(BaseModel):

@@ -56,7 +56,8 @@ def patch_statement(table: str, key_column: str, key, changes: Mapping[str, Any]
                     clear: Iterable[str] = ()) -> tuple[str, tuple] | None:
     """The UPDATE a `MTG_Stats_Patch_*` procedure ran: only the columns given a non-None value
     change. `changes` is keyed by the API's names (matched case-insensitively, as procedure
-    parameters were); `columns` maps each lowercase name to (column, converter). `stamp` sets
+    parameters were); `columns` maps each lowercase name to (column, converter), and optionally the
+    SQL that stores the converted value in place of a plain `?`. `stamp` sets
     extra columns unconditionally (UpdateDate, UpdatorID); a value of None there means the
     database's current timestamp. `clear` names the fields to set to NULL, which a None in
     `changes` doesn't do. Returns None when a name isn't one of `columns`: the procedure would have
@@ -69,8 +70,8 @@ def patch_statement(table: str, key_column: str, key, changes: Mapping[str, Any]
             return None
         if value is None:
             continue
-        column, convert = spec
-        sets.append(f"{column} = ?")
+        column, convert, value_sql = (*spec, '?')[:3]
+        sets.append(f"{column} = {value_sql}")
         params.append(convert(value))
     for name in clear:
         spec = columns.get(name.lower())

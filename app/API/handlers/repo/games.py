@@ -19,14 +19,16 @@ PATCH_COLUMNS = {
     'gametime': ('GameTime', as_time),
     'winningdeckid': ('WinningDeckID', as_int),
     'gameformatid': ('GameFormatID', as_int),
+    # From the tablet's clock, which may be wrong: never before the game was made, nor in the future.
+    'completedat': ('GameCompleted', lambda at: at, 'GREATEST(CreateDate, LEAST(?, CURRENT_TIMESTAMP))'),
 }
 
 
 async def patch_game(game_id: int, changes: dict, completed: bool = False, updator: str = None) -> bool:
     """MTG_Stats_Patch_Game. `completed` stamps GameCompleted with the database's clock, the same
-    clock CreateDate comes from."""
+    clock CreateDate comes from, unless `changes` says when the game ended (completedAt)."""
     stamp = {'UpdateDate': None, 'UpdatorID': clip(50)(updator) or PATCH_UPDATOR}
-    if completed:
+    if completed and changes.get('completedAt') is None:
         stamp['GameCompleted'] = None
     return await patch('Games', 'GameID', game_id, changes, PATCH_COLUMNS, stamp=stamp)
 

@@ -9,9 +9,10 @@ from unittest.mock import AsyncMock, patch
 
 import API.handlers.repo.common as common
 import API.handlers.repo.games as games_repo
-from API.classes.c_game import GameDetails
+from API.classes.c_game import Game, GameDetails
 from API.classes.c_game_turn import GameTurnLog
 from API.handlers.db.postgres import PostgresBackend
+from API.models.game_model import GamePatch
 
 
 class ClearElimination(unittest.IsolatedAsyncioTestCase):
@@ -38,6 +39,31 @@ class ClearElimination(unittest.IsolatedAsyncioTestCase):
         query, _ = await self.update(lifeTotal=None, deckId=None, team=None, turnOrder=2)
         self.assertEqual(query.count("NULL"), 0)
         self.assertNotIn("LifeTotal", query)
+
+
+class WhenItEnded(unittest.IsolatedAsyncioTestCase):
+    ENDED = dt.datetime(2026, 12, 31, 20, 12, tzinfo=dt.timezone.utc)
+
+    async def update(self, **sent):
+        body = {k: v for k, v in GamePatch(**sent).model_dump().items() if v is not None}
+        with patch.object(common.sql, "execute_ok", AsyncMock(return_value=True)) as execute:
+            self.assertTrue(await Game().patch_game(5, body))
+        return execute.await_args.args
+
+    async def test_the_tablet_says_when(self):
+        query, params = await self.update(gameCompleted=True, completedAt="2026-12-31T20:12:00.000Z")
+        self.assertEqual(query.count("GameCompleted ="), 1)
+        self.assertIn("GameCompleted = GREATEST(CreateDate, LEAST(?, CURRENT_TIMESTAMP))", query)
+        self.assertEqual(params[0], self.ENDED)
+
+    async def test_now_when_it_does_not(self):
+        query, _ = await self.update(gameCompleted=True, winningDeckId=11)
+        self.assertIn("GameCompleted = CURRENT_TIMESTAMP", query)
+
+    async def test_only_with_the_result(self):
+        for sent in ({}, {"gameCompleted": False}):
+            query, _ = await self.update(gameNotes="x", completedAt=self.ENDED, **sent)
+            self.assertNotIn("GameCompleted", query)
 
 
 class FakeCursor:

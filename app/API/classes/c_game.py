@@ -140,8 +140,9 @@ class Game():
                                                           commander_damage=damage)
 
     async def patch_game(self, game_id: int, update_dict: dict):
-        changes = {k: v for k, v in update_dict.items() if k != 'gameCompleted'}
-        return await games_repo.patch_game(game_id, changes, completed=bool(update_dict.get('gameCompleted')))
+        completed = bool(update_dict.get('gameCompleted'))
+        changes = {k: v for k, v in update_dict.items() if k != 'gameCompleted' and (completed or k != 'completedAt')}
+        return await games_repo.patch_game(game_id, changes, completed=completed)
 
 
 

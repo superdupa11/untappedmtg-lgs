@@ -17,11 +17,11 @@ compare directly. --cleanup removes leftovers from an interrupted run.
 
 Covered: players, decks (patch, commander art, merge), the tablet's game flow (seats, turns with
 player states and damage, details, notes, finishing and the background ELO / damage / leaderboard
-work), a correction to a finished game, a one-shot game, an offline import and its retry, game and
-turn deletes, game formats and layouts, damage types, death messages, elimination methods and their
-cards, users (create, link, role, rename), device sign-in sessions, an event from draft to complete,
-and staff's corrections to one (drops and results set by hand). Not covered: Central sync, Archidekt
-and Scryfall, which need the network.
+work), a correction to a finished game, a result sent long after its game ended, a one-shot game, an
+offline import and its retry, game and turn deletes, game formats and layouts, damage types, death
+messages, elimination methods and their cards, users (create, link, role, rename), device sign-in
+sessions, an event from draft to complete, and staff's corrections to one (drops and results set by
+hand). Not covered: Central sync, Archidekt and Scryfall, which need the network.
 """
 import argparse
 import datetime as dt
@@ -393,6 +393,25 @@ class Smoke:
         self.check("the same winner, later on", str(time) == "00:25:00", time)
         turn = self.one("SELECT GamePlayerTurnID FROM GameTurns WHERE GameID = ? AND TurnNumber = 2", (game_id,))
         self.call("DELETE", f"/api/gameTurns/{turn}", token=token, key=key, expect=(403,))
+
+    def finished_later(self):
+        """The tablet lost the server during these games, so their results came later than they ended."""
+        now = dt.datetime.now(dt.timezone.utc)
+        hour = dt.timedelta(hours=1)
+        for label, ended, expected in (("when the tablet says", now - hour, now - hour),
+                                       ("not before it was made", now - 9 * hour, now - 3 * hour),
+                                       ("not in the future", now + 9 * hour, now)):
+            game_id = self.remember("game", self.call("POST", "/api/games", json={"players": [], "game_format_id": self.duel})[1]["gameId"],
+                                    f"G-later-{label}")
+            for i in range(2):
+                self.call("POST", f"/api/games/{game_id}/players",
+                          json={"player_id": self.players[i], "deck_id": self.decks[i], "position_id": i + 1})
+            self.db.execute("UPDATE Games SET CreateDate = CreateDate - INTERVAL '3 hours' WHERE GameID = ?", (game_id,))
+            self.call("PATCH", f"/api/games/{game_id}", json={"winningDeckId": self.decks[0], "gameCompleted": True, "gameTime": "00:30:00",
+                                                              "completedAt": ended.isoformat()})
+            off = self.one("SELECT EXTRACT(EPOCH FROM GameCompleted::timestamptz) FROM Games WHERE GameID = ?", (game_id,))
+            off = float(off) - expected.timestamp()
+            self.check(f"a game finished later was completed {label}", abs(off) < 30, off)
 
     def rows_on(self, game_id: int, deck: int) -> tuple:
         """How many rows name a deck in a game: turns, player states, damage, damage stats, wins."""
@@ -790,6 +809,7 @@ def main():
         smoke.users_and_devices()
         smoke.event()
         smoke.event_corrections()
+        smoke.finished_later()
     except Exception as exc:
         smoke.check(f"scenario raised {type(exc).__name__}", False, exc)
         import traceback

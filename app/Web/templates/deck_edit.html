@@ -13,9 +13,9 @@
 </div>
 <div id="scryfallError{{ slot }}" style="color:var(--danger);font-size:13px;margin-top:8px;display:none;"></div>
 <div id="scryfallResult{{ slot }}" style="display:none;margin-top:16px;">
-    <div style="display:flex;gap:16px;align-items:flex-start;padding:16px;background:var(--surface);border-radius:10px;border:1px solid var(--border-strong);">
-        <img id="scryfallImg{{ slot }}" src="" alt="card art" data-on-error="retryImgLoad" style="width:80px;height:80px;object-fit:cover;border-radius:6px;flex-shrink:0;">
-        <div style="flex:1;min-width:0;">
+    <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;padding:16px;background:var(--surface);border-radius:10px;border:1px solid var(--border-strong);">
+        <img id="scryfallImg{{ slot }}" alt="card art" data-on-error="retryImgLoad" style="width:80px;height:80px;object-fit:cover;border-radius:6px;flex-shrink:0;">
+        <div style="flex:1 1 140px;min-width:0;">
             <div id="scryfallCardName{{ slot }}" style="font-weight:600;font-size:15px;margin-bottom:4px;"></div>
             <div id="scryfallType{{ slot }}" style="font-size:13px;color:var(--text-secondary);margin-bottom:4px;"></div>
             <div style="display:flex;gap:16px;font-size:13px;color:var(--text-secondary);">
@@ -178,7 +178,7 @@
             </div>
 
             <div id="formError" style="color:var(--danger);font-size:13px;margin-bottom:12px;display:none;"></div>
-            <div style="display:flex; gap:12px; margin-top:8px; justify-content:space-between;">
+            <div style="display:flex; flex-wrap:wrap; gap:12px; margin-top:8px; justify-content:space-between;">
                 <div style="display:flex; gap:12px;">
                     <button type="submit" class="submit-btn" id="saveBtn" style="width:auto;padding:0 24px;">Save Changes</button>
                     <a href="/decks/{{ deck.deckId }}" class="btn btn-secondary">Cancel</a>

@@ -7,12 +7,19 @@ const COLOR_IDENTITIES = pageData("deck-create-data").colorIdentities;
 // Retry a couple times with backoff instead of leaving the <img> permanently broken until
 // the user manually refreshes the page.
 function retryImgLoad(img) {
-    const retries = parseInt(img.dataset.retries || "0", 10);
-    if (retries >= 3 || !img.src) return;
+    const src = img.getAttribute("src");
+    if (!src) return;
+    // Counted per picture, so picking another print gets its own retries.
+    if (img.dataset.retrySrc !== src) {
+        img.dataset.retrySrc = src;
+        img.dataset.retries = "0";
+    }
+    const retries = parseInt(img.dataset.retries, 10);
+    if (retries >= 3) return;
     img.dataset.retries = retries + 1;
-    const src = img.src;
     img.removeAttribute("src");
-    setTimeout(() => { img.src = src; }, 600 * (retries + 1));
+    // Another print may have been picked while this waited: leave that one alone.
+    setTimeout(() => { if (!img.hasAttribute("src")) img.src = src; }, 600 * (retries + 1));
 }
 
 // Routed through this app's local disk cache instead of hitting Scryfall's CDN directly

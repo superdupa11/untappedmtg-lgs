@@ -55,7 +55,7 @@ async def games_list(page: int = 1, page_size: int = 50, search: str = "", compl
             like = f"%{search}%"
             params.extend([like, like])
         # player_id/deck_id are multi-select (chip picker on the Web UI) — ANY selected
-        # value matches (OR semantics), mirroring manabase-central's list_games().
+        # value matches (OR semantics), mirroring untappedmtg-central's list_games().
         if player_id:
             placeholders = ",".join("?" for _ in player_id)
             filters.append(f"g.GameID IN (SELECT gd.GameID FROM GameDetails gd WHERE gd.PlayerID IN ({placeholders}))")

@@ -300,7 +300,7 @@ async def update_central_location(address: str = None, city: str = None, state: 
 #
 # Central reports the newest SourceUpdateDate it already has per entity for this LgsID — used
 # as the delta-sync cursor instead of a local file so that clearing an instance's data on Central
-# (see manabase-central's admin "Clear Data" action) naturally resets the cursor too: with no
+# (see untappedmtg-central's admin "Clear Data" action) naturally resets the cursor too: with no
 # rows left, Central reports null, this instance treats that as EPOCH, and the next sync pushes
 # everything from scratch. A null/failed fetch is treated as "don't sync yet" rather than
 # defaulting to EPOCH, so a transient Central outage can't be mistaken for "resync everything."

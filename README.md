@@ -26,7 +26,7 @@ Email is optional: [set it up](docs/email_setup.md) with Gmail, another mailbox 
 ## Related projects
 
 - [UntappedMTG Central](https://untappedmtg.app) — the cross-store hub this instance can sync into
-- Manabase Upkeep — companion mobile app
+- UntappedMTG Upkeep — companion mobile app
 
 ## Local dev
 

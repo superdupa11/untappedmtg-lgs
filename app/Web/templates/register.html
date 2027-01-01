@@ -19,7 +19,7 @@
             <div class="modal-subtitle">Nobody has an account here yet. The first one is the admin's, and it runs the site.</div>
             {% else %}
             <h1 class="reg-h1">Create Account</h1>
-            <div class="modal-subtitle">Join the MTG stats tracker</div>
+            <div class="modal-subtitle">Join {{ store_brand() }}</div>
             {% endif %}
             <form id="registerForm" data-on-submit="handleRegister" data-args='["$event"]'>
                 {% if setup %}

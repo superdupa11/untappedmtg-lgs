@@ -58,7 +58,7 @@ class PostgresBackend(Backend):
         # so CURRENT_TIMESTAMP stored into those columns is store time.
         self._conninfo = make_conninfo(
             host=settings['server'], port=str(settings.get('port', 5432)), dbname=settings['database'],
-            user=settings['username'], password=settings.get('password') or None, application_name='manabase-lgs',
+            user=settings['username'], password=settings.get('password') or None, application_name='untappedmtg-lgs',
         )
         self._pool = None
 

@@ -1,4 +1,4 @@
--- Postgres schema for the Manabase LGS. Generated on 2026-12-06 from SQL Server [MTGAPI_Test]
+-- Postgres schema for UntappedMTG LGS. Generated on 2026-12-06 from SQL Server [MTGAPI_Test]
 -- by app/Dev_Tools/mssql_to_pg_schema.py. Not edited since: schema changes are Migrations/postgres/ files.
 -- Identifiers are unquoted, so Postgres stores them lowercase and the app's SQL keeps working.
 

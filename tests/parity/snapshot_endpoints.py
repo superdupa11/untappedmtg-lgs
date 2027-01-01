@@ -39,7 +39,7 @@ from jose import jwt
 
 REPO = Path(__file__).resolve().parents[2]
 CONFIG_PATH = REPO / "app" / "App_Files" / "Config" / "config.ini"
-USER_AGENT = "manabase-lgs-parity-snapshot/1"
+USER_AGENT = "untappedmtg-lgs-parity-snapshot/1"
 MISSING_ID = 999999999
 
 # Signed-in pages and API reads, with query variants chosen to hit each branch of the stats SQL:

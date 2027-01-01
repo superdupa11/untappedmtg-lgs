@@ -75,7 +75,7 @@ class Mailbox(unittest.TestCase):
         server.login.assert_called_once_with("store@gmail.com", "app-pass")
         message = server.send_message.call_args.args[0]
         self.assertEqual((message["To"], message["From"], message["Subject"], message["X-Extra"]),
-                         ("sam@example.com", "MTG Stats Tracker <store@gmail.com>", "Hello", "1"))
+                         ("sam@example.com", "UntappedMTG LGS <store@gmail.com>", "Hello", "1"))
         self.assertEqual(message.get_content(), "Body\n")
 
     def test_port_465_is_encrypted_from_the_start(self):

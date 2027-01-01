@@ -62,7 +62,7 @@ def settings() -> dict:
     return {
         "method": method,
         "from_address": saved.get("mail_from") or default_from,
-        "from_name": saved.get("mail_from_name") or saved.get("mailtrap_sender_name", "MTG Stats Tracker"),
+        "from_name": saved.get("mail_from_name") or saved.get("mailtrap_sender_name", "UntappedMTG LGS"),
         "smtp_host": saved.get("smtp_host", ""),
         "smtp_port": int(saved.get("smtp_port", 587)),
         "smtp_username": username,
@@ -169,14 +169,15 @@ async def _send_optional(to_email: str, subject: str, body: str, unsubscribe_url
 
 
 async def send_verification_email(to_email: str, username: str, code: str) -> None:
+    store = cf.get_store_name()
     body = (
         f"Hi {username},\n\n"
-        f"Your MTG Stats Tracker verification code is:\n\n"
+        f"Your {store} verification code is:\n\n"
         f"    {code}\n\n"
         f"This code expires in 15 minutes.\n\n"
         f"If you did not request this, you can ignore this email."
     )
-    await asyncio.to_thread(_send, to_email, "Verify your MTG Stats account", body)
+    await asyncio.to_thread(_send, to_email, f"Verify your {store} account", body)
 
 
 async def send_test_email(to_email: str) -> None:

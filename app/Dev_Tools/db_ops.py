@@ -60,7 +60,7 @@ def connect(database:str, autocommit:bool=True):
     s = settings()
     return psycopg.connect(
         host=s['server'], port=str(s['port']), dbname=database, user=s['admin_username'],
-        password=s['admin_password'], application_name='manabase-lgs-devtools', autocommit=autocommit,
+        password=s['admin_password'], application_name='untappedmtg-lgs-devtools', autocommit=autocommit,
     )
 
 
@@ -81,7 +81,7 @@ def run_pg_tool(name:str, database:str, args:list[str], **kwargs) -> subprocess.
     """Runs pg_dump/psql against `database` as the admin login. Raises if it exits non-zero; its
     stderr goes straight to the terminal."""
     s = settings()
-    env = {**os.environ, 'PGPASSWORD': s['admin_password'], 'PGAPPNAME': 'manabase-lgs-devtools'}
+    env = {**os.environ, 'PGPASSWORD': s['admin_password'], 'PGAPPNAME': 'untappedmtg-lgs-devtools'}
     command = [pg_tool(name), '-h', s['server'], '-p', str(s['port']), '-U', s['admin_username'], '-d', database, *args]
     return subprocess.run(command, env=env, check=True, **kwargs)
 

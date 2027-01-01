@@ -394,7 +394,7 @@ templates.env.globals['asset_version'] = asset_version
 # Each with the area whose View level opens it (API/handlers/permissions.py), or None for Admin only.
 ADMIN_SECTIONS = {
     "formats": "formats", "users": "users", "roles": None, "retention": "analytics", "settings": "settings",
-    "maintenance": "maintenance", "logs": "logs", "docs": None,
+    "maintenance": "maintenance", "backups": None, "logs": "logs", "docs": None,
 }
 
 

@@ -20,3 +20,5 @@ app/App_Files/CentralSync/
 app/App_Files/ArchidektSync/
 app/App_Files/IndexMaintenance/
 app/App_Files/Exports/
+app/App_Files/Backups/
+app/App_Files/BackupInbox/

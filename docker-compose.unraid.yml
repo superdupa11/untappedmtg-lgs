@@ -47,6 +47,7 @@ services:
       DATABASES: ${SQL_INFO_DATABASE:-mtgapi} mtgapi_test
     volumes: !override
       - ${BACKUP_DIR:?set BACKUP_DIR in .env}:/backups
+      - backup_inbox:/inbox
 
   app:
     env_file: !reset []
@@ -54,6 +55,8 @@ services:
       SQL_INFO_PASSWORD: ${SQL_INFO_PASSWORD:?set SQL_INFO_PASSWORD in .env}
     volumes: !override
       - ${APP_FILES_DIR:?set APP_FILES_DIR in .env}:/app/App_Files
+      - ${BACKUP_DIR:?set BACKUP_DIR in .env}:/app/App_Files/Backups:ro
+      - backup_inbox:/app/App_Files/BackupInbox
     # Replaces the base file's list: no `proxy` network, which only exists to reach the base file's
     # npm, and npm doesn't run here.
     networks: !override

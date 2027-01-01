@@ -7,6 +7,7 @@
 {% set RESTART = " A change takes effect when the server restarts." %}
 {% set ENV = " In Docker this normally comes from the .env file, which wins over what you save here." %}
 {% set HELP = {
+    "backup-password": ("A backup holds every player's email address and the site's own keys, so this makes sure it's you asking.", ""),
     "srv-host": ("The network address the server listens on. 0.0.0.0 accepts connections from other devices; 127.0.0.1 only from the server itself, so tablets and phones couldn't reach it." ~ RESTART, "0.0.0.0"),
     "srv-port": ("The port the server listens on inside its container. If you change it, change anything that points at it too, such as a reverse proxy." ~ RESTART, "80"),
     "srv-reload": ("Restarts the server whenever a code file changes. It's for developing the app, so leave it off for a store." ~ RESTART, "Off"),

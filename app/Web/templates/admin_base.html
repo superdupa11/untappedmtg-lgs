@@ -13,10 +13,11 @@
     ("Analytics", "/admin/retention", ["retention"], "retention"),
     ("Server Settings", "/admin/settings", ["settings"], "settings"),
     ("Server Maintenance", "/admin/maintenance", ["maintenance"], "maintenance"),
+    ("Backups", "/admin/backups", ["backups"], "backups"),
     ("Logs", "/admin/logs", ["logs"], "logs"),
     ("API Docs", "/admin/docs", ["docs"], "docs"),
 ] | selectattr(3, "in", ["home"] + opens) | list %}
-{% set MORE = ["roles", "settings", "maintenance", "logs", "docs"] %}
+{% set MORE = ["roles", "settings", "maintenance", "backups", "logs", "docs"] %}
 
 {% block title %}Admin · {{ store_brand() }}{% endblock %}
 {% block page_title %}Admin{% endblock %}

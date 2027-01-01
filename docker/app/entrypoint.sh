@@ -13,7 +13,8 @@ if [ "$(id -u)" = 0 ]; then
     # an old volume can take a while (the Scryfall image cache is a lot of files). A failure here is
     # reported rather than fatal: the server may still run, and its own errors then say what it
     # couldn't write.
-    find /app/App_Files ! -user "$APP_USER" -exec chown "$APP_USER:$APP_GROUP" {} + \
+    # Not Backups, which is mounted read-only and is db-backup's to hand over.
+    find /app/App_Files -path /app/App_Files/Backups -prune -o ! -user "$APP_USER" -exec chown "$APP_USER:$APP_GROUP" {} + \
         || echo "entrypoint: couldn't hand every file in /app/App_Files to $APP_USER" >&2
     # root's home, which the app user can't read.
     export HOME=/tmp

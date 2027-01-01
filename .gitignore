@@ -5,6 +5,8 @@ test.py
 notes.txt
 response.json
 app/App_Files/Exports/
+app/App_Files/Backups/
+app/App_Files/BackupInbox/
 .DS_Store
 __pycache__/
 /app/App_Files/Config/config.ini

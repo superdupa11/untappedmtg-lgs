@@ -1,0 +1,87 @@
+{% extends "admin_base.html" %}
+{% import "macros/admin.html" as adm %}
+
+{#- Admin → Backups (Tududi 552), Admin only: the nightly backups, making one now, and downloading
+    one with everything needed to bring the site back. API/handlers/backups.py. -#}
+{% set GUIDE = "https://github.com/superdupa11/untappedmtg-lgs/blob/main/docs/store_setup.md" %}
+
+{% block admin_title %}Backups{% endblock %}
+{% block admin_subtitle %}Copies of everything on this site{% endblock %}
+
+{% block admin_content %}
+<div class="admin-stack">
+    <div class="card" id="backupsOff" hidden>
+        <div class="card-header"><h2 class="card-title">Update to use this page</h2></div>
+        <div class="admin-card-body">
+            <div class="admin-note">
+                This page needs the newest <code>docker-compose.yml</code>, and this site is running without it.
+                Update the site with every step in the
+                <a href="{{ GUIDE }}#updating" target="_blank" rel="noopener noreferrer">setup guide</a>.
+                The nightly backups on the server keep running either way.
+            </div>
+        </div>
+    </div>
+
+    <div class="card" id="backupsOn" hidden>
+        <div class="card-header"><h2 class="card-title">Backups</h2></div>
+        <div class="admin-card-body">
+            <div class="admin-note admin-intro">
+                The site backs itself up every night, but those copies are on the same computer. If it
+                breaks or is stolen, they're gone too. Download one now and then, and keep it on a USB
+                drive, another computer or cloud storage.
+            </div>
+            <div class="admin-note admin-intro" id="lastDownload"></div>
+            <div class="admin-actions">
+                <button class="btn btn-primary btn-sm" id="backUpNowBtn" data-on-click="backUpNow">Back Up Now</button>
+                <span id="backupStatus" class="admin-status" role="status"></span>
+            </div>
+        </div>
+        <div class="table-wrapper">
+            <table class="data-table admin-cards">
+                <thead>
+                    <tr><th>Made</th><th>Kind</th><th>Database Size</th><th></th></tr>
+                </thead>
+                <tbody id="backupsBody"></tbody>
+            </table>
+        </div>
+        <div class="empty-state" id="backupsEmpty" hidden>
+            <div class="empty-state-text">No backups yet. The first one is made tonight, or you can make one now.</div>
+        </div>
+        <div class="admin-card-body">
+            <div class="admin-note">
+                A download also has the site's settings, its connection to UntappedMTG Central, and saved
+                images. To bring a site back from one, see
+                <a href="{{ GUIDE }}#restoring-a-backup" target="_blank" rel="noopener noreferrer">Restoring a backup</a>.
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block admin_modals %}
+<div class="modal-overlay admin-sheet" id="downloadModal" data-on-click="closeDownload" data-self-only>
+    <div class="modal fmt-modal" role="dialog" aria-labelledby="downloadTitle">
+        <button class="modal-close" data-on-click="closeDownload" aria-label="Close">×</button>
+        <div class="modal-title" id="downloadTitle">Download a Backup</div>
+        <div class="admin-note admin-intro">
+            Keep this file private. It holds your players' email addresses and scrambled passwords, and
+            this site's own keys.
+        </div>
+        <form id="downloadForm">
+            <div class="form-group">
+                {{ adm.label("backup-password", "Your password") }}
+                <input class="form-input" type="password" id="backup-password" autocomplete="current-password" required>
+            </div>
+            <div class="fmt-modal-error" id="downloadError" role="alert"></div>
+            <div class="admin-actions" style="margin-top:20px;">
+                <button type="submit" class="btn btn-primary" id="downloadBtn">Download</button>
+                <button type="button" class="btn btn-secondary" data-on-click="closeDownload">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block admin_scripts %}
+<script src="/static/admin_backups.js?version={{ asset_version('admin_backups.js') }}"></script>
+{% endblock %}

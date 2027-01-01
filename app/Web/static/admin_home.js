@@ -43,6 +43,12 @@ function loadNeedsYou(s) {
         showNeed("needsCentral", ...central);
         waiting++;
     }
+    if (s.backup && s.backup.overdue) {
+        showNeed("needsBackup", "Keep a copy of this site somewhere else", s.backup.lastDownloadAt
+            ? `A backup was last downloaded ${new Date(s.backup.lastDownloadAt).toLocaleDateString()}`
+            : "Its backups are only on the server so far. Download one");
+        waiting++;
+    }
     document.getElementById("needsClear").hidden = waiting > 0;
     document.getElementById("needsYouMeta").textContent = waiting ? plural(waiting, "thing") : "";
 }

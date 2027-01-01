@@ -57,7 +57,9 @@ services:
 
   db-backup:
     # Nightly pg_dump of the database into BACKUP_DIR, keeping RETENTION_DAYS days
-    # (docker/db-init/backup.sh). `docker exec mtgtracker-db-backup ./backup.sh --now` takes one now.
+    # (docker/db-init/backup.sh). `docker exec mtgtracker-db-backup ./backup.sh --now` takes one now,
+    # and so does Admin → Backups: the app leaves a request in backup_inbox, which this checks every
+    # few seconds. The app never gets this login.
     build:
       context: .
       dockerfile: docker/db-init/Dockerfile
@@ -77,6 +79,7 @@ services:
       TZ: ${TZ:-America/Chicago}
     volumes:
       - ${BACKUP_DIR:-./backups}:/backups
+      - backup_inbox:/inbox
     networks:
       - internal
 
@@ -118,6 +121,9 @@ services:
       - app_scryfall_bulk_data:/app/App_Files/ScryfallBulkData
       - app_central_sync:/app/App_Files/CentralSync
       - app_archidekt_sync:/app/App_Files/ArchidektSync
+      # Admin → Backups: the finished dumps, read-only, and where it asks db-backup for one.
+      - ${BACKUP_DIR:-./backups}:/app/App_Files/Backups:ro
+      - backup_inbox:/app/App_Files/BackupInbox
     networks:
       - internal
       - proxy
@@ -159,3 +165,4 @@ volumes:
   app_scryfall_bulk_data:
   app_central_sync:
   app_archidekt_sync:
+  backup_inbox:

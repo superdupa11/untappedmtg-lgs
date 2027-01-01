@@ -204,57 +204,57 @@ The site saves a copy of its database every night at 3:30 in the `backups` folde
 The computer has to be on at that time. To pick another time, open `.env` in a text editor, change
 `# BACKUP_TIME=03:30` to something like `BACKUP_TIME=20:00`, and run `docker compose up -d`.
 
-To make one now:
-
-```
-docker compose exec db-backup ./backup.sh --now
-```
-
 **These copies are on the same computer, so they don't help if it breaks or is stolen.** Keep another
-copy on a USB drive, another computer or cloud storage. Once a week is a good habit.
+copy on a USB drive, another computer or cloud storage. Once a week is a good habit:
 
-1. Copy the site's settings into the `backups` folder too. They include your email setup and your
-   store's link to UntappedMTG Central:
+1. Sign in as an Admin and open **Admin → Backups**.
+2. Press **Back Up Now**, and wait for the new backup to show up in the list.
+3. Press **Download** beside it, and type your password.
 
-   ```
-   docker compose cp app:/app/App_Files/Config backups/
-   docker compose cp app:/app/App_Files/CentralSync backups/
-   ```
+The download is one `.zip` file with the database and the site's settings, including your email setup
+and your store's link to UntappedMTG Central. Keep it private. It holds players' email addresses,
+scrambled passwords and the site's own passwords.
 
-2. Copy the `backups` folder and the `.env` file somewhere else. Windows and Mac can hide `.env`: turn
-   on **View → Show → Hidden items** in File Explorer, or press Command-Shift-period in Finder. On
-   Linux, the backups need `sudo` to copy.
-
-Keep them private. They hold players' email addresses, scrambled passwords and the site's own
-passwords.
+It doesn't have the `.env` file. A new one works just as well, but if you changed yours by hand, keep
+a note of what you changed.
 
 ### Restoring a backup
 
-This **replaces everything on the site** with what's in the backup. Use the name of a file in the
-`backups` folder:
+This **replaces everything on the site** with what's in the backup. To move to another computer, or
+start again on this one, do steps 1 to 4 at the top of this page first, and skip step 5: the accounts
+come back with the backup.
 
-```
-docker compose stop app
-docker compose exec db-backup pg_restore --clean --if-exists --no-owner --role=lgs_migrator --single-transaction --exit-on-error -d mtgapi /backups/mtgapi_2027-01-31_0330.dump
-docker compose up -d
-```
+1. Unzip the download. Copy everything in it into the `backups` folder, inside `untappedmtg-lgs`. On
+   Linux, copying into `backups` needs `sudo`.
+2. Put the database back. Use the name of the `.dump` file you just copied:
 
-If the restore stops with an error, the site keeps the data it had.
+   ```
+   docker compose stop app
+   docker compose exec db-backup pg_restore --clean --if-exists --no-owner --role=lgs_migrator --single-transaction --exit-on-error -d mtgapi /backups/mtgapi_2027-01-31_033000.dump
+   docker compose up -d
+   ```
 
-### Moving to another computer
+   If the restore stops with an error, the site keeps the data it had.
 
-1. On the new computer, do steps 1 and 2.
-2. Copy your saved `.env` file and `backups` folder into the `untappedmtg-lgs` folder. Skip step 3.
-3. Run `docker compose up -d`, then restore the newest backup as above.
-4. Put the settings back:
+3. Put the settings back. Skip this if you're only undoing a mistake in the database. Leave out any
+   folder the download doesn't have:
 
    ```
    docker compose cp backups/Config app:/app/App_Files/
    docker compose cp backups/CentralSync app:/app/App_Files/
+   docker compose cp backups/Images app:/app/App_Files/
    docker compose restart app
    ```
 
-5. Do steps 7 and 8 again. The new computer has a new address, unless you move the reservation to it.
+4. Delete `Config`, `CentralSync` and `Images` from the `backups` folder.
+5. On another computer, do steps 7 and 8 at the top of this page again. It has a new address, unless
+   you move the reservation to it.
+
+Turn the old site off for good before you use the new one. If both run, they both send their games to
+UntappedMTG Central as the same store.
+
+The backups the site makes by itself in the `backups` folder work too, from step 2. They hold only the
+database.
 
 ## Updating
 

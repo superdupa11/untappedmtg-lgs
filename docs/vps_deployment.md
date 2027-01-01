@@ -382,14 +382,16 @@ Should return `200`/`307` with the security headers from `api.py`'s middleware
 - **DB backups**: the `db-backup` service writes a `pg_dump -Fc` of the database to
   `BACKUP_DIR` (`./backups` next to `docker-compose.yml` by default) every night at
   `BACKUP_TIME`, and deletes dumps older than `BACKUP_RETENTION_DAYS`, but only after a night
-  when the dump succeeded. The files are readable only by root, since they hold player emails and
-  password hashes. A store's dump is small (about 10MB, most of it the Scryfall card cache). Take
+  when the dump succeeded. Only the app's user (uid 99) and root can read the files, since they hold
+  player emails and password hashes. A store's dump is small (about 10MB, most of it the Scryfall card cache). Take
   one now, before a risky change:
   ```bash
   docker compose exec db-backup ./backup.sh --now
   ```
-  These dumps live on the same server as the database, so copy them somewhere else too (another
-  machine, object storage) before this VPS holds data you'd miss.
+  These dumps live on the same server as the database, so keep copies somewhere else too. **Admin →
+  Backups** (the Admin role only) makes a backup and downloads it as a `.zip`, with the settings, the
+  keys that connect the site to Central and saved images, which the dumps don't have. It asks for your
+  password again. `.env` isn't in it.
 
   **Restore drill**, worth doing once so you know your dumps work. It restores the newest dump
   into a scratch database next to the real one and counts its games:
@@ -410,7 +412,9 @@ Should return `200`/`307` with the security headers from `api.py`'s middleware
     --single-transaction --exit-on-error -d mtgapi /backups/<dump file>
   docker compose up -d
   ```
-  `--single-transaction` means a restore that fails partway leaves the database as it was.
+  `--single-transaction` means a restore that fails partway leaves the database as it was. To put back
+  the settings, keys and images from a download as well, as on a new server, see step 3 of
+  [Restoring a backup](store_setup.md#restoring-a-backup).
 - **Renewing TLS**: automatic — npm handles Let's Encrypt renewal itself.
 - **Upgrading Postgres**: `docker-compose.yml` pins the image (`postgres:18.6-trixie`, the same
   tag as `docker/db-init/Dockerfile`). A minor version (18.6 to 18.7) is a tag change in both

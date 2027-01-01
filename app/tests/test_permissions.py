@@ -228,6 +228,7 @@ class NoWayToAdmin(unittest.IsolatedAsyncioTestCase):
             "GET /api/admin/roles/details", "POST /api/admin/roles", "PUT /api/admin/roles/{role_id}",
             "DELETE /api/admin/roles/{role_id}", "PATCH /api/admin/users/{user_id}/role", "PUT /api/admin/config/sql",
             "PUT /api/admin/config/mail", "POST /api/admin/mail/test",
+            "GET /api/admin/backups", "POST /api/admin/backups", "POST /api/admin/backups/{name}/download",
             "POST /api/users", "DELETE /api/users/{user_id}"})
 
     async def test_server_settings(self):

@@ -22,7 +22,7 @@
 
 {% block admin_content %}
 <div class="admin-home">
-    {# What waits is new accounts, on Users, and Central, on Server Settings. #}
+    {# What waits is new accounts, on Users, Central, on Server Settings, and a backup to download. #}
     <section class="card" aria-labelledby="needsYouTitle"{% if "settings" not in opens and not can("users", "edit") %} hidden{% endif %}>
         <div class="card-header">
             <h2 class="card-title" id="needsYouTitle">Needs you</h2>
@@ -32,6 +32,7 @@
             <div class="admin-link" id="needsLoading"><span class="admin-link-sub">Loading…</span></div>
             {{ need("needsAccounts", "/admin/users", "users", sub="They can't sign in until you approve them") }}
             {{ need("needsCentral", "/admin/settings#connections", "central", "warn") }}
+            {{ need("needsBackup", "/admin/backups", "backups", "warn") }}
             <div class="admin-link" id="needsClear" hidden>
                 <span class="admin-link-ico needs ok">{{ adm.icon("check", 19) }}</span>
                 <span class="admin-link-body"><span class="admin-link-name">All clear</span><span class="admin-link-sub">Nothing is waiting on you</span></span>
@@ -58,7 +59,7 @@
     </section>
 
     {% endif %}
-    {% if opens | select("in", ["users", "roles", "settings", "maintenance", "logs", "docs"]) | list %}
+    {% if opens | select("in", ["users", "roles", "settings", "maintenance", "backups", "logs", "docs"]) | list %}
     <section class="admin-group" aria-labelledby="grpSystem">
         <h2 class="admin-group-title" id="grpSystem">Team and system</h2>
         <div class="card">
@@ -66,6 +67,7 @@
             {% if "roles" in opens %}{{ link("/admin/roles", "roles", "Roles", "What each role can open and change") }}{% endif %}
             {% if "settings" in opens %}{{ link("/admin/settings", "settings", "Server Settings", "Server, database, logging, and the connection to Central") }}{% endif %}
             {% if "maintenance" in opens %}{{ link("/admin/maintenance", "maintenance", "Server Maintenance", "Scryfall data, Archidekt sync, database statistics") }}{% endif %}
+            {% if "backups" in opens %}{{ link("/admin/backups", "backups", "Backups", "Back the site up, and download a copy") }}{% endif %}
             {% if "logs" in opens %}{{ link("/admin/logs", "logs", "Server Logs", "Today's log") }}{% endif %}
             {% if "docs" in opens %}{{ link("/docs", "docs", "API Docs", "Opens in a new tab", external=True) }}{% endif %}
         </div>

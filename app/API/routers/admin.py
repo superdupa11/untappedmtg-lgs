@@ -1,3 +1,4 @@
+import asyncio
 import os
 import json
 import configparser
@@ -9,6 +10,7 @@ from API.classes.c_auth import UserDB, get_current_admin_user, get_current_staff
 from API.classes.c_player import compose_display_name
 from API.handlers.config import CONFIG_PATH, save_config
 import API.handlers.accounts as accounts
+import API.handlers.backups as backups
 import API.handlers.config as cf
 import API.handlers.event_qr as event_qr
 import API.handlers.mail as mail
@@ -419,7 +421,7 @@ async def get_admin_summary(user: UserDB = Depends(get_current_staff_user)):
     logger.info("GET /api/admin/summary")
     waiting = await requests_repo.count() if user.can("users", "edit") else 0
     if not user.can("settings", "view"):
-        return {"accountRequests": waiting, "central": None}
+        return {"accountRequests": waiting, "central": None, "backup": None}
     status = central_sync.get_sync_status()
     enabled = bool(cf.load_config("Central-Sync").get("enabled"))
     quiet = False
@@ -427,7 +429,10 @@ async def get_admin_summary(user: UserDB = Depends(get_current_staff_user)):
         last_run = status["lastRunAt"]
         # _last_run is the container's local time (datetime.now()), so compare it here, not in the browser.
         quiet = not last_run or datetime.now() - datetime.fromisoformat(last_run) > timedelta(hours=CENTRAL_QUIET_AFTER_HOURS)
-    return {"accountRequests": waiting, "central": {
+    backup = None
+    if user.is_admin:
+        backup = {"overdue": await asyncio.to_thread(backups.download_overdue), "lastDownloadAt": backups.last_download()}
+    return {"accountRequests": waiting, "backup": backup, "central": {
         "enabled": enabled,
         "registered": status["registered"],
         "pendingApproval": bool(status["pendingApproval"]),

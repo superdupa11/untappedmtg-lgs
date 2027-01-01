@@ -1,5 +1,8 @@
 # VPS Deployment Guide
 
+To run the site on a computer you already have, for people on its own Wi-Fi, use the simpler
+[store and home guide](store_setup.md) instead.
+
 Standing up UntappedMTG LGS on a public VPS, using Hostinger as the concrete example — the
 steps are the same on Linode, DigitalOcean, etc., just with different control-panel menus. This
 walks through provisioning, SSH access, the `docker compose` stack (the app, PostgreSQL with its
@@ -9,8 +12,8 @@ already built into `docker/`.
 This stands up a **fresh database** via `docker/db-init`: the schema and the reference rows every
 store needs (roles, colors, damage types, elimination methods), and no players, decks or games. It
 is a new, standalone instance, not a migration of another instance's data. See "First-run setup"
-below for what a brand-new instance needs before it's usable (an admin account, format/legality
-data).
+below for what a brand-new instance needs before it's usable (an admin account and a game
+format).
 
 ## 0. Prerequisites
 
@@ -267,7 +270,7 @@ Confirm `https://yourdomain.com` loads.
 
 ## 11. First-run setup
 
-A new site has no accounts, and `GameFormats`/`GameLayouts` start empty: they come from Scryfall.
+A new site has no accounts, game formats or seat layouts.
 
 1. Find the setup code in the app's log. It changes each time the app restarts, so take the last one:
    ```bash
@@ -275,10 +278,8 @@ A new site has no accounts, and `GameFormats`/`GameLayouts` start empty: they co
    ```
 2. Open the site. Until it has an account, it goes to **Set up your site**: enter the setup code and
    pick a username and password. That first account is an Admin.
-3. Sign in, open Admin, and use the **Sync Now** action to populate `GameFormats`/`GameLayouts` from
-   Scryfall's format legality data. This needs the background Scryfall bulk-data download (kicked off
-   automatically at app boot) to have finished first — if Sync Now comes back empty, wait a few
-   minutes and retry.
+3. Sign in, then make a seat layout and a game format, which recording a game needs:
+   [Add a game format](store_setup.md#6-add-a-game-format).
 4. Optional: set up email in Admin → Server Settings → **Email**, with Gmail, another mailbox or
    Mailtrap. `docs/email_setup.md` has the steps for each. People who register then type in a code
    sent to their address. If the test email can't reach the mail server, ask your hosting company:

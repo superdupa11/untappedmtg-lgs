@@ -1,0 +1,28 @@
+# Override for running the LGS on a computer in the store or at home, opened over its own network
+# with no domain name or HTTPS. Steps: docs/store_setup.md.
+#
+# `generate_secrets.py --write-env` makes a .env that turns this file on, so a plain
+# `docker compose` in this folder includes both files:
+#
+#   COMPOSE_PATH_SEPARATOR=,
+#   COMPOSE_FILE=docker-compose.yml,docker-compose.store.yml
+#
+# Don't forward SITE_PORT from the router: sign-ins here aren't encrypted. For a site on the
+# internet, see docs/vps_deployment.md.
+
+services:
+  app:
+    # The published image is amd64 only. This lets a Mac with Apple silicon run it, by emulation.
+    platform: linux/amd64
+    ports:
+      # Not 80: Docker Desktop on a Mac opens ports below 1024 only to the Mac itself by default.
+      - "${SITE_PORT:-8080}:80"
+    labels: !reset []
+
+  # Never started here: nothing activates this profile. Without Watchtower the app is only updated
+  # together with the database (docs/store_setup.md, "Updating").
+  npm:
+    profiles: [vps]
+
+  watchtower:
+    profiles: [vps]

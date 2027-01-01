@@ -1,0 +1,7 @@
+# Git for Windows turns line endings into CRLF by default, and these run inside Linux containers,
+# which can't start a script that has them.
+*.sh text eol=lf
+*.sql text eol=lf
+Dockerfile text eol=lf
+crontab.txt text eol=lf
+.env.example text eol=lf

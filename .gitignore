@@ -12,6 +12,7 @@ z_card.json
 z_deck.json
 .env
 /npm/
+/backups/
 .venv/
 
 # Local-only: Claude Code commands and editor settings.

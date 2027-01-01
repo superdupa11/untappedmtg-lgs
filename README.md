@@ -3,8 +3,8 @@
 Commander game stats tracker for a single local game store (LGS) — players, decks,
 games, and the stats derived from them. Optionally syncs up to an
 [UntappedMTG Central](https://untappedmtg.app) hub so players can
-compare stats across stores; player real names never leave this instance, only a
-searchable display name syncs up.
+compare stats across stores; Central shows only a searchable
+display name. It also stores players' real names, but never shows them publicly.
 
 ## Stack
 
@@ -12,8 +12,16 @@ searchable display name syncs up.
   with [UntappedMTG Central](https://untappedmtg.app), each repo
   keeps its own copy)
 - PostgreSQL for storage
-- Docker for deployment: the app, Postgres with its setup and nightly backups, and Nginx Proxy
-  Manager, on a 2 GB host. See `docs/vps_deployment.md` for a from-scratch VPS setup guide
+- Docker for deployment: the app, and Postgres with its setup and nightly backups
+
+## Run your own site
+
+- **[On a computer in your store or at home](docs/store_setup.md)**: Windows, Mac or Linux. Phones and
+  tablets open it over your Wi-Fi, with no domain name. The simplest way to start.
+- **[On a rented server](docs/vps_deployment.md)**: for a site players can open from anywhere, with a
+  domain name and HTTPS.
+
+Email is optional: [set it up](docs/email_setup.md) with Gmail, another mailbox or Mailtrap.
 
 ## Related projects
 
@@ -55,9 +63,6 @@ Needs Python 3.11 or later and PostgreSQL 18 (on a Mac, `brew install postgresql
    make the first account, which is an Admin
 
 Unit tests (no database needed): `cd app && ../.venv/bin/python -m unittest discover -s tests`.
-
-See `docs/vps_deployment.md` for deployment, and `docs/email_setup.md` to set up email with Gmail or
-Mailtrap.
 
 ## License
 

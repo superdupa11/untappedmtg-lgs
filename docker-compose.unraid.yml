@@ -6,9 +6,8 @@
 # Run it from the CLI. Unraid's Compose Manager passes its own -f flags and would drop this file.
 #
 # What it changes from the base stack:
-# - No npm or Watchtower. Unraid's own Nginx Proxy Manager keeps fronting the app, which gets a LAN
-#   IP on br0 (APP_LAN_IP). Update the app by pulling or building its image and running
-#   `docker compose up -d`.
+# - No npm. Unraid's own Nginx Proxy Manager keeps fronting the app, which gets a LAN IP on br0
+#   (APP_LAN_IP). Update as in docs/vps_deployment.md, "Updating".
 # - Postgres is published on the Unraid LAN IP only, so the dev tools (migrate.py, setup.py,
 #   test_setup.py) can reach it from another machine. They log in as lgs_migrator.
 # - The test database, mtgapi_test, lives on the same server, and db-backup dumps both nightly.
@@ -50,8 +49,6 @@ services:
       - ${BACKUP_DIR:?set BACKUP_DIR in .env}:/backups
 
   app:
-    # No Watchtower here (see above).
-    labels: !reset []
     env_file: !reset []
     environment:
       SQL_INFO_PASSWORD: ${SQL_INFO_PASSWORD:?set SQL_INFO_PASSWORD in .env}
@@ -69,9 +66,6 @@ services:
 
   npm:
     # Never started here: no service activates this profile.
-    profiles: [vps]
-
-  watchtower:
     profiles: [vps]
 
 networks:

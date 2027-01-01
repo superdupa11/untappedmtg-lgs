@@ -17,12 +17,7 @@ services:
     ports:
       # Not 80: Docker Desktop on a Mac opens ports below 1024 only to the Mac itself by default.
       - "${SITE_PORT:-8080}:80"
-    labels: !reset []
 
-  # Never started here: nothing activates this profile. Without Watchtower the app is only updated
-  # together with the database (docs/store_setup.md, "Updating").
   npm:
-    profiles: [vps]
-
-  watchtower:
+    # Never started here: nothing activates this profile.
     profiles: [vps]

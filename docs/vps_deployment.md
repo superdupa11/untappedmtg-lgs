@@ -351,10 +351,22 @@ Should return `200`/`307` with the security headers from `api.py`'s middleware
 
 ## Ongoing operations
 
-- **Deploying an app update**: push a new image to Docker Hub. Watchtower picks up the new image and recreates `app` automatically within
-  `WATCHTOWER_POLL_INTERVAL` (5 minutes by default). To force it immediately instead of waiting:
-  `docker compose pull app && docker compose up -d app`. Check `docker compose logs -f watchtower`
-  to see its scan/update activity.
+- **Updating**: the site doesn't update itself. Every month or so, when nobody is playing, run all
+  four of these, in order, from the repo folder:
+  ```bash
+  docker compose exec db-backup ./backup.sh --now
+  git pull
+  docker compose pull app
+  docker compose up -d --build
+  ```
+  They make a backup, then update the app and its database together. The app may not work if you
+  update only one of them. So if `.env` pins a version (`APP_IMAGE_TAG`), change it before the third
+  command, and if you run your own image (`APP_IMAGE`), build and push it from the same commit before
+  then. Afterwards, `docker image prune -f` deletes the old images.
+
+  **If you set this site up before January 2027**, it also has a Watchtower container, which updated
+  only the app, and which doesn't work with Docker 29 or newer. After your next update, remove it:
+  `docker rm -f mtgtracker-watchtower`. You can delete `WATCHTOWER_POLL_INTERVAL` from `.env` too.
 - **Logs**: `docker compose logs -f app`, or, for the app's own dated log file:
   `docker exec -it mtgtracker-app sh -c 'tail -f App_Files/Logs/$(date +%F).txt'` (single quotes
   so `date` evaluates inside the container, matching whatever clock named the file).
@@ -365,8 +377,8 @@ Should return `200`/`307` with the security headers from `api.py`'s middleware
   show each job's log written within the last 15 minutes (an hour for `event_series.log`).
 - **Schema migrations**: `db-init` runs on every `docker compose up` and applies any
   `app/Database_Definitions/Migrations/postgres/*.sql` not yet recorded in `schema_migrations`.
-  It's built from local source, so `git pull` and `docker compose build db-init db-backup` first.
-  See that folder's `README.md`.
+  It's built from the checkout, so a new migration runs only after `git pull` and a rebuild, as in
+  "Updating" above. See that folder's `README.md`.
 - **DB backups**: the `db-backup` service writes a `pg_dump -Fc` of the database to
   `BACKUP_DIR` (`./backups` next to `docker-compose.yml` by default) every night at
   `BACKUP_TIME`, and deletes dumps older than `BACKUP_RETENTION_DAYS`, but only after a night

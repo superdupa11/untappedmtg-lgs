@@ -82,16 +82,12 @@ services:
 
   app:
     # Pulled from Docker Hub rather than rebuilt from local source, so the server runs exactly the
-    # published image. Set APP_IMAGE in .env to run your own build instead. Watchtower (below)
-    # picks up a new tag within WATCHTOWER_POLL_INTERVAL and recreates this container
-    # automatically. Force it immediately with `docker compose pull app && docker compose up -d app`.
+    # published image. Set APP_IMAGE in .env to run your own build instead. Nothing updates it
+    # automatically: a new version can need migrations, which db-init applies from this checkout, so
+    # the two are updated together (docs/vps_deployment.md, "Updating").
     image: ${APP_IMAGE:-brianjwalz/untappedmtg-lgs}:${APP_IMAGE_TAG:-latest}
     container_name: mtgtracker-app
     restart: unless-stopped
-    labels:
-      # Opts this container into Watchtower's auto-update scan (WATCHTOWER_LABEL_ENABLE below) —
-      # db and npm are deliberately unlabeled and never auto-updated.
-      - "com.centurylinklabs.watchtower.enable=true"
     depends_on:
       db:
         condition: service_healthy
@@ -148,28 +144,6 @@ services:
       - proxy
     # Deliberately NOT on the `internal` network — npm can reach `app`, but has no route to `db`
     # at all, even though it never had db credentials to use if it could.
-
-  watchtower:
-    # Auto-updates the `app` container whenever a new image is pushed to Docker Hub, replacing the manual `docker compose pull app && docker compose up -d app` step from
-    # docs/vps_deployment.md. WATCHTOWER_LABEL_ENABLE scopes it to containers carrying the
-    # watchtower.enable label (set on `app` above) — db and npm are deliberately unlabeled and
-    # never touched: db is stateful and an unattended database bump isn't worth the risk, and
-    # npm fronts the whole public site, so its updates stay a deliberate action.
-    image: containrrr/watchtower:latest
-    container_name: mtgtracker-watchtower
-    restart: unless-stopped
-    environment:
-      WATCHTOWER_LABEL_ENABLE: "true"
-      WATCHTOWER_CLEANUP: "true"
-      WATCHTOWER_POLL_INTERVAL: ${WATCHTOWER_POLL_INTERVAL:-300}
-    volumes:
-      # Grants control over every container on this host's Docker daemon (start/stop/recreate) —
-      # inherent to how Watchtower works, not something scopeable further. Equivalent to root on
-      # the host if this container were ever compromised.
-      - /var/run/docker.sock:/var/run/docker.sock
-    # No `networks:` entry — it only talks to other containers via the Docker socket above, not
-    # over the network. It still gets the default bridge's outbound internet access, which is all
-    # it needs to reach Docker Hub.
 
 networks:
   internal:

@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 STORE_LINES = """\
 # A computer in the store or at home (docs/store_setup.md): docker-compose.store.yml opens the site
-# on SITE_PORT, and leaves out Nginx Proxy Manager and Watchtower.
+# on SITE_PORT, and leaves out Nginx Proxy Manager.
 COMPOSE_PATH_SEPARATOR=,
 COMPOSE_FILE=docker-compose.yml,docker-compose.store.yml
 SITE_PORT=8080
